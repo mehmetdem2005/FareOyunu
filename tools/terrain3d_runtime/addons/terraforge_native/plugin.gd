@@ -417,7 +417,7 @@ func _stop_drop_trace() -> String:
 func _process_body(_delta: float) -> void:
     var advanced_started := Time.get_ticks_usec() if _drop_active else 0
     # Drain discarded work even after a scene switch or interrupted gesture.
-    if _brush.smooth_busy() and (not _stroke_active or _corridor_tool!=2 or not is_instance_valid(_active)):
+    if _brush.smooth_busy() and (not _stroke_active or not _is_basic() or not is_instance_valid(_active)):
         _brush.cancel_smooth()
         _brush.poll_smooth()
     var corridor := _brush.poll_corridor()
@@ -955,7 +955,7 @@ func _pump_basic() -> void:
         return
     # At most one Smooth job in flight. Commit and next capture never share
     # a pump; next snapshot sees the previous dab's committed heights.
-    if _corridor_tool==2 and _brush.smooth_busy():
+    if _brush.smooth_busy():
         var poll_started := Time.get_ticks_usec()
         var outcome := _brush.poll_smooth()
         _basic_max_us=maxi(_basic_max_us,Time.get_ticks_usec()-poll_started)
@@ -968,14 +968,17 @@ func _pump_basic() -> void:
             return
         _basic_dabs+=1
         _changed_count+=_brush.last_changed_cells
-        _last_input_result="Yumuşatma: %d örnek bekliyor." % _stroke_sampler.pending_count()
+        _last_input_result="Fırça: %d örnek bekliyor." % _stroke_sampler.pending_count()
         _set_status(_last_input_result)
         return
     if _stroke_sampler.pending_count()>0:
         var point: Vector2 = _stroke_sampler.take_next()
         var started := Time.get_ticks_usec()
-        if _corridor_tool==2:
-            var dispatch_error := _brush.start_smooth(point,_corridor_radius,_corridor_power,_smooth_mode_at_press)
+        # Large basic dabs use the shared worker, small dabs stay synchronous.
+        var spacing := float(_active.get("vertex_spacing"))
+        var side := 2.0*_corridor_radius/maxf(spacing,0.25)+2.0
+        if _corridor_tool==2 or side*side>=16384.0:
+            var dispatch_error := _brush.start_smooth(point,_corridor_radius,_corridor_power,_smooth_mode_at_press) if _corridor_tool==2 else _brush.start_basic(point,_corridor_tool,_corridor_radius,_corridor_power)
             _basic_max_us=maxi(_basic_max_us,Time.get_ticks_usec()-started)
             if not dispatch_error.is_empty():
                 _basic_error=dispatch_error
@@ -996,7 +999,7 @@ func _pump_basic() -> void:
 func _finish_stroke(apply_path: bool = false) -> void:
     if _stroke_active and _is_basic():
         var dropped := _stroke_sampler.pending_count()
-        if _corridor_tool==2 and _brush.smooth_busy():
+        if _brush.smooth_busy():
             _brush.cancel_smooth()
             dropped+=1
         _stroke_sampler.cancel()

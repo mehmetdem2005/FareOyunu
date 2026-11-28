@@ -253,6 +253,38 @@ func start_smooth(center: Vector2, radius: float, power: float, mode: int) -> St
 	last_smooth_commit_us=0
 	return ""
 
+# Single-flight worker shared by basic and Smooth.
+func start_basic(center: Vector2, tool: int, radius: float, power: float) -> String:
+	last_changed_cells=0
+	if advanced_busy() or not is_instance_valid(terrain) or tool not in [0,1,3]:
+		return "Arazi işlemi başlatılamadı."
+	var regions := _regions()
+	if regions.is_empty():
+		return region_error
+	var data: Object=terrain.get("data")
+	var spacing := float(terrain.get("vertex_spacing"))
+	var size := int(terrain.call("get_region_size"))
+	if data==null or not data.has_method("tf_capture_basic") or not is_finite(spacing) or spacing<=0.0:
+		return "Native basic snapshot extension missing."
+	var started := Time.get_ticks_usec()
+	if tool==3 and not is_finite(flatten_height):
+		var grid := center/spacing
+		flatten_height=_sample(regions,Vector2i(roundi(grid.x),roundi(grid.y)),size,spacing,data)
+		if not is_finite(flatten_height):
+			return "Flatten target is outside editable terrain."
+	var snapshot: Dictionary=data.call("tf_capture_basic",center,tool,radius,power,flatten_height if tool==3 else 0.0)
+	if not str(snapshot["error"]).is_empty():
+		return str(snapshot["error"])
+	var error := _smooth_worker.start(snapshot)
+	last_smooth_capture_us=Time.get_ticks_usec()-started
+	if error!=OK:
+		return "Basic worker start failed: "+error_string(error)
+	_smooth_snapshot=snapshot
+	last_smooth_worker_us=0
+	last_smooth_verify_us=0
+	last_smooth_commit_us=0
+	return ""
+
 func cancel_smooth() -> void:
 	_smooth_worker.cancel()
 	_smooth_snapshot={}
@@ -271,7 +303,8 @@ func poll_smooth() -> Dictionary:
 		return {"done":true,"error":"Yumuşatma iptal: arazi değişti."}
 	var data: Object=terrain.get("data")
 	var started := Time.get_ticks_usec()
-	var valid := data!=null and bool(data.call("tf_verify_smooth_snapshot",snapshot))
+	var basic := bool(snapshot.get("basic",false))
+	var valid := data!=null and bool(data.call("tf_verify_basic_snapshot" if basic else "tf_verify_smooth_snapshot",snapshot))
 	last_smooth_verify_us=Time.get_ticks_usec()-started
 	if not valid:
 		return {"done":true,"error":"Yumuşatma iptal: kaynak veya komşu arazi değişti."}
@@ -280,6 +313,8 @@ func poll_smooth() -> Dictionary:
 	var error := region_error if regions.is_empty() else _commit_dab_plan(result,regions,int(terrain.call("get_region_size")))
 	last_smooth_commit_us=Time.get_ticks_usec()-started
 	last_filter_half_width_m=float(result.get("filter_half_width_m",0.0))
+	if basic and error.is_empty() and int(snapshot["tool"])==0 and result["changes"].is_empty():
+		error="Yükselt: düzenlenebilir örnek yok."
 	return {"done":true,"error":error}
 
 # One complete corridor transaction; no repeated dab accumulation.

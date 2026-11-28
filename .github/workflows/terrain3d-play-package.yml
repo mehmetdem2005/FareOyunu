@@ -1,7 +1,7 @@
 name: TerraForge packed RF mobile candidate
 on:
   push:
-    branches: [fix/terraforge-rf-mobile-packed, experiment/terraforge-stroke-resampler, experiment/terraforge-async-weather, experiment/terraforge-smooth-native, experiment/terraforge-async-corridor, experiment/terraforge-async-smooth, experiment/terraforge-smooth-bulk-rf, experiment/terraforge-native-write-cache, experiment/terraforge-ray-broadphase, experiment/terraforge-publish-coalesce, experiment/terraforge-history-fastpath, experiment/terraforge-basic-bulk-plan, experiment/terraforge-editor-mesh-snap, experiment/terraforge-exact-history-reuse, experiment/terraforge-basic-snapshot-worker]
+    branches: [fix/terraforge-rf-mobile-packed, experiment/terraforge-stroke-resampler, experiment/terraforge-async-weather, experiment/terraforge-smooth-native, experiment/terraforge-async-corridor, experiment/terraforge-async-smooth, experiment/terraforge-smooth-bulk-rf, experiment/terraforge-native-write-cache, experiment/terraforge-ray-broadphase, experiment/terraforge-publish-coalesce, experiment/terraforge-history-fastpath, experiment/terraforge-basic-bulk-plan, experiment/terraforge-editor-mesh-snap, experiment/terraforge-exact-history-reuse, experiment/terraforge-basic-snapshot-worker, experiment/terraforge-basic-live-worker]
     paths: ["tools/terrain3d_runtime/**", "addons/terra_forge/**", ".github/workflows/terrain3d-play-package.yml"]
   workflow_dispatch:
 permissions:
@@ -203,6 +203,7 @@ jobs:
           grep -q "NATIVE_EDITOR_EXACT_REUSE_FALLBACK_OK" "$RUNNER_TEMP/native-editor-brush.log"
           test "$(grep -c 'NATIVE_EDITOR_BASIC_WORKER_OK tool=' "$RUNNER_TEMP/native-editor-brush.log")" -ge 6
           grep -q "NATIVE_EDITOR_BASIC_WORKER_STALE_OK" "$RUNNER_TEMP/native-editor-brush.log"
+          for tool in 0 1 3; do grep -q "NATIVE_EDITOR_BASIC_LIVE_OK tool=$tool " "$RUNNER_TEMP/native-editor-brush.log"; grep -q "NATIVE_EDITOR_BASIC_LIVE_RELEASE_OK tool=$tool pending=0 late_writes=0" "$RUNNER_TEMP/native-editor-brush.log"; done
           grep -q "NATIVE_EDITOR_DROP_TRACE_OK" "$RUNNER_TEMP/native-editor-brush.log"
           test "$(grep -c 'NATIVE_EDITOR_RAY_BROAD_OK case=' "$RUNNER_TEMP/native-editor-brush.log")" -ge 9
           grep -q "NATIVE_EDITOR_RIDGE_VALLEY_OK signed=true undo=true" "$RUNNER_TEMP/native-editor-brush.log"

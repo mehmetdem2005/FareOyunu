@@ -886,6 +886,76 @@ func _ci_editor_brush_smoke() -> void:
         return
     print("NATIVE_EDITOR_RELEASE_STOP_OK tool=2 pending=0 late_writes=0")
     print("NATIVE_EDITOR_SMOOTH_QUEUE_OK sequential=true undo=true cancel=true")
+    # Live basic worker: exact sequential histories and release cancellation.
+    for live_tool in [0,1,3]:
+        var live_a := Vector2(center.x,center.z)
+        var live_b := live_a+Vector2(5.0,0.0)
+        var live_sampler = preload("res://addons/terraforge_native/native_stroke_sampler.gd").new()
+        live_sampler.begin(24.0*0.2)
+        live_sampler.offer(live_a)
+        live_sampler.offer(live_b)
+        live_a=live_sampler.take_next()
+        var live_second: Vector2=live_sampler.take_next()
+        _brush.begin()
+        var sync_a := _brush.dab(Vector3(live_a.x,0,live_a.y),live_tool,24.0,1.0,true)
+        var sync_b := _brush.dab(Vector3(live_second.x,0,live_second.y),live_tool,24.0,1.0,true)
+        var live_expected := _brush.after.duplicate()
+        var live_original := _brush.before.duplicate()
+        _brush.end()
+        if not sync_a.is_empty() or not sync_b.is_empty() or live_expected.is_empty() or _brush.undo()!="Native undo applied.":
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: live basic reference")
+            get_tree().quit(1)
+            return
+        _brush.begin()
+        _corridor_tool=live_tool
+        _corridor_radius=24.0
+        _corridor_power=1.0
+        _stroke_active=true
+        _begin_basic()
+        _offer_basic(live_a)
+        _offer_basic(live_b)
+        _pump_basic()
+        if not _brush.smooth_busy() or not _brush.after.is_empty():
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: live basic dispatch writes early")
+            get_tree().quit(1)
+            return
+        var live_deadline := Time.get_ticks_msec()+10000
+        while (_stroke_sampler.pending_count()>0 or _brush.smooth_busy()) and Time.get_ticks_msec()<live_deadline:
+            await get_tree().process_frame
+        _finish_stroke(true)
+        if _basic_dabs!=2 or _brush.history.is_empty() or _brush.history.back()["after"]!=live_expected or _brush.history.back()["before"]!=live_original or _brush.undo()!="Native undo applied.":
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: live basic exact sequential parity")
+            get_tree().quit(1)
+            return
+        print("NATIVE_EDITOR_BASIC_LIVE_OK tool=",live_tool," max_pump_us=",_basic_max_us," capture_us=",_brush.last_smooth_capture_us," worker_us=",_brush.last_smooth_worker_us," verify_us=",_brush.last_smooth_verify_us," commit_us=",_brush.last_smooth_commit_us)
+        var live_history := _brush.history.size()
+        _brush.begin()
+        _corridor_tool=live_tool
+        _corridor_radius=24.0
+        _corridor_power=1.0
+        _stroke_active=true
+        _begin_basic()
+        _offer_basic(live_a)
+        _pump_basic()
+        var release_basic := InputEventScreenTouch.new()
+        release_basic.index=7
+        release_basic.pressed=false
+        _touch_index=7
+        _touch_session=true
+        _input(release_basic)
+        var live_cancel_deadline := Time.get_ticks_msec()+10000
+        while _brush.smooth_busy() and Time.get_ticks_msec()<live_cancel_deadline:
+            await get_tree().process_frame
+        if _stroke_active or _brush.smooth_busy() or _stroke_sampler.pending_count()!=0 or _brush.history.size()!=live_history:
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: live basic release")
+            get_tree().quit(1)
+            return
+        for live_key: Vector2i in live_original:
+            if float(data.call("get_height",Vector3(live_key.x*spacing,0,live_key.y*spacing)))!=float(live_original[live_key]):
+                push_error("NATIVE_EDITOR_BRUSH_FAIL: live basic late height change")
+                get_tree().quit(1)
+                return
+        print("NATIVE_EDITOR_BASIC_LIVE_RELEASE_OK tool=",live_tool," pending=0 late_writes=0")
     # Same ray/terrain on both pickers: exact Vector3 parity, including sky,
     # outside inward, outside outward, seams and the vertical shortcut.
     var ray_cases := [
