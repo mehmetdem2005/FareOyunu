@@ -629,7 +629,7 @@ func _ci_editor_brush_smoke() -> void:
         rv_new_total.sort()
         print("NATIVE_EDITOR_RAW_VALIDATE_OK case=",rv_case," regions=",rv_regions," legacy_us=",rv_old[2]," raw_us=",rv_new[2]," legacy_total_us=",rv_old_total[2]," raw_total_us=",rv_new_total[2])
     # Force raw path with a large dictionary containing a hole, then invalid key.
-    var rv_reject_plan: Dictionary=data.call("tf_plan_brush",Vector2(256,256),24.0,1.0,0.0)
+    var rv_reject_plan: Dictionary=data.call("tf_plan_brush",Vector2(256,256),0,24.0,1.0,0.0)
     if rv_reject_plan["changes"].size()<4096:
         push_error("NATIVE_EDITOR_BRUSH_FAIL: raw rejection fixture")
         get_tree().quit(1)
