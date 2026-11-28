@@ -21,7 +21,7 @@ edit("src/terrain_3d_data.h",
 	void tf_read_rf_rect(const Vector2i &origin, int width, int height, float *dst, bool bulk) const;
 	static Dictionary tf_plan_smooth_snapshot(const Dictionary &snapshot);
 	bool tf_verify_smooth_snapshot(const Dictionary &snapshot, bool bulk = true) const;
-	Dictionary tf_write_brush(const Dictionary &values, bool cached = true, bool coalesce = true, bool keep_mesh_target = true);
+	Dictionary tf_write_brush(const Dictionary &values, bool cached = true, bool coalesce = true, bool keep_mesh_target = true, bool bulk_write = true);
 	int tf_publish_height_batch();
 	void set_pixel(const MapType p_map_type, const Vector3 &p_global_position, const Color &p_pixel);""")
 edit("src/terrain_3d_data.cpp",
@@ -482,7 +482,7 @@ int Terrain3DData::tf_publish_height_batch() {
 	return count;
 }
 
-Dictionary Terrain3DData::tf_write_brush(const Dictionary &values, bool cached, bool coalesce, bool keep_mesh_target) {
+Dictionary Terrain3DData::tf_write_brush(const Dictionary &values, bool cached, bool coalesce, bool keep_mesh_target, bool bulk_write) {
 	using TFClock = std::chrono::steady_clock;
 	const auto started = TFClock::now();
 	auto elapsed_us = [](TFClock::time_point a, TFClock::time_point b) -> int64_t {
@@ -557,17 +557,55 @@ Dictionary Terrain3DData::tf_write_brush(const Dictionary &values, bool cached, 
 		writes.push_back({p,height_map,pixel,float(old),actual,index});
 	}
 	const auto validated = TFClock::now();
-	Dictionary actual;
+	// Stage whole RF images only for dense regions, preserving all untouched
+	// bytes and the original Image resource identity. Budget includes original,
+	// modified and temporary readback arrays; sparse regions stay scalar.
+	struct BulkRegion { int index; Image *image; PackedByteArray original; PackedByteArray modified; };
+	std::vector<BulkRegion> bulk;
+	std::array<int,1024> bulk_slot{};
+	bulk_slot.fill(-1);
+	std::array<int,1024> sample_counts{};
+	if (bulk_write) for (const Sample &v:writes) ++sample_counts[v.region_index];
+	const int64_t image_bytes=int64_t(_region_size)*_region_size*4;
+	const int64_t budget=16*1024*1024;
+	if (bulk_write && image_bytes>0 && image_bytes<=budget/3) {
+		for (int i=0;i<1024;++i) {
+			if (!touched[i] || sample_counts[i]<4096 || (int64_t(bulk.size())*2+3)*image_bytes>budget) continue;
+			Image *image=touched[i]->get_map_ptr(TYPE_HEIGHT);
+			if (!image || image->get_format()!=Image::FORMAT_RF || image->has_mipmaps() || image->get_size()!=_region_sizev) continue;
+			PackedByteArray bytes=image->get_data();
+			if (bytes.size()!=image_bytes) continue;
+			bulk_slot[i]=int(bulk.size());
+			bulk.push_back({i,image,bytes,bytes});
+		}
+	}
 	for (const Sample &v:writes) {
+		const int slot=bulk_slot[v.region_index];
+		if (slot<0) continue;
+		const int64_t offset=(int64_t(v.pixel.y)*_region_size+v.pixel.x)*4;
+		std::memcpy(bulk[slot].modified.ptrw()+offset,&v.height,4);
+	}
+	Dictionary actual;
+	bool failed=false;
+	for (BulkRegion &b:bulk) {
+		b.image->set_data(_region_size,_region_size,false,Image::FORMAT_RF,b.modified);
+		const PackedByteArray read=b.image->get_data();
+		if (read.size()!=image_bytes || std::memcmp(read.ptr(),b.modified.ptr(),image_bytes)!=0) { failed=true; break; }
+	}
+	if (!failed) for (const Sample &v:writes) {
+		if (bulk_slot[v.region_index]>=0) { actual[v.key]=v.height; continue; }
 		v.image->set_pixelv(v.pixel,Color(v.height,0.f,0.f,1.f));
 		const float read=v.image->get_pixelv(v.pixel).r;
-		if (read!=v.height) {
-			// RF write mismatch: roll back the whole staged batch before upload.
-			for (const Sample &undo:writes) undo.image->set_pixelv(undo.pixel,Color(undo.old_height,0.f,0.f,1.f));
-			out["error"]="Native batch readback mismatch; rolled back.";
-			return out;
-		}
+		if (read!=v.height) { failed=true; break; }
 		actual[v.key]=read;
+	}
+	if (failed) {
+		// All original bytes retained until every region verifies; no publish.
+		for (BulkRegion &b:bulk) b.image->set_data(_region_size,_region_size,false,Image::FORMAT_RF,b.original);
+		for (const Sample &v:writes) if (bulk_slot[v.region_index]<0)
+			v.image->set_pixelv(v.pixel,Color(v.old_height,0.f,0.f,1.f));
+		out["error"]="Native batch readback mismatch; rolled back.";
+		return out;
 	}
 	const auto written = TFClock::now();
 	int dirty=0;
@@ -624,6 +662,8 @@ Dictionary Terrain3DData::tf_write_brush(const Dictionary &values, bool cached, 
 	profile["publish_cpu_us"] = elapsed_us(ranged,uploaded);
 	profile["snap_us"] = elapsed_us(uploaded,snapped);
 	profile["changed_samples"] = int64_t(writes.size());
+	profile["bulk_write_regions"] = int64_t(bulk.size());
+	profile["bulk_stage_bytes_est"] = int64_t(bulk.size())*2*image_bytes;
 	profile["cached_validation"] = cached;
 	profile["resolved_regions"] = resolved_regions;
 	profile["dirty_regions"] = dirty;
@@ -647,7 +687,7 @@ edit("src/terrain_3d_data.cpp",
     '''ClassDB::bind_method(D_METHOD("get_region_count"), &Terrain3DData::get_region_count);
 	ClassDB::bind_method(D_METHOD("tf_pick_brush","origin","direction"), &Terrain3DData::tf_pick_brush);
 	ClassDB::bind_method(D_METHOD("tf_plan_brush","center","tool","radius","power","flatten","smooth_mode","bulk_basic"), &Terrain3DData::tf_plan_brush, DEFVAL(0), DEFVAL(true));
-	ClassDB::bind_method(D_METHOD("tf_write_brush","values","cached","coalesce","keep_mesh_target"), &Terrain3DData::tf_write_brush, DEFVAL(true), DEFVAL(true), DEFVAL(true));
+	ClassDB::bind_method(D_METHOD("tf_write_brush","values","cached","coalesce","keep_mesh_target","bulk_write"), &Terrain3DData::tf_write_brush, DEFVAL(true), DEFVAL(true), DEFVAL(true), DEFVAL(true));
 	ClassDB::bind_method(D_METHOD("tf_capture_smooth","center","radius","power","smooth_mode","bulk"), &Terrain3DData::tf_capture_smooth, DEFVAL(true));
 	ClassDB::bind_static_method("Terrain3DData",D_METHOD("tf_plan_smooth_snapshot","snapshot"), &Terrain3DData::tf_plan_smooth_snapshot);
 	ClassDB::bind_method(D_METHOD("tf_verify_smooth_snapshot","snapshot","bulk"), &Terrain3DData::tf_verify_smooth_snapshot, DEFVAL(true));''')

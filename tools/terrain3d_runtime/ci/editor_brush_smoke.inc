@@ -491,9 +491,9 @@ func _ci_editor_brush_smoke() -> void:
         for repetition in range(3):
             for use_cache in ([false,true] if repetition%2==0 else [true,false]):
                 var write_started := Time.get_ticks_usec()
-                var write_out: Dictionary=data.call("tf_write_brush",write_plan["changes"],use_cache)
+                var write_out: Dictionary=data.call("tf_write_brush",write_plan["changes"],use_cache,true,true,false)
                 var total_us := Time.get_ticks_usec()-write_started
-                var restore_out: Dictionary=data.call("tf_write_brush",write_plan["originals"],use_cache)
+                var restore_out: Dictionary=data.call("tf_write_brush",write_plan["originals"],use_cache,true,true,false)
                 if not str(write_out["error"]).is_empty() or not str(restore_out["error"]).is_empty() or write_out["actual"]!=write_plan["changes"] or restore_out["actual"]!=write_plan["originals"]:
                     push_error("NATIVE_EDITOR_BRUSH_FAIL: cached write parity "+str(write_case))
                     get_tree().quit(1)
@@ -535,6 +535,78 @@ func _ci_editor_brush_smoke() -> void:
         get_tree().quit(1)
         return
     print("NATIVE_EDITOR_WRITE_CACHE_REJECT_OK atomic=true hole=true")
+    # R5b: identical scalar/bulk writes on the same live image objects.
+    # Compare full RF region bytes (including untouched samples), not only
+    # the returned changes; restore before each repetition.
+    var bulk_write_centers := [Vector2(192,192),Vector2(256,256),Vector2(384,384)]
+    var bulk_write_radii := [2.0,24.0,36.0]
+    for bw_case in range(3):
+        var bw_plan: Dictionary=data.call("tf_plan_brush",bulk_write_centers[bw_case],0,bulk_write_radii[bw_case],1.0,0.0)
+        if not str(bw_plan["error"]).is_empty() or bw_plan["changes"].is_empty():
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: bulk write plan")
+            get_tree().quit(1)
+            return
+        var bw_old_times: Array[int]=[]
+        var bw_new_times: Array[int]=[]
+        var bw_old_total: Array[int]=[]
+        var bw_new_total: Array[int]=[]
+        var bw_layers := 0
+        var bw_images: Dictionary={}
+        var bw_original: Dictionary={}
+        for bw_key: Vector2i in bw_plan["changes"]:
+            var bw_loc := Vector2i(floori(float(bw_key.x)/region_size),floori(float(bw_key.y)/region_size))
+            if not bw_images.has(bw_loc):
+                var bw_region: Object=data.call("get_region",bw_loc)
+                var bw_image: Image=bw_region.call("get_height_map")
+                bw_images[bw_loc]=bw_image
+                bw_original[bw_loc]=bw_image.get_data()
+        for repetition in range(3):
+            var bw_expected: Dictionary={}
+            for use_bulk in [false,true]:
+                var bw_started := Time.get_ticks_usec()
+                var bw_out: Dictionary=data.call("tf_write_brush",bw_plan["changes"],true,true,true,use_bulk)
+                var bw_elapsed := Time.get_ticks_usec()-bw_started
+                if not str(bw_out["error"]).is_empty() or bw_out["actual"]!=bw_plan["changes"]:
+                    push_error("NATIVE_EDITOR_BRUSH_FAIL: bulk write actual")
+                    get_tree().quit(1)
+                    return
+                for bw_loc in bw_images:
+                    var bw_img: Image=bw_images[bw_loc]
+                    var bw_bytes := bw_img.get_data()
+                    if use_bulk and bw_bytes!=bw_expected[bw_loc]:
+                        push_error("NATIVE_EDITOR_BRUSH_FAIL: bulk write whole-map parity")
+                        get_tree().quit(1)
+                        return
+                    if not use_bulk:
+                        bw_expected[bw_loc]=bw_bytes
+                var bw_profile: Dictionary=bw_out["profile"]
+                if use_bulk:
+                    bw_layers=int(bw_profile["bulk_write_regions"])
+                    bw_new_times.append(int(bw_profile["pixel_write_us"]))
+                    bw_new_total.append(bw_elapsed)
+                else:
+                    bw_old_times.append(int(bw_profile["pixel_write_us"]))
+                    bw_old_total.append(bw_elapsed)
+                var bw_restore: Dictionary=data.call("tf_write_brush",bw_plan["originals"],true,true,true,use_bulk)
+                if not str(bw_restore["error"]).is_empty() or bw_restore["actual"]!=bw_plan["originals"]:
+                    push_error("NATIVE_EDITOR_BRUSH_FAIL: bulk write restore")
+                    get_tree().quit(1)
+                    return
+                for bw_loc in bw_images:
+                    var bw_img: Image=bw_images[bw_loc]
+                    if bw_img.get_data()!=bw_original[bw_loc]:
+                        push_error("NATIVE_EDITOR_BRUSH_FAIL: bulk write original bytes")
+                        get_tree().quit(1)
+                        return
+        if (bw_case==0 and bw_layers!=0) or (bw_case>0 and bw_layers<=0):
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: bulk write adaptive path")
+            get_tree().quit(1)
+            return
+        bw_old_times.sort()
+        bw_new_times.sort()
+        bw_old_total.sort()
+        bw_new_total.sort()
+        print("NATIVE_EDITOR_BULK_WRITE_OK case=",bw_case," layers=",bw_layers," scalar_write_us=",bw_old_times[1]," bulk_write_us=",bw_new_times[1]," scalar_total_us=",bw_old_total[1]," bulk_total_us=",bw_new_total[1])
     # Compare three native modes on identical Gaussian hill and micro-ripple.
     # Restore the isolated 273x273 fixture before the storage/reopen gate.
     var multi_center := Vector2(320,320)
