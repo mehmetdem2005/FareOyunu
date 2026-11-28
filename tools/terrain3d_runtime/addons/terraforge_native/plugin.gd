@@ -63,10 +63,15 @@ var _drop_ray_max_us := 0
 var _drop_input_us := 0
 var _drop_input_count := 0
 var _drop_pump_us := 0
+var _drop_dispatch_us := 0
+var _drop_poll_us := 0
+var _drop_sync_us := 0
+var _drop_taken_age_us := 0
+var _drop_canceled := 0
 var _drop_advanced_us := 0
 var _drop_status_us := 0
 const DROP_LIMIT := 3600
-const DROP_COLUMNS := ["t_us","frame_interval_us","plugin_process_us","input_count","input_us","ray_count","ray_us","ray_max_us","pump_us","advanced_poll_us","status_us","native_write_count","native_write_us","publish_cpu_us","layer_bytes_est","changed_samples","history_merge_us","tool","radius_m","stroke_active","worker_busy","brush_enabled","pending_dabs","draw_calls","render_objects","physics_process_s"]
+const DROP_COLUMNS := ["t_us","frame_interval_us","plugin_process_us","input_count","input_us","ray_count","ray_us","ray_max_us","pump_us","advanced_poll_us","status_us","native_write_count","native_write_us","publish_cpu_us","layer_bytes_est","changed_samples","history_merge_us","tool","radius_m","stroke_active","worker_busy","brush_enabled","pending_dabs","draw_calls","render_objects","physics_process_s","dispatch_us","poll_us","sync_dab_us","queue_oldest_age_us","queue_taken_age_us","canceled_dabs","native_validate_us","native_pixel_us","worker_poll_join_us","snapshot_verify_us","commit_us","worker_compute_us"]
 var _touch_index := -1
 var _multi_touch := false
 var _corridor_points: Array[Vector2] = []
@@ -359,7 +364,7 @@ func _process(delta: float) -> void:
     _drop_previous_frame=started
     _process_body(delta)
     var process_us := Time.get_ticks_usec()-started
-    _drop_rows.append([started-_drop_started,interval,process_us,_drop_input_count,_drop_input_us,_drop_ray_count,_drop_ray_us,_drop_ray_max_us,_drop_pump_us,_drop_advanced_us,_drop_status_us,_brush.trace_write_count,_brush.trace_write_us,_brush.trace_publish_us,_brush.trace_payload_bytes,_brush.trace_samples,_brush.trace_history_us,_corridor_tool,_corridor_radius,int(_stroke_active),int(_brush.advanced_busy()),int(_brush_button.button_pressed),_stroke_sampler.pending_count(),int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)])
+    _drop_rows.append([started-_drop_started,interval,process_us,_drop_input_count,_drop_input_us,_drop_ray_count,_drop_ray_us,_drop_ray_max_us,_drop_pump_us,_drop_advanced_us,_drop_status_us,_brush.trace_write_count,_brush.trace_write_us,_brush.trace_publish_us,_brush.trace_payload_bytes,_brush.trace_samples,_brush.trace_history_us,_corridor_tool,_corridor_radius,int(_stroke_active),int(_brush.advanced_busy()),int(_brush_button.button_pressed),_stroke_sampler.pending_count(),int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS),_drop_dispatch_us,_drop_poll_us,_drop_sync_us,_stroke_sampler.oldest_age_us(),_drop_taken_age_us,_drop_canceled,_brush.trace_validate_us,_brush.trace_pixel_us,_brush.trace_join_us,_brush.trace_verify_us,_brush.trace_commit_us,_brush.trace_worker_us])
     _reset_drop_counters()
     if _drop_rows.size()>=DROP_LIMIT or started-_drop_started>=30000000:
         _stop_drop_trace()
@@ -371,6 +376,11 @@ func _reset_drop_counters() -> void:
     _drop_input_us=0
     _drop_input_count=0
     _drop_pump_us=0
+    _drop_dispatch_us=0
+    _drop_poll_us=0
+    _drop_sync_us=0
+    _drop_taken_age_us=0
+    _drop_canceled=0
     _drop_advanced_us=0
     _drop_status_us=0
     _brush.reset_trace_counters()
@@ -387,7 +397,7 @@ func _start_drop_trace() -> void:
     _drop_started=Time.get_ticks_usec()
     _drop_previous_frame=0
     _reset_drop_counters()
-    _drop_meta={"schema":1,"device":OS.get_model_name(),"os":OS.get_name(),"godot":Engine.get_version_info(),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":str(get_editor_interface().get_editor_viewport_3d(0).size),"scene":str(get_editor_interface().get_edited_scene_root().scene_file_path) if get_editor_interface().get_edited_scene_root()!=null else ""}
+    _drop_meta={"schema":2,"device":OS.get_model_name(),"os":OS.get_name(),"godot":Engine.get_version_info(),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":str(get_editor_interface().get_editor_viewport_3d(0).size),"scene":str(get_editor_interface().get_edited_scene_root().scene_file_path) if get_editor_interface().get_edited_scene_root()!=null else ""}
     if is_instance_valid(_active):
         _drop_meta["spacing"]=_active.get("vertex_spacing")
         _drop_meta["region_size"]=_active.call("get_region_size")
@@ -958,7 +968,10 @@ func _pump_basic() -> void:
     if _brush.smooth_busy():
         var poll_started := Time.get_ticks_usec()
         var outcome := _brush.poll_smooth()
-        _basic_max_us=maxi(_basic_max_us,Time.get_ticks_usec()-poll_started)
+        var poll_elapsed := Time.get_ticks_usec()-poll_started
+        _basic_max_us=maxi(_basic_max_us,poll_elapsed)
+        if _drop_active:
+            _drop_poll_us+=poll_elapsed
         if outcome.is_empty():
             return
         var failure := str(outcome["error"])
@@ -973,19 +986,27 @@ func _pump_basic() -> void:
         return
     if _stroke_sampler.pending_count()>0:
         var point: Vector2 = _stroke_sampler.take_next()
+        if _drop_active:
+            _drop_taken_age_us=maxi(_drop_taken_age_us,_stroke_sampler.last_taken_age_us)
         var started := Time.get_ticks_usec()
         # Large basic dabs use the shared worker, small dabs stay synchronous.
         var spacing := float(_active.get("vertex_spacing"))
         var side := 2.0*_corridor_radius/maxf(spacing,0.25)+2.0
         if _corridor_tool==2 or side*side>=16384.0:
             var dispatch_error := _brush.start_smooth(point,_corridor_radius,_corridor_power,_smooth_mode_at_press) if _corridor_tool==2 else _brush.start_basic(point,_corridor_tool,_corridor_radius,_corridor_power)
-            _basic_max_us=maxi(_basic_max_us,Time.get_ticks_usec()-started)
+            var dispatch_elapsed := Time.get_ticks_usec()-started
+            _basic_max_us=maxi(_basic_max_us,dispatch_elapsed)
+            if _drop_active:
+                _drop_dispatch_us+=dispatch_elapsed
             if not dispatch_error.is_empty():
                 _basic_error=dispatch_error
                 _finish_stroke(false)
             return
         var error := _brush.dab(Vector3(point.x,0.0,point.y),_corridor_tool,_corridor_radius,_corridor_power,true,_smooth_mode_at_press)
-        _basic_max_us = maxi(_basic_max_us,Time.get_ticks_usec()-started)
+        var sync_elapsed := Time.get_ticks_usec()-started
+        _basic_max_us=maxi(_basic_max_us,sync_elapsed)
+        if _drop_active:
+            _drop_sync_us+=sync_elapsed
         _basic_dabs += 1
         _changed_count += _brush.last_changed_cells
         if not error.is_empty():
@@ -1002,6 +1023,8 @@ func _finish_stroke(apply_path: bool = false) -> void:
         if _brush.smooth_busy():
             _brush.cancel_smooth()
             dropped+=1
+        if _drop_active:
+            _drop_canceled+=dropped
         _stroke_sampler.cancel()
         _basic_accepting = false
         # Release: keep committed prefix; discard all uncommitted work.

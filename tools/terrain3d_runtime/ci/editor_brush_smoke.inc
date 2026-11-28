@@ -1145,6 +1145,31 @@ func _ci_editor_brush_smoke() -> void:
         return
     for frame in range(3):
         await get_tree().process_frame
+    # Exercise actual dispatch/poll phases and intentional cancellation in
+    # schema 2, while retaining the legacy ray/write column positions.
+    _brush.begin()
+    _corridor_tool=0
+    _corridor_radius=24.0
+    _corridor_power=1.0
+    _stroke_active=true
+    _begin_basic()
+    _offer_basic(Vector2(192,192))
+    _pump_basic()
+    var phase_deadline := Time.get_ticks_msec()+10000
+    while _brush.smooth_busy() and Time.get_ticks_msec()<phase_deadline:
+        await get_tree().process_frame
+    if _brush.smooth_busy() or _basic_dabs!=1:
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: trace worker phase")
+        get_tree().quit(1)
+        return
+    _offer_basic(Vector2(198,192))
+    _finish_stroke(false)
+    if _brush.undo()!="Native undo applied.":
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: trace worker undo")
+        get_tree().quit(1)
+        return
+    for frame in range(2):
+        await get_tree().process_frame
     var trace_path := _stop_drop_trace()
     var trace_data: Variant=JSON.parse_string(FileAccess.get_file_as_string(trace_path)) if not trace_path.is_empty() else null
     if not trace_data is Dictionary or trace_data["rows"].size()<2 or trace_data["columns"].size()!=DROP_COLUMNS.size():
@@ -1153,13 +1178,24 @@ func _ci_editor_brush_smoke() -> void:
         return
     var total_rays := 0
     var total_writes := 0
+    var total_dispatch := 0
+    var total_commit := 0
+    var total_cancel := 0
     for trace_row in trace_data["rows"]:
+        if trace_row.size()!=DROP_COLUMNS.size():
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: trace row width")
+            get_tree().quit(1)
+            return
+        total_dispatch+=int(trace_row[26])
+        total_cancel+=int(trace_row[31])
+        total_commit+=int(trace_row[36])
         total_rays+=int(trace_row[5])
         total_writes+=int(trace_row[11])
-    if total_rays!=15 or total_writes<2:
+    if total_rays!=15 or total_writes<4 or total_dispatch<=0 or total_commit<=0 or total_cancel<=0 or int(trace_data["meta"]["schema"])!=2:
         push_error("NATIVE_EDITOR_BRUSH_FAIL: drop trace counters")
         get_tree().quit(1)
         return
+    print("NATIVE_EDITOR_DROP_PHASE_OK dispatch_us=",total_dispatch," commit_us=",total_commit," canceled=",total_cancel)
     print("NATIVE_EDITOR_DROP_TRACE_OK rays=",total_rays," writes=",total_writes," ray_median_us=",ray_probe)
     var previous_data_id: int = data.get_instance_id()
     var previous_directory := str(_active.get("data_directory"))

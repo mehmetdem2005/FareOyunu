@@ -50,6 +50,12 @@ var trace_publish_us := 0
 var trace_payload_bytes := 0
 var trace_samples := 0
 var trace_history_us := 0
+var trace_validate_us := 0
+var trace_pixel_us := 0
+var trace_join_us := 0
+var trace_verify_us := 0
+var trace_commit_us := 0
+var trace_worker_us := 0
 func reset_trace_counters() -> void:
 	trace_write_count=0
 	trace_write_us=0
@@ -57,6 +63,12 @@ func reset_trace_counters() -> void:
 	trace_payload_bytes=0
 	trace_samples=0
 	trace_history_us=0
+	trace_validate_us=0
+	trace_pixel_us=0
+	trace_join_us=0
+	trace_verify_us=0
+	trace_commit_us=0
+	trace_worker_us=0
 
 var last_filter_half_width_m := 0.0
 
@@ -290,7 +302,10 @@ func cancel_smooth() -> void:
 	_smooth_snapshot={}
 
 func poll_smooth() -> Dictionary:
+	var join_started := Time.get_ticks_usec() if trace_enabled else 0
 	var result := _smooth_worker.poll()
+	if trace_enabled:
+		trace_join_us+=Time.get_ticks_usec()-join_started
 	if result.is_empty():
 		return {}
 	var snapshot := _smooth_snapshot
@@ -306,12 +321,17 @@ func poll_smooth() -> Dictionary:
 	var basic := bool(snapshot.get("basic",false))
 	var valid := data!=null and bool(data.call("tf_verify_basic_snapshot" if basic else "tf_verify_smooth_snapshot",snapshot))
 	last_smooth_verify_us=Time.get_ticks_usec()-started
+	if trace_enabled:
+		trace_verify_us+=last_smooth_verify_us
+		trace_worker_us+=last_smooth_worker_us
 	if not valid:
 		return {"done":true,"error":"Yumuşatma iptal: kaynak veya komşu arazi değişti."}
 	started=Time.get_ticks_usec()
 	var regions := _regions()
 	var error := region_error if regions.is_empty() else _commit_dab_plan(result,regions,int(terrain.call("get_region_size")))
 	last_smooth_commit_us=Time.get_ticks_usec()-started
+	if trace_enabled:
+		trace_commit_us+=last_smooth_commit_us
 	last_filter_half_width_m=float(result.get("filter_half_width_m",0.0))
 	if basic and error.is_empty() and int(snapshot["tool"])==0 and result["changes"].is_empty():
 		error="Yükselt: düzenlenebilir örnek yok."
@@ -577,6 +597,8 @@ func _write(_regions_checked: Dictionary, values: Dictionary, _size: int, record
 	if trace_enabled:
 		trace_write_count+=1
 		trace_write_us+=last_write_us
+		trace_validate_us+=int(last_write_profile.get("validate_us",0))
+		trace_pixel_us+=int(last_write_profile.get("pixel_write_us",0))
 		trace_publish_us+=int(last_write_profile.get("publish_cpu_us",0))
 		trace_payload_bytes+=int(last_write_profile.get("layer_bytes_est",0))
 		trace_samples+=int(last_write_profile.get("changed_samples",0))

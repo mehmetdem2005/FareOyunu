@@ -6,6 +6,8 @@ extends RefCounted
 const MAX_PENDING := 256
 const EPS := 0.000001
 var _pending: Array[Vector2] = []
+var _pending_at: Array[int] = []
+var last_taken_age_us := 0
 var _step: float = 1.0
 var _remaining: float = 1.0
 var _previous := Vector2.ZERO
@@ -15,6 +17,8 @@ var _valid := false
 
 func begin(step_m: float) -> bool:
     _pending.clear()
+    _pending_at.clear()
+    last_taken_age_us=0
     _has_previous = false
     _sealed = false
     _valid = is_finite(step_m) and step_m >= 0.25 and step_m <= 36.0
@@ -31,6 +35,7 @@ func offer(point: Vector2) -> bool:
         if _pending.size() >= MAX_PENDING:
             return false
         _pending.append(point)
+        _pending_at.append(Time.get_ticks_usec())
         _previous = point
         _has_previous = true
         _remaining = _step
@@ -46,9 +51,11 @@ func offer(point: Vector2) -> bool:
     if count > MAX_PENDING - _pending.size():
         return false
     var direction := delta / distance
+    var offered_at := Time.get_ticks_usec()
     for i in range(count):
         var offset := minf(distance, _remaining + float(i) * _step)
         _pending.append(_previous + direction * offset)
+        _pending_at.append(offered_at)
     _remaining = _remaining + float(count) * _step - distance
     # Floating-point noise at an exact multiple must not create duplicate dabs.
     _remaining = clampf(_remaining, EPS, _step)
@@ -71,6 +78,7 @@ func seal() -> bool:
         if _pending.size() >= MAX_PENDING:
             return false
         _pending.append(_previous)
+        _pending_at.append(Time.get_ticks_usec())
     _sealed = true
     return true
 
@@ -79,13 +87,19 @@ func pending_count() -> int:
 
 func take_next() -> Vector2:
     assert(not _pending.is_empty())
+    last_taken_age_us=maxi(0,Time.get_ticks_usec()-int(_pending_at.pop_front()))
     return _pending.pop_front()
+
+func oldest_age_us() -> int:
+    return 0 if _pending_at.is_empty() else maxi(0,Time.get_ticks_usec()-_pending_at[0])
 
 func is_complete() -> bool:
     return _sealed and _pending.is_empty()
 
 func cancel() -> void:
     _pending.clear()
+    _pending_at.clear()
+    last_taken_age_us=0
     _valid = false
     _sealed = true
     _has_previous = false
