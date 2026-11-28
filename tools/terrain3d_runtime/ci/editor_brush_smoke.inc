@@ -859,7 +859,7 @@ func _ci_editor_brush_smoke() -> void:
     while (_stroke_sampler.pending_count()>0 or _brush.smooth_busy()) and Time.get_ticks_msec()<seq_deadline:
         await get_tree().process_frame
     _finish_stroke(true)
-    if _stroke_active or _basic_dabs!=2 or _brush.history.is_empty() or _brush.history.back()["after"]!=seq_expected or _brush.history.back()["before"]!=seq_originals or _brush.undo()!="Native undo applied.":
+    if not _brush.last_history_prepared or _stroke_active or _basic_dabs!=2 or _brush.history.is_empty() or _brush.history.back()["after"]!=seq_expected or _brush.history.back()["before"]!=seq_originals or _brush.undo()!="Native undo applied.":
         push_error("NATIVE_EDITOR_BRUSH_FAIL: sequential async Smooth equality")
         get_tree().quit(1)
         return
@@ -923,11 +923,12 @@ func _ci_editor_brush_smoke() -> void:
         while (_stroke_sampler.pending_count()>0 or _brush.smooth_busy()) and Time.get_ticks_msec()<live_deadline:
             await get_tree().process_frame
         _finish_stroke(true)
-        if _basic_dabs!=2 or _brush.history.is_empty() or _brush.history.back()["after"]!=live_expected or _brush.history.back()["before"]!=live_original or _brush.undo()!="Native undo applied.":
+        if not _brush.last_history_prepared or _basic_dabs!=2 or _brush.history.is_empty() or _brush.history.back()["after"]!=live_expected or _brush.history.back()["before"]!=live_original or _brush.undo()!="Native undo applied.":
             push_error("NATIVE_EDITOR_BRUSH_FAIL: live basic exact sequential parity")
             get_tree().quit(1)
             return
         print("NATIVE_EDITOR_BASIC_LIVE_OK tool=",live_tool," max_pump_us=",_basic_max_us," capture_us=",_brush.last_smooth_capture_us," worker_us=",_brush.last_smooth_worker_us," verify_us=",_brush.last_smooth_verify_us," commit_us=",_brush.last_smooth_commit_us)
+        print("NATIVE_EDITOR_HISTORY_WORKER_OK tool=",live_tool," history_worker_us=",_brush.last_history_worker_us," commit_us=",_brush.last_smooth_commit_us)
         var live_history := _brush.history.size()
         _brush.begin()
         _corridor_tool=live_tool

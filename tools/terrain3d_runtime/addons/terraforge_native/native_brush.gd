@@ -14,6 +14,8 @@ var last_smooth_capture_us := 0
 var last_smooth_worker_us := 0
 var last_smooth_verify_us := 0
 var last_smooth_commit_us := 0
+var last_history_prepared := false
+var last_history_worker_us := 0
 var _corridor_context: Dictionary = {}
 var last_corridor_worker_us := 0
 var last_corridor_commit_us := 0
@@ -65,8 +67,9 @@ func attach(node: Node3D) -> void:
 	terrain = node
 	last_snapshot_path = ""
 	last_snapshot_hashes.clear()
-	before.clear()
-	after.clear()
+	# Replace maps; a canceled worker may still read the previous references.
+	before={}
+	after={}
 	history.clear()
 	redo_history.clear()
 
@@ -133,6 +136,8 @@ func begin() -> void:
 
 func dab(hit: Vector3, tool: int, radius: float, power: float, scheduled: bool = false, smooth_mode: int = 0) -> String:
 	last_changed_cells = 0
+	if advanced_busy():
+		return "Arazi işlemi hesaplanıyor."
 	if tool<0 or tool>3 or not hit.is_finite() or not is_finite(radius) or radius<=0 or not is_finite(power):
 		return "Unsupported native brush."
 	var regions := _regions()
@@ -207,17 +212,24 @@ func _commit_dab_plan(planned: Dictionary, regions: Dictionary, size: int) -> St
 	var originals: Dictionary = planned["originals"]
 	# Original heights belong to the earliest dab of the current undo segment.
 	var capacity_started := Time.get_ticks_usec() if trace_enabled else 0
-	var split := history_needs_split(before,originals,MAX_STROKE_CELLS)
+	last_history_prepared=false
+	last_history_worker_us=int(planned.get("history_worker_us",0))
+	var prepared := planned.has("prepared_before") and planned.has("prepared_after") and is_same(before,planned.get("prior_before")) and is_same(after,planned.get("prior_after"))
+	var split := false if prepared else history_needs_split(before,originals,MAX_STROKE_CELLS)
 	if trace_enabled:
 		trace_history_us+=Time.get_ticks_usec()-capacity_started
 	if split:
 		_commit_segment()
 	if not changes.is_empty():
-		var write_error := _write(regions,changes,size,true)
+		var prepared_after: Dictionary=planned["prepared_after"] if prepared else {}
+		var write_error := _write(regions,changes,size,true,prepared_after)
 		if not write_error.is_empty():
 			return write_error
 		var history_started := Time.get_ticks_usec() if trace_enabled else 0
-		if before.is_empty():
+		if prepared and bool(last_write_profile.get("exact_result_reused",false)):
+			before=planned["prepared_before"]
+			last_history_prepared=true
+		elif before.is_empty():
 			# Plan dictionaries are owned by this operation, no other writer.
 			before=originals
 		else:
@@ -243,7 +255,7 @@ func start_smooth(center: Vector2, radius: float, power: float, mode: int) -> St
 	var snapshot: Dictionary=data.call("tf_capture_smooth",center,radius,power,mode)
 	if not str(snapshot["error"]).is_empty():
 		return str(snapshot["error"])
-	var error := _smooth_worker.start(snapshot)
+	var error := _smooth_worker.start(snapshot,before,after,MAX_STROKE_CELLS)
 	last_smooth_capture_us=Time.get_ticks_usec()-started
 	if error!=OK:
 		return "Smooth worker start failed: "+error_string(error)
@@ -275,7 +287,7 @@ func start_basic(center: Vector2, tool: int, radius: float, power: float) -> Str
 	var snapshot: Dictionary=data.call("tf_capture_basic",center,tool,radius,power,flatten_height if tool==3 else 0.0)
 	if not str(snapshot["error"]).is_empty():
 		return str(snapshot["error"])
-	var error := _smooth_worker.start(snapshot)
+	var error := _smooth_worker.start(snapshot,before,after,MAX_STROKE_CELLS)
 	last_smooth_capture_us=Time.get_ticks_usec()-started
 	if error!=OK:
 		return "Basic worker start failed: "+error_string(error)
@@ -564,7 +576,7 @@ func _commit_weather(snapshot: Dictionary, result: Dictionary) -> String:
 	end()
 	return error
 
-func _write(_regions_checked: Dictionary, values: Dictionary, _size: int, record: bool) -> String:
+func _write(_regions_checked: Dictionary, values: Dictionary, _size: int, record: bool, prepared_after: Dictionary = {}) -> String:
 	var data: Object = terrain.get("data")
 	if not data.has_method("tf_write_brush"):
 		return "Native batch extension missing; install matching package."
@@ -585,7 +597,9 @@ func _write(_regions_checked: Dictionary, values: Dictionary, _size: int, record
 	var actual: Dictionary = result["actual"]
 	if record:
 		var history_started := Time.get_ticks_usec() if trace_enabled else 0
-		if after.is_empty():
+		if not prepared_after.is_empty() and bool(last_write_profile.get("exact_result_reused",false)):
+			after=prepared_after
+		elif after.is_empty():
 			after=actual
 		else:
 			after.merge(actual,true)
