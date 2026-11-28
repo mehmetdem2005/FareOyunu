@@ -956,6 +956,71 @@ func _ci_editor_brush_smoke() -> void:
                 get_tree().quit(1)
                 return
         print("NATIVE_EDITOR_BASIC_LIVE_RELEASE_OK tool=",live_tool," pending=0 late_writes=0")
+    # R5c4a: press and release before any process frame. Exact one small
+    # dab, then release must not change the committed result.
+    for tap_tool in [0,1,3]:
+        var tap_point := Vector2(center.x,center.z)
+        _brush.begin()
+        var tap_reference_error := _brush.dab(Vector3(tap_point.x,0,tap_point.y),tap_tool,2.0,1.0,true)
+        var tap_expected := _brush.after.duplicate()
+        var tap_original := _brush.before.duplicate()
+        _brush.end()
+        if not tap_reference_error.is_empty() or tap_expected.is_empty() or _brush.undo()!="Native undo applied.":
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: small tap reference")
+            get_tree().quit(1)
+            return
+        _brush.begin()
+        _corridor_tool=tap_tool
+        _corridor_radius=2.0
+        _corridor_power=1.0
+        _stroke_active=true
+        _begin_basic()
+        _offer_basic(tap_point)
+        var tap_start := Time.get_ticks_usec()
+        _pump_first_small_tap()
+        var tap_us := Time.get_ticks_usec()-tap_start
+        if _basic_dabs!=1 or _stroke_sampler.pending_count()!=0 or _brush.after!=tap_expected:
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: small tap immediate")
+            get_tree().quit(1)
+            return
+        var tap_release := InputEventScreenTouch.new()
+        tap_release.index=7
+        tap_release.pressed=false
+        _touch_session=true
+        _touch_index=7
+        _input(tap_release)
+        for frame in range(3):
+            await get_tree().process_frame
+        if _stroke_active or _brush.history.back()["after"]!=tap_expected or _brush.history.back()["before"]!=tap_original:
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: small tap history")
+            get_tree().quit(1)
+            return
+        for tap_key: Vector2i in tap_expected:
+            if float(data.call("get_height",Vector3(tap_key.x*spacing,0,tap_key.y*spacing)))!=float(tap_expected[tap_key]):
+                push_error("NATIVE_EDITOR_BRUSH_FAIL: small tap late change")
+                get_tree().quit(1)
+                return
+        if _brush.undo()!="Native undo applied.":
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: small tap undo")
+            get_tree().quit(1)
+            return
+        print("NATIVE_EDITOR_SMALL_TAP_OK tool=",tap_tool," press_us=",tap_us," dabs=1 late_writes=0")
+    # Larger basic and all Smooth must not synchronously apply on press.
+    for tap_tool in [0,2]:
+        _brush.begin()
+        _corridor_tool=tap_tool
+        _corridor_radius=24.0 if tap_tool==0 else 2.0
+        _corridor_power=1.0
+        _stroke_active=true
+        _begin_basic()
+        _offer_basic(Vector2(center.x,center.z))
+        _pump_first_small_tap()
+        if _basic_dabs!=0 or _stroke_sampler.pending_count()!=1 or _brush.smooth_busy() or not _brush.after.is_empty():
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: small tap bound")
+            get_tree().quit(1)
+            return
+        _finish_stroke(false)
+    print("NATIVE_EDITOR_SMALL_TAP_BOUND_OK")
     # Same ray/terrain on both pickers: exact Vector3 parity, including sky,
     # outside inward, outside outward, seams and the vertical shortcut.
     var ray_cases := [

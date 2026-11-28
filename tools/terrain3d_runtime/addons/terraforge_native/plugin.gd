@@ -1088,6 +1088,20 @@ func _paint_at(camera: Camera3D, position: Vector2) -> void:
     if _is_basic():
         _offer_basic(Vector2(hit.x,hit.z))
 
+# A bounded first small basic dab may run inside the press event itself.
+# This prevents press+release before the next process frame losing the tap.
+# Smooth and large basic operations remain asynchronous.
+func _pump_first_small_tap() -> void:
+    if not _stroke_active or _corridor_tool not in [0,1,3] or not is_instance_valid(_active) or _basic_dabs!=0 or _stroke_sampler.pending_count()!=1 or _brush.advanced_busy():
+        return
+    var spacing := float(_active.get("vertex_spacing"))
+    if not is_finite(spacing) or spacing<0.25:
+        return
+    var side := ceilf(2.0*_corridor_radius/spacing)+2.0
+    if side*side>1024.0:
+        return
+    _pump_basic()
+
 func _start_stroke(camera: Camera3D, position: Vector2) -> void:
     if _brush.advanced_busy():
         _set_status("Arazi işlemi hesaplanıyor; bitince yeniden dene.")
@@ -1102,6 +1116,7 @@ func _start_stroke(camera: Camera3D, position: Vector2) -> void:
     if _is_basic():
         _begin_basic()
     _paint_at(camera,position)
+    _pump_first_small_tap()
 
 func _trace_ray(origin: Vector3, direction: Vector3) -> Vector3:
     var started := Time.get_ticks_usec() if _drop_active else 0
