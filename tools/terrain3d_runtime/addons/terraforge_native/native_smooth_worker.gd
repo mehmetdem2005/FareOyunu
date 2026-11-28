@@ -6,7 +6,8 @@ var _discard := false
 
 static func _compute(snapshot: Dictionary) -> Dictionary:
 	var started := Time.get_ticks_usec()
-	var result: Variant=ClassDB.class_call_static("Terrain3DData","tf_plan_smooth_snapshot",snapshot)
+	var method := "tf_plan_basic_snapshot" if bool(snapshot.get("basic",false)) else "tf_plan_smooth_snapshot"
+	var result: Variant=ClassDB.class_call_static("Terrain3DData",method,snapshot)
 	if not result is Dictionary:
 		return {"error":"Smooth static planner unavailable."}
 	result["worker_us"]=Time.get_ticks_usec()-started

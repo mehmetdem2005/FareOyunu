@@ -20,6 +20,9 @@ edit("src/terrain_3d_data.h",
 	Dictionary tf_capture_smooth(const Vector2 &center, double radius, double power, int smooth_mode, bool bulk = true) const;
 	void tf_read_rf_rect(const Vector2i &origin, int width, int height, float *dst, bool bulk) const;
 	static Dictionary tf_plan_smooth_snapshot(const Dictionary &snapshot);
+	Dictionary tf_capture_basic(const Vector2 &center,int tool,double radius,double power,double flatten) const;
+	static Dictionary tf_plan_basic_snapshot(const Dictionary &snapshot);
+	bool tf_verify_basic_snapshot(const Dictionary &snapshot) const;
 	bool tf_verify_smooth_snapshot(const Dictionary &snapshot, bool bulk = true) const;
 	Dictionary tf_write_brush(const Dictionary &values, bool cached = true, bool coalesce = true, bool keep_mesh_target = true, bool reuse_exact = false);
 	int tf_publish_height_batch();
@@ -298,6 +301,83 @@ void Terrain3DData::tf_read_rf_rect(const Vector2i &origin,int width,int height,
 			}
 		}
 	}
+}
+
+// Basic planner shares the exact RF snapshot reader, without Smooth halo.
+static bool tf_basic_grid(const Vector2 &center,int tool,double radius,double power,double flatten,double spacing,TFSmoothGrid &g) {
+	if (!std::isfinite(spacing) || spacing<0.25 || spacing>100.0 ||
+		!std::isfinite(center.x) || !std::isfinite(center.y) ||
+		std::abs(center.x)>10000000.0 || std::abs(center.y)>10000000.0 ||
+		!std::isfinite(radius) || radius<=0 || radius>36 ||
+		!std::isfinite(power) || power<=0 || power>12 ||
+		(tool!=0 && tool!=1 && tool!=3) || (tool==3 && !std::isfinite(flatten))) return false;
+	const double gx=center.x/spacing,gy=center.y/spacing,r=radius/spacing;
+	g.x0=int(std::floor(gx-r)); g.y0=int(std::floor(gy-r));
+	g.w=int(std::ceil(gx+r))-g.x0+1; g.h=int(std::ceil(gy+r))-g.y0+1;
+	return int64_t(g.w)*g.h<=85000;
+}
+
+Dictionary Terrain3DData::tf_capture_basic(const Vector2 &center,int tool,double radius,double power,double flatten) const {
+	Dictionary out;
+	out["error"]="Invalid basic snapshot.";
+	TFSmoothGrid g{};
+	if (!_terrain || _region_size<=0 || !tf_basic_grid(center,tool,radius,power,flatten,_vertex_spacing,g)) return out;
+	PackedFloat32Array samples;
+	samples.resize(g.w*g.h);
+	tf_read_rf_rect(Vector2i(g.x0,g.y0),g.w,g.h,samples.ptrw(),true);
+	out["center"]=center; out["tool"]=tool; out["radius"]=radius;
+	out["power"]=power; out["flatten"]=flatten; out["spacing"]=double(_vertex_spacing);
+	out["region_size"]=_region_size; out["data_id"]=int64_t(get_instance_id());
+	out["samples"]=samples; out["basic"]=true; out["error"]="";
+	return out;
+}
+
+bool Terrain3DData::tf_verify_basic_snapshot(const Dictionary &s) const {
+	if (!_terrain || !s.has("data_id") || !s.has("region_size") || !s.has("spacing") || !s.has("center") || !s.has("tool") || !s.has("radius") || !s.has("power") || !s.has("flatten") || !s.has("samples")) return false;
+	if (int64_t(s["data_id"])!=int64_t(get_instance_id()) || int(s["region_size"])!=_region_size || double(s["spacing"])!=double(_vertex_spacing)) return false;
+	TFSmoothGrid g{};
+	if (!tf_basic_grid(Vector2(s["center"]),int(s["tool"]),double(s["radius"]),double(s["power"]),double(s["flatten"]),_vertex_spacing,g)) return false;
+	const PackedFloat32Array samples=s["samples"];
+	if (samples.size()!=g.w*g.h) return false;
+	std::vector<float> live(g.w*g.h);
+	tf_read_rf_rect(Vector2i(g.x0,g.y0),g.w,g.h,live.data(),true);
+	const float *src=samples.ptr();
+	for (int i=0;i<g.w*g.h;++i)
+		if (std::isfinite(src[i])!=std::isfinite(live[i]) || (std::isfinite(src[i]) && src[i]!=live[i])) return false;
+	return true;
+}
+
+Dictionary Terrain3DData::tf_plan_basic_snapshot(const Dictionary &s) {
+	Dictionary out;
+	out["error"]="Invalid basic snapshot.";
+	if (!s.has("center") || !s.has("tool") || !s.has("radius") || !s.has("power") || !s.has("flatten") || !s.has("spacing") || !s.has("samples")) return out;
+	const Vector2 center=s["center"];
+	const int tool=s["tool"];
+	const double radius=s["radius"],power=s["power"],flatten=s["flatten"],spacing=s["spacing"];
+	TFSmoothGrid g{};
+	if (!tf_basic_grid(center,tool,radius,power,flatten,spacing,g)) return out;
+	const PackedFloat32Array samples=s["samples"];
+	if (samples.size()!=g.w*g.h) return out;
+	const float *src=samples.ptr();
+	const double gx=center.x/spacing,gy=center.y/spacing,r=radius/spacing;
+	Dictionary changes,originals;
+	for (int iy=0;iy<g.h;++iy) for (int ix=0;ix<g.w;++ix) {
+		const int x=g.x0+ix,y=g.y0+iy;
+		const double dx=(x-gx)/r,dy=(y-gy)/r,dist_sq=dx*dx+dy*dy;
+		if (dist_sq>=1.0) continue;
+		const double old=src[iy*g.w+ix];
+		if (!std::isfinite(old)) continue;
+		const double t=std::sqrt(dist_sq),weight=1.0-t*t*(3.0-2.0*t);
+		double value=old;
+		if (tool==0) value+=power*weight;
+		else if (tool==1) value-=power*weight;
+		else value+=(flatten-old)*std::min(1.0,power/12.0*weight);
+		if (!std::isfinite(value) || std::abs(value)>1000000.0) return out;
+		const float actual=float(value);
+		if (actual!=float(old)) { const Vector2i key(x,y); changes[key]=actual; originals[key]=float(old); }
+	}
+	out["changes"]=changes; out["originals"]=originals; out["error"]="";
+	return out;
 }
 
 Dictionary Terrain3DData::tf_capture_smooth(const Vector2 &center,double radius,double power,int smooth_mode,bool bulk) const {
@@ -659,6 +739,9 @@ edit("src/terrain_3d_data.cpp",
 	ClassDB::bind_method(D_METHOD("tf_write_brush","values","cached","coalesce","keep_mesh_target","reuse_exact"), &Terrain3DData::tf_write_brush, DEFVAL(true), DEFVAL(true), DEFVAL(true), DEFVAL(false));
 	ClassDB::bind_method(D_METHOD("tf_capture_smooth","center","radius","power","smooth_mode","bulk"), &Terrain3DData::tf_capture_smooth, DEFVAL(true));
 	ClassDB::bind_static_method("Terrain3DData",D_METHOD("tf_plan_smooth_snapshot","snapshot"), &Terrain3DData::tf_plan_smooth_snapshot);
+	ClassDB::bind_method(D_METHOD("tf_capture_basic","center","tool","radius","power","flatten"), &Terrain3DData::tf_capture_basic);
+	ClassDB::bind_method(D_METHOD("tf_verify_basic_snapshot","snapshot"), &Terrain3DData::tf_verify_basic_snapshot);
+	ClassDB::bind_static_method("Terrain3DData",D_METHOD("tf_plan_basic_snapshot","snapshot"), &Terrain3DData::tf_plan_basic_snapshot);
 	ClassDB::bind_method(D_METHOD("tf_verify_smooth_snapshot","snapshot","bulk"), &Terrain3DData::tf_verify_smooth_snapshot, DEFVAL(true));''')
 # R3a: keep editor clipmap transforms when only RF heights change.
 # Collision invalidation remains identical; tessellation and rebuilds use snap.

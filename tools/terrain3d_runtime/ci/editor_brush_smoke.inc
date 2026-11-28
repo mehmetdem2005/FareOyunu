@@ -762,6 +762,46 @@ func _ci_editor_brush_smoke() -> void:
             get_tree().quit(1)
             return
         print("NATIVE_EDITOR_ASYNC_SMOOTH_PARITY_OK mode=",mode," cells=",outcome["changes"].size()," capture_us=",capture_us," worker_us=",outcome["worker_us"]," verify_us=",verify_us)
+    # R5c2a: real worker thread for basic plans, not yet wired to live input.
+    for basic_worker_tool in [0,1,3]:
+        for basic_worker_radius in [24.0,36.0]:
+            var bw_center := Vector2(256,256)
+            var bw_capture_start := Time.get_ticks_usec()
+            var bw_snapshot: Dictionary=data.call("tf_capture_basic",bw_center,basic_worker_tool,basic_worker_radius,1.0,1.25)
+            var bw_capture_us := Time.get_ticks_usec()-bw_capture_start
+            var bw_ref_start := Time.get_ticks_usec()
+            var bw_reference: Dictionary=data.call("tf_plan_brush",bw_center,basic_worker_tool,basic_worker_radius,1.0,1.25)
+            var bw_ref_us := Time.get_ticks_usec()-bw_ref_start
+            if not str(bw_snapshot["error"]).is_empty() or smooth_worker.start(bw_snapshot)!=OK:
+                push_error("NATIVE_EDITOR_BRUSH_FAIL: basic worker dispatch")
+                smooth_worker.shutdown()
+                get_tree().quit(1)
+                return
+            var bw_outcome: Dictionary={}
+            var bw_deadline := Time.get_ticks_msec()+10000
+            while bw_outcome.is_empty() and Time.get_ticks_msec()<bw_deadline:
+                await get_tree().process_frame
+                bw_outcome=smooth_worker.poll()
+            var bw_verify_start := Time.get_ticks_usec()
+            var bw_valid := bool(data.call("tf_verify_basic_snapshot",bw_snapshot))
+            var bw_verify_us := Time.get_ticks_usec()-bw_verify_start
+            if bw_outcome.is_empty() or not str(bw_outcome.get("error","invalid")).is_empty() or not bw_valid or bw_outcome["changes"]!=bw_reference["changes"] or bw_outcome["originals"]!=bw_reference["originals"]:
+                push_error("NATIVE_EDITOR_BRUSH_FAIL: basic worker parity")
+                smooth_worker.shutdown()
+                get_tree().quit(1)
+                return
+            print("NATIVE_EDITOR_BASIC_WORKER_OK tool=",basic_worker_tool," radius=",basic_worker_radius," sync_us=",bw_ref_us," capture_us=",bw_capture_us," worker_us=",bw_outcome["worker_us"]," verify_us=",bw_verify_us)
+    var basic_stale: Dictionary=data.call("tf_capture_basic",Vector2(192,192),0,24.0,1.0,0.0)
+    var basic_stale_key := Vector2i(768,768)
+    var basic_stale_h := float(data.call("get_height",Vector3(192,0,192)))
+    var basic_stale_write: Dictionary=data.call("tf_write_brush",{basic_stale_key:basic_stale_h+1.0})
+    var basic_stale_rejected := not bool(data.call("tf_verify_basic_snapshot",basic_stale))
+    var basic_stale_restore: Dictionary=data.call("tf_write_brush",{basic_stale_key:basic_stale_h})
+    if not str(basic_stale_write["error"]).is_empty() or not str(basic_stale_restore["error"]).is_empty() or not basic_stale_rejected or not bool(data.call("tf_verify_basic_snapshot",basic_stale)):
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: basic worker stale")
+        get_tree().quit(1)
+        return
+    print("NATIVE_EDITOR_BASIC_WORKER_STALE_OK")
     # Outside brush footprint, inside macro halo: must invalidate the result.
     var stale_snap: Dictionary = data.call("tf_capture_smooth",Vector2(center.x,center.z),24.0,6.0,1)
     var halo_key := Vector2i(roundi((center.x+27.0)/spacing),roundi(center.z/spacing))
