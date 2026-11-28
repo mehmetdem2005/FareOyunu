@@ -535,6 +535,58 @@ func _ci_editor_brush_smoke() -> void:
         get_tree().quit(1)
         return
     print("NATIVE_EDITOR_WRITE_CACHE_REJECT_OK atomic=true hole=true")
+    # R5c1: disposable exact plans may reuse the result dictionary without
+    # constructing another hash table. Verify legacy/opt-in result parity.
+    var reuse_centers := [Vector2(192,192),Vector2(256,256),Vector2(384,384)]
+    var reuse_radii := [2.0,24.0,36.0]
+    for reuse_case in range(3):
+        var reuse_plan: Dictionary=data.call("tf_plan_brush",reuse_centers[reuse_case],0,reuse_radii[reuse_case],1.0,0.0)
+        if not str(reuse_plan["error"]).is_empty() or reuse_plan["changes"].is_empty():
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: reuse plan")
+            get_tree().quit(1)
+            return
+        var reuse_old: Array[int]=[]
+        var reuse_new: Array[int]=[]
+        var reuse_old_write: Array[int]=[]
+        var reuse_new_write: Array[int]=[]
+        for repetition in range(5):
+            for reuse in ([false,true] if repetition%2==0 else [true,false]):
+                var reuse_started := Time.get_ticks_usec()
+                var reuse_out: Dictionary=data.call("tf_write_brush",reuse_plan["changes"],true,true,true,reuse)
+                var reuse_elapsed := Time.get_ticks_usec()-reuse_started
+                var reuse_restore: Dictionary=data.call("tf_write_brush",reuse_plan["originals"],true,true,true,false)
+                if not str(reuse_out["error"]).is_empty() or not str(reuse_restore["error"]).is_empty() or reuse_out["actual"]!=reuse_plan["changes"] or reuse_restore["actual"]!=reuse_plan["originals"] or bool(reuse_out["profile"]["exact_result_reused"])!=reuse:
+                    push_error("NATIVE_EDITOR_BRUSH_FAIL: reuse result parity")
+                    get_tree().quit(1)
+                    return
+                if reuse:
+                    reuse_new.append(reuse_elapsed)
+                    reuse_new_write.append(int(reuse_out["profile"]["pixel_write_us"]))
+                else:
+                    reuse_old.append(reuse_elapsed)
+                    reuse_old_write.append(int(reuse_out["profile"]["pixel_write_us"]))
+        reuse_old.sort()
+        reuse_new.sort()
+        reuse_old_write.sort()
+        reuse_new_write.sort()
+        print("NATIVE_EDITOR_EXACT_REUSE_OK case=",reuse_case," legacy_us=",reuse_old[2]," reuse_us=",reuse_new[2]," legacy_write_us=",reuse_old_write[2]," reuse_write_us=",reuse_new_write[2])
+    # A no-op, rounded double or integer must not alias the input.
+    var reuse_key := Vector2i(768,768)
+    var reuse_neighbor := reuse_key+Vector2i.RIGHT
+    var reuse_old_h := float(data.call("get_height",Vector3(192,0,192)))
+    var reuse_old_n := float(data.call("get_height",Vector3(192.25,0,192)))
+    var mixed: Dictionary={reuse_key:reuse_old_h,reuse_neighbor:0.123456789123}
+    var mixed_out: Dictionary=data.call("tf_write_brush",mixed,true,true,true,true)
+    if not str(mixed_out["error"]).is_empty() or bool(mixed_out["profile"]["exact_result_reused"]) or mixed_out["actual"].has(reuse_key) or not mixed_out["actual"].has(reuse_neighbor):
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: reuse fallback")
+        get_tree().quit(1)
+        return
+    var mixed_restore: Dictionary=data.call("tf_write_brush",{reuse_neighbor:reuse_old_n})
+    if not str(mixed_restore["error"]).is_empty():
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: reuse fallback restore")
+        get_tree().quit(1)
+        return
+    print("NATIVE_EDITOR_EXACT_REUSE_FALLBACK_OK")
     # Compare three native modes on identical Gaussian hill and micro-ripple.
     # Restore the isolated 273x273 fixture before the storage/reopen gate.
     var multi_center := Vector2(320,320)

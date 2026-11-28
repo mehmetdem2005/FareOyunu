@@ -217,7 +217,11 @@ func _commit_dab_plan(planned: Dictionary, regions: Dictionary, size: int) -> St
 		if not write_error.is_empty():
 			return write_error
 		var history_started := Time.get_ticks_usec() if trace_enabled else 0
-		before.merge(originals,false)
+		if before.is_empty():
+			# Plan dictionaries are owned by this operation, no other writer.
+			before=originals
+		else:
+			before.merge(originals,false)
 		if trace_enabled:
 			trace_history_us+=Time.get_ticks_usec()-history_started
 	return ""
@@ -530,7 +534,9 @@ func _write(_regions_checked: Dictionary, values: Dictionary, _size: int, record
 	if not data.has_method("tf_write_brush"):
 		return "Native batch extension missing; install matching package."
 	var started := Time.get_ticks_usec()
-	var result: Dictionary = data.call("tf_write_brush",values)
+	# record=true callers own disposable plan dictionaries. Undo/redo passes
+	# stored history, so keep the independent result path there.
+	var result: Dictionary = data.call("tf_write_brush",values,true,true,true,record)
 	last_write_us=Time.get_ticks_usec()-started
 	last_write_profile = result.get("profile",{})
 	if trace_enabled:
@@ -544,7 +550,10 @@ func _write(_regions_checked: Dictionary, values: Dictionary, _size: int, record
 	var actual: Dictionary = result["actual"]
 	if record:
 		var history_started := Time.get_ticks_usec() if trace_enabled else 0
-		after.merge(actual,true)
+		if after.is_empty():
+			after=actual
+		else:
+			after.merge(actual,true)
 		last_changed_cells=actual.size()
 		if trace_enabled:
 			trace_history_us+=Time.get_ticks_usec()-history_started

@@ -21,7 +21,7 @@ edit("src/terrain_3d_data.h",
 	void tf_read_rf_rect(const Vector2i &origin, int width, int height, float *dst, bool bulk) const;
 	static Dictionary tf_plan_smooth_snapshot(const Dictionary &snapshot);
 	bool tf_verify_smooth_snapshot(const Dictionary &snapshot, bool bulk = true) const;
-	Dictionary tf_write_brush(const Dictionary &values, bool cached = true, bool coalesce = true, bool keep_mesh_target = true);
+	Dictionary tf_write_brush(const Dictionary &values, bool cached = true, bool coalesce = true, bool keep_mesh_target = true, bool reuse_exact = false);
 	int tf_publish_height_batch();
 	void set_pixel(const MapType p_map_type, const Vector3 &p_global_position, const Color &p_pixel);""")
 edit("src/terrain_3d_data.cpp",
@@ -482,7 +482,7 @@ int Terrain3DData::tf_publish_height_batch() {
 	return count;
 }
 
-Dictionary Terrain3DData::tf_write_brush(const Dictionary &values, bool cached, bool coalesce, bool keep_mesh_target) {
+Dictionary Terrain3DData::tf_write_brush(const Dictionary &values, bool cached, bool coalesce, bool keep_mesh_target, bool reuse_exact) {
 	using TFClock = std::chrono::steady_clock;
 	const auto started = TFClock::now();
 	auto elapsed_us = [](TFClock::time_point a, TFClock::time_point b) -> int64_t {
@@ -502,6 +502,9 @@ Dictionary Terrain3DData::tf_write_brush(const Dictionary &values, bool cached, 
 	struct RegionRead { Terrain3DRegion *reg=nullptr; Image *height=nullptr; Image *control=nullptr; };
 	std::array<RegionRead,1024> read_cache{};
 	int resolved_regions=0;
+	// Explicit opt-in only: caller owns a disposable plan dictionary.
+	// Every input must be a changed FLOAT already exactly representable as RF.
+	bool exact_reuse=reuse_exact;
 	const Array keys=values.keys();
 	// Validate everything before the first write, including holes and finite RF.
 	for (int i=0;i<keys.size();++i) {
@@ -541,6 +544,8 @@ Dictionary Terrain3DData::tf_write_brush(const Dictionary &values, bool cached, 
 		}
 		if (!std::isfinite(old)) return out;
 		const float actual=float(value);
+		if (exact_reuse && (v.get_type()!=Variant::FLOAT || double(actual)!=value || actual==float(old)))
+			exact_reuse=false;
 		if (actual==float(old)) continue;
 		if (!cached) {
 			reg=get_region_ptr(loc);
@@ -567,8 +572,11 @@ Dictionary Terrain3DData::tf_write_brush(const Dictionary &values, bool cached, 
 			out["error"]="Native batch readback mismatch; rolled back.";
 			return out;
 		}
-		actual[v.key]=read;
+		if (!exact_reuse) actual[v.key]=read;
 	}
+	// Readback still verifies every pixel; reuse only when no values were
+	// rounded, filtered or unchanged. Dictionary reference is shared by design.
+	if (exact_reuse) actual=values;
 	const auto written = TFClock::now();
 	int dirty=0;
 	for (int i=0;i<1024;++i) if (touched[i]) {
@@ -624,6 +632,7 @@ Dictionary Terrain3DData::tf_write_brush(const Dictionary &values, bool cached, 
 	profile["publish_cpu_us"] = elapsed_us(ranged,uploaded);
 	profile["snap_us"] = elapsed_us(uploaded,snapped);
 	profile["changed_samples"] = int64_t(writes.size());
+	profile["exact_result_reused"] = exact_reuse;
 	profile["cached_validation"] = cached;
 	profile["resolved_regions"] = resolved_regions;
 	profile["dirty_regions"] = dirty;
@@ -647,7 +656,7 @@ edit("src/terrain_3d_data.cpp",
     '''ClassDB::bind_method(D_METHOD("get_region_count"), &Terrain3DData::get_region_count);
 	ClassDB::bind_method(D_METHOD("tf_pick_brush","origin","direction"), &Terrain3DData::tf_pick_brush);
 	ClassDB::bind_method(D_METHOD("tf_plan_brush","center","tool","radius","power","flatten","smooth_mode","bulk_basic"), &Terrain3DData::tf_plan_brush, DEFVAL(0), DEFVAL(true));
-	ClassDB::bind_method(D_METHOD("tf_write_brush","values","cached","coalesce","keep_mesh_target"), &Terrain3DData::tf_write_brush, DEFVAL(true), DEFVAL(true), DEFVAL(true));
+	ClassDB::bind_method(D_METHOD("tf_write_brush","values","cached","coalesce","keep_mesh_target","reuse_exact"), &Terrain3DData::tf_write_brush, DEFVAL(true), DEFVAL(true), DEFVAL(true), DEFVAL(false));
 	ClassDB::bind_method(D_METHOD("tf_capture_smooth","center","radius","power","smooth_mode","bulk"), &Terrain3DData::tf_capture_smooth, DEFVAL(true));
 	ClassDB::bind_static_method("Terrain3DData",D_METHOD("tf_plan_smooth_snapshot","snapshot"), &Terrain3DData::tf_plan_smooth_snapshot);
 	ClassDB::bind_method(D_METHOD("tf_verify_smooth_snapshot","snapshot","bulk"), &Terrain3DData::tf_verify_smooth_snapshot, DEFVAL(true));''')
