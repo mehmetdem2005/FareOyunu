@@ -1,7 +1,7 @@
 name: TerraForge packed RF mobile candidate
 on:
   push:
-    branches: [fix/terraforge-rf-mobile-packed, experiment/terraforge-stroke-resampler, experiment/terraforge-async-weather, experiment/terraforge-smooth-native, experiment/terraforge-async-corridor, experiment/terraforge-async-smooth, experiment/terraforge-smooth-bulk-rf, experiment/terraforge-native-write-cache, experiment/terraforge-ray-broadphase, experiment/terraforge-publish-coalesce, experiment/terraforge-history-fastpath, experiment/terraforge-basic-bulk-plan, experiment/terraforge-editor-mesh-snap, experiment/terraforge-exact-history-reuse, experiment/terraforge-basic-snapshot-worker, experiment/terraforge-basic-live-worker, experiment/terraforge-small-tap-response]
+    branches: [fix/terraforge-rf-mobile-packed, experiment/terraforge-stroke-resampler, experiment/terraforge-async-weather, experiment/terraforge-smooth-native, experiment/terraforge-async-corridor, experiment/terraforge-async-smooth, experiment/terraforge-smooth-bulk-rf, experiment/terraforge-native-write-cache, experiment/terraforge-ray-broadphase, experiment/terraforge-publish-coalesce, experiment/terraforge-history-fastpath, experiment/terraforge-basic-bulk-plan, experiment/terraforge-editor-mesh-snap, experiment/terraforge-exact-history-reuse, experiment/terraforge-basic-snapshot-worker, experiment/terraforge-basic-live-worker, experiment/terraforge-small-tap-response, experiment/terraforge-rf-validation-bulk]
     paths: ["tools/terrain3d_runtime/**", "addons/terra_forge/**", ".github/workflows/terrain3d-play-package.yml"]
   workflow_dispatch:
 permissions:
@@ -201,6 +201,8 @@ jobs:
           grep -q "NATIVE_EDITOR_WRITE_CACHE_REJECT_OK atomic=true hole=true" "$RUNNER_TEMP/native-editor-brush.log"
           test "$(grep -c 'NATIVE_EDITOR_EXACT_REUSE_OK case=' "$RUNNER_TEMP/native-editor-brush.log")" -ge 3
           grep -q "NATIVE_EDITOR_EXACT_REUSE_FALLBACK_OK" "$RUNNER_TEMP/native-editor-brush.log"
+          test "$(grep -c 'NATIVE_EDITOR_RAW_VALIDATE_OK case=' "$RUNNER_TEMP/native-editor-brush.log")" -ge 3
+          grep -q "NATIVE_EDITOR_RAW_VALIDATE_REJECT_OK" "$RUNNER_TEMP/native-editor-brush.log"
           test "$(grep -c 'NATIVE_EDITOR_BASIC_WORKER_OK tool=' "$RUNNER_TEMP/native-editor-brush.log")" -ge 6
           grep -q "NATIVE_EDITOR_BASIC_WORKER_STALE_OK" "$RUNNER_TEMP/native-editor-brush.log"
           for tool in 0 1 3; do grep -q "NATIVE_EDITOR_SMALL_TAP_OK tool=$tool " "$RUNNER_TEMP/native-editor-brush.log"; done

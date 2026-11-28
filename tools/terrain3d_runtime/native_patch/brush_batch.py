@@ -24,7 +24,7 @@ edit("src/terrain_3d_data.h",
 	static Dictionary tf_plan_basic_snapshot(const Dictionary &snapshot);
 	bool tf_verify_basic_snapshot(const Dictionary &snapshot) const;
 	bool tf_verify_smooth_snapshot(const Dictionary &snapshot, bool bulk = true) const;
-	Dictionary tf_write_brush(const Dictionary &values, bool cached = true, bool coalesce = true, bool keep_mesh_target = true, bool reuse_exact = false);
+	Dictionary tf_write_brush(const Dictionary &values, bool cached = true, bool coalesce = true, bool keep_mesh_target = true, bool reuse_exact = false, bool raw_validate = false);
 	int tf_publish_height_batch();
 	void set_pixel(const MapType p_map_type, const Vector3 &p_global_position, const Color &p_pixel);""")
 edit("src/terrain_3d_data.cpp",
@@ -562,7 +562,7 @@ int Terrain3DData::tf_publish_height_batch() {
 	return count;
 }
 
-Dictionary Terrain3DData::tf_write_brush(const Dictionary &values, bool cached, bool coalesce, bool keep_mesh_target, bool reuse_exact) {
+Dictionary Terrain3DData::tf_write_brush(const Dictionary &values, bool cached, bool coalesce, bool keep_mesh_target, bool reuse_exact, bool raw_validate) {
 	using TFClock = std::chrono::steady_clock;
 	const auto started = TFClock::now();
 	auto elapsed_us = [](TFClock::time_point a, TFClock::time_point b) -> int64_t {
@@ -579,8 +579,16 @@ Dictionary Terrain3DData::tf_write_brush(const Dictionary &values, bool cached, 
 	std::array<Vector2,1024> bounds{};
 	// Transaction-local non-owning pointers: no mutation or thread transfer
 	// during validation. Same RF pixel read/write and exact rollback as before.
-	struct RegionRead { Terrain3DRegion *reg=nullptr; Image *height=nullptr; Image *control=nullptr; };
+	struct RegionRead {
+		Terrain3DRegion *reg=nullptr; Image *height=nullptr; Image *control=nullptr;
+		int raw_slot=-1;
+	};
+	struct RawPair { PackedByteArray height,control; };
 	std::array<RegionRead,1024> read_cache{};
+	std::vector<RawPair> raw;
+	const int64_t layer_size=int64_t(_region_size)*_region_size*4;
+	const int64_t raw_budget=8*1024*1024;
+	const bool use_raw=raw_validate && cached && values.size()>=4096 && sizeof(float)==4 && layer_size>0 && layer_size<=raw_budget/2;
 	int resolved_regions=0;
 	// Explicit opt-in only: caller owns a disposable plan dictionary.
 	// Every input must be a changed FLOAT already exactly representable as RF.
@@ -612,13 +620,33 @@ Dictionary Terrain3DData::tf_write_brush(const Dictionary &values, bool cached, 
 					entry.control->get_format()!=Image::FORMAT_RF || entry.height->get_size()!=_region_sizev ||
 					entry.control->get_size()!=_region_sizev) return out;
 				++resolved_regions;
+				// Validation only: no raw pointer survives validation into mutation.
+				// Image layouts outside the exact RF contract stay scalar.
+				if (use_raw && (int64_t(raw.size())+1)*2*layer_size<=raw_budget &&
+					!entry.height->has_mipmaps() && !entry.control->has_mipmaps()) {
+					PackedByteArray hb=entry.height->get_data(), cb=entry.control->get_data();
+					if (hb.size()==layer_size && cb.size()==layer_size) {
+						entry.raw_slot=int(raw.size());
+						raw.push_back({hb,cb});
+					}
+				}
 			}
 			reg=entry.reg;
 			height_map=entry.height;
 			pixel=p-loc*_region_size;
-			const float control=entry.control->get_pixelv(pixel).r;
+			float control,h;
+			if (entry.raw_slot>=0) {
+				const int64_t offset=(int64_t(pixel.y)*_region_size+pixel.x)*4;
+				if (pixel.x<0 || pixel.y<0 || pixel.x>=_region_size || pixel.y>=_region_size) return out;
+				const RawPair &pair=raw[entry.raw_slot];
+				std::memcpy(&control,pair.control.ptr()+offset,4);
+				std::memcpy(&h,pair.height.ptr()+offset,4);
+			} else {
+				control=entry.control->get_pixelv(pixel).r;
+				h=height_map->get_pixelv(pixel).r;
+			}
 			if (std::isnan(control) || is_hole(control)) return out;
-			old=double(height_map->get_pixelv(pixel).r);
+			old=double(h);
 		} else {
 			old=tf_sample(p);
 		}
@@ -641,6 +669,8 @@ Dictionary Terrain3DData::tf_write_brush(const Dictionary &values, bool cached, 
 		bounds[index].y=std::max(bounds[index].y,real_t(actual));
 		writes.push_back({p,height_map,pixel,float(old),actual,index});
 	}
+	const int64_t raw_regions=int64_t(raw.size());
+	raw.clear();
 	const auto validated = TFClock::now();
 	Dictionary actual;
 	for (const Sample &v:writes) {
@@ -715,6 +745,8 @@ Dictionary Terrain3DData::tf_write_brush(const Dictionary &values, bool cached, 
 	profile["exact_result_reused"] = exact_reuse;
 	profile["cached_validation"] = cached;
 	profile["resolved_regions"] = resolved_regions;
+	profile["raw_validate_regions"] = raw_regions;
+	profile["raw_validate_bytes_est"] = raw_regions*2*layer_size;
 	profile["dirty_regions"] = dirty;
 	profile["edited_regions_est"] = edited_regions_est;
 	profile["incremental_expected"] = incremental_expected;
@@ -736,7 +768,7 @@ edit("src/terrain_3d_data.cpp",
     '''ClassDB::bind_method(D_METHOD("get_region_count"), &Terrain3DData::get_region_count);
 	ClassDB::bind_method(D_METHOD("tf_pick_brush","origin","direction"), &Terrain3DData::tf_pick_brush);
 	ClassDB::bind_method(D_METHOD("tf_plan_brush","center","tool","radius","power","flatten","smooth_mode","bulk_basic"), &Terrain3DData::tf_plan_brush, DEFVAL(0), DEFVAL(true));
-	ClassDB::bind_method(D_METHOD("tf_write_brush","values","cached","coalesce","keep_mesh_target","reuse_exact"), &Terrain3DData::tf_write_brush, DEFVAL(true), DEFVAL(true), DEFVAL(true), DEFVAL(false));
+	ClassDB::bind_method(D_METHOD("tf_write_brush","values","cached","coalesce","keep_mesh_target","reuse_exact","raw_validate"), &Terrain3DData::tf_write_brush, DEFVAL(true), DEFVAL(true), DEFVAL(true), DEFVAL(false), DEFVAL(false));
 	ClassDB::bind_method(D_METHOD("tf_capture_smooth","center","radius","power","smooth_mode","bulk"), &Terrain3DData::tf_capture_smooth, DEFVAL(true));
 	ClassDB::bind_static_method("Terrain3DData",D_METHOD("tf_plan_smooth_snapshot","snapshot"), &Terrain3DData::tf_plan_smooth_snapshot);
 	ClassDB::bind_method(D_METHOD("tf_capture_basic","center","tool","radius","power","flatten"), &Terrain3DData::tf_capture_basic);

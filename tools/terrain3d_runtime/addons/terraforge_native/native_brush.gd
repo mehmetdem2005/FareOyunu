@@ -571,7 +571,7 @@ func _write(_regions_checked: Dictionary, values: Dictionary, _size: int, record
 	var started := Time.get_ticks_usec()
 	# record=true callers own disposable plan dictionaries. Undo/redo passes
 	# stored history, so keep the independent result path there.
-	var result: Dictionary = data.call("tf_write_brush",values,true,true,true,record)
+	var result: Dictionary = data.call("tf_write_brush",values,true,true,true,record,values.size()>=4096)
 	last_write_us=Time.get_ticks_usec()-started
 	last_write_profile = result.get("profile",{})
 	if trace_enabled:

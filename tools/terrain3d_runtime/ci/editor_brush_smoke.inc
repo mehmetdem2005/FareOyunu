@@ -587,6 +587,72 @@ func _ci_editor_brush_smoke() -> void:
         get_tree().quit(1)
         return
     print("NATIVE_EDITOR_EXACT_REUSE_FALLBACK_OK")
+    # R5c3a: isolate raw validation; same writes/readback and exact result reuse.
+    var rv_centers := [Vector2(192,192),Vector2(256,256),Vector2(384,384)]
+    var rv_radii := [2.0,24.0,36.0]
+    for rv_case in range(3):
+        var rv_plan: Dictionary=data.call("tf_plan_brush",rv_centers[rv_case],0,rv_radii[rv_case],1.0,0.0)
+        if not str(rv_plan["error"]).is_empty() or rv_plan["changes"].is_empty():
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: raw validation plan")
+            get_tree().quit(1)
+            return
+        var rv_old: Array[int]=[]
+        var rv_new: Array[int]=[]
+        var rv_old_total: Array[int]=[]
+        var rv_new_total: Array[int]=[]
+        var rv_regions := 0
+        for repetition in range(5):
+            for fast in ([false,true] if repetition%2==0 else [true,false]):
+                var rv_start := Time.get_ticks_usec()
+                var rv_out: Dictionary=data.call("tf_write_brush",rv_plan["changes"],true,true,true,true,fast)
+                var rv_total := Time.get_ticks_usec()-rv_start
+                var rv_restore: Dictionary=data.call("tf_write_brush",rv_plan["originals"],true,true,true,false,fast)
+                if not str(rv_out["error"]).is_empty() or not str(rv_restore["error"]).is_empty() or rv_out["actual"]!=rv_plan["changes"] or rv_restore["actual"]!=rv_plan["originals"]:
+                    push_error("NATIVE_EDITOR_BRUSH_FAIL: raw validation parity")
+                    get_tree().quit(1)
+                    return
+                var rv_profile: Dictionary=rv_out["profile"]
+                if fast:
+                    rv_regions=int(rv_profile["raw_validate_regions"])
+                    if int(rv_profile["raw_validate_bytes_est"])>8*1024*1024 or (rv_case==0 and rv_regions!=0) or (rv_case>0 and rv_regions<=0):
+                        push_error("NATIVE_EDITOR_BRUSH_FAIL: raw validation budget")
+                        get_tree().quit(1)
+                        return
+                    rv_new.append(int(rv_profile["validate_us"]))
+                    rv_new_total.append(rv_total)
+                else:
+                    rv_old.append(int(rv_profile["validate_us"]))
+                    rv_old_total.append(rv_total)
+        rv_old.sort()
+        rv_new.sort()
+        rv_old_total.sort()
+        rv_new_total.sort()
+        print("NATIVE_EDITOR_RAW_VALIDATE_OK case=",rv_case," regions=",rv_regions," legacy_us=",rv_old[2]," raw_us=",rv_new[2]," legacy_total_us=",rv_old_total[2]," raw_total_us=",rv_new_total[2])
+    # Force raw path with a large dictionary containing a hole, then invalid key.
+    var rv_reject_plan: Dictionary=data.call("tf_plan_brush",Vector2(256,256),0,24.0,1.0,0.0)
+    if rv_reject_plan["changes"].size()<4096:
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: raw rejection fixture")
+        get_tree().quit(1)
+        return
+    var rv_bad: Dictionary=rv_reject_plan["changes"].duplicate()
+    var rv_hole := Vector3(256,0,256)
+    var rv_control := int(data.call("get_control",rv_hole))
+    var rv_hole_key := Vector2i(1024,1024)
+    var rv_valid_key: Vector2i=rv_bad.keys()[0]
+    var rv_valid_pos := Vector3(rv_valid_key.x*spacing,0,rv_valid_key.y*spacing)
+    var rv_valid_old := float(data.call("get_height",rv_valid_pos))
+    data.call("set_control_hole",rv_hole,true)
+    rv_bad[rv_hole_key]=1.0
+    var rv_hole_out: Dictionary=data.call("tf_write_brush",rv_bad,true,true,true,true,true)
+    data.call("set_control",rv_hole,rv_control)
+    rv_bad=rv_reject_plan["changes"].duplicate()
+    rv_bad[Vector2i(-999999,-999999)]=1.0
+    var rv_invalid_out: Dictionary=data.call("tf_write_brush",rv_bad,true,true,true,true,true)
+    if str(rv_hole_out["error"]).is_empty() or str(rv_invalid_out["error"]).is_empty() or float(data.call("get_height",rv_valid_pos))!=rv_valid_old:
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: raw validation atomic reject")
+        get_tree().quit(1)
+        return
+    print("NATIVE_EDITOR_RAW_VALIDATE_REJECT_OK")
     # Compare three native modes on identical Gaussian hill and micro-ripple.
     # Restore the isolated 273x273 fixture before the storage/reopen gate.
     var multi_center := Vector2(320,320)
