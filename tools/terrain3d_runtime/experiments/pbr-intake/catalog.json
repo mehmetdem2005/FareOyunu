@@ -167,11 +167,11 @@
         "scale_m": null
       },
       {
-        "id": "grass_path_1",
-        "name_tr": "Çimenli patika",
-        "source": "https://polyhaven.com/a/grass_path_1",
+        "id": "sparse_grass",
+        "name_tr": "Seyrek çimenli toprak",
+        "source": "https://polyhaven.com/a/sparse_grass",
         "license": "CC0-1.0",
-        "scale_m": null
+        "scale_m": 2
       }
     ]
   }
