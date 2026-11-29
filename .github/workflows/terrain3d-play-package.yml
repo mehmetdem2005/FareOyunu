@@ -1,7 +1,7 @@
 name: TerraForge packed RF mobile candidate
 on:
   push:
-    branches: [fix/terraforge-rf-mobile-packed, experiment/terraforge-stroke-resampler, experiment/terraforge-async-weather, experiment/terraforge-smooth-native, experiment/terraforge-async-corridor, experiment/terraforge-async-smooth, experiment/terraforge-smooth-bulk-rf, experiment/terraforge-native-write-cache, experiment/terraforge-ray-broadphase, experiment/terraforge-publish-coalesce, experiment/terraforge-history-fastpath, experiment/terraforge-basic-bulk-plan, experiment/terraforge-editor-mesh-snap, experiment/terraforge-exact-history-reuse, experiment/terraforge-basic-snapshot-worker, experiment/terraforge-basic-live-worker, experiment/terraforge-small-tap-response, experiment/terraforge-rf-validation-bulk, experiment/terraforge-drop-phase-trace, experiment/terraforge-budgeted-worker-chain, experiment/terraforge-gpu-height-tiles, experiment/terraforge-native-tile-transport, experiment/terraforge-gpu-tile-shader, experiment/terraforge-native-dirty-tiles, experiment/terraforge-live-tile-publish, experiment/terraforge-live-tile-visual-parity]
+    branches: [fix/terraforge-rf-mobile-packed, experiment/terraforge-stroke-resampler, experiment/terraforge-async-weather, experiment/terraforge-smooth-native, experiment/terraforge-async-corridor, experiment/terraforge-async-smooth, experiment/terraforge-smooth-bulk-rf, experiment/terraforge-native-write-cache, experiment/terraforge-ray-broadphase, experiment/terraforge-publish-coalesce, experiment/terraforge-history-fastpath, experiment/terraforge-basic-bulk-plan, experiment/terraforge-editor-mesh-snap, experiment/terraforge-exact-history-reuse, experiment/terraforge-basic-snapshot-worker, experiment/terraforge-basic-live-worker, experiment/terraforge-small-tap-response, experiment/terraforge-rf-validation-bulk, experiment/terraforge-drop-phase-trace, experiment/terraforge-budgeted-worker-chain, experiment/terraforge-gpu-height-tiles, experiment/terraforge-native-tile-transport, experiment/terraforge-gpu-tile-shader, experiment/terraforge-native-dirty-tiles, experiment/terraforge-live-tile-publish, experiment/terraforge-live-tile-visual-parity, experiment/terraforge-live-tile-textured-parity]
     paths: ["tools/terrain3d_runtime/**", "addons/terra_forge/**", ".github/workflows/terrain3d-play-package.yml"]
   workflow_dispatch:
 permissions:
@@ -159,6 +159,17 @@ jobs:
           grep -q "TF_TILE_VISUAL_OK shaders=2 exact=true" "$RUNNER_TEMP/live-tile-visual.log"
           test "$(grep -c 'TF_TILE_VISUAL_CASE shader=' "$RUNNER_TEMP/live-tile-visual.log")" -eq 2
           ! grep -Eq 'SCRIPT ERROR:|Parse Error:|TF_TILE_VISUAL_FAIL|Shader compilation failed' "$RUNNER_TEMP/live-tile-visual.log"
+      - name: Textured terrain tiled parity
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          project="$GITHUB_WORKSPACE/tools/terrain3d_runtime"
+          timeout 120s xvfb-run -a godot --path "$project" --rendering-method gl_compatibility --rendering-driver opengl3 --audio-driver Dummy --resolution 640x480 --script res://ci/live_tile_textured_probe.gd 2>&1 | tee "$RUNNER_TEMP/live-tile-textured.log"
+          grep -q "TF_TILE_TEXTURED_OK shaders=2 exact=true" "$RUNNER_TEMP/live-tile-textured.log"
+          test "$(grep -c 'TF_TILE_TEXTURED_CASE shader=' "$RUNNER_TEMP/live-tile-textured.log")" -eq 2
+          ! grep -Eq 'SCRIPT ERROR:|Parse Error:|TF_TILE_TEXTURED_FAIL|Shader compilation failed' "$RUNNER_TEMP/live-tile-textured.log"
       - name: Package Godot project (no benchmark or regression suite)
         shell: bash
         run: |
