@@ -286,6 +286,32 @@ func _ci_editor_brush_smoke() -> void:
             return
     data.call("update_maps",1,true,false)
     print("NATIVE_EDITOR_CONTROL_PAINT_OK seam=true stale_rejected=true undo=true redo=true flags=true height_unchanged=true")
+    # Exercise manual control sampling with active slot 0; no preview override.
+    var tf_surface_material: Object=_active.get("material")
+    if int(tf_surface_material.call("get_shader_param","tf_active_material_count"))!=1:
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: surface active count")
+        get_tree().quit(1)
+        return
+    tf_surface_material.call("set_shader_param","tf_control_paint_enabled",true)
+    var tf_surface_point:=Vector3(64,0,64)
+    var tf_surface_original:=int(data.call("get_control",tf_surface_point))
+    var tf_surface_cells: Array[Vector2i]=[Vector2i(256,256)]
+    var tf_surface_plan: Dictionary=preload("res://addons/terraforge_native/control_paint.gd").plan(_active,tf_surface_cells,0)
+    if tf_surface_plan.is_empty() or not preload("res://addons/terraforge_native/control_paint.gd").apply(_active,tf_surface_plan):
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: surface manual setup")
+        get_tree().quit(1)
+        return
+    for tf_surface_frame in range(8):
+        await get_tree().process_frame
+    if bool(data.call("get_control_auto",tf_surface_point)) or int(tf_surface_material.call("get_shader_param","tf_pbr_preview_slot"))!=-1:
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: surface manual state")
+        get_tree().quit(1)
+        return
+    data.call("set_control",tf_surface_point,tf_surface_original)
+    data.call("update_maps",1,true,false)
+    tf_surface_material.call("set_shader_param","tf_control_paint_enabled",false)
+    print("NATIVE_EDITOR_CONTROL_SURFACE_OK manual=true preview_off=true active_count=1 frames=8")
+
 
     var invalid_profile: Dictionary=data.call("tf_plan_ramp",ramp_a,ramp_b,2.0,4.0,4)
     if str(invalid_profile["error"]).is_empty():
