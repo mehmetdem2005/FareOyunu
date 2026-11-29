@@ -193,6 +193,33 @@ func _ci_editor_brush_smoke() -> void:
         get_tree().quit(1)
         return
     print("NATIVE_EDITOR_CURVED_OK cells=",curved_keys.size()," straight_exact=true crossing_rejected=true")
+    _brush.begin()
+    _corridor_tool=6
+    _corridor_radius=2.0
+    _ramp_rise_at_press=8.0
+    _ramp_profile_at_press=0
+    _ramp_curve_at_press=true
+    _corridor_points.assign([Vector2(124,48),Vector2(132,48),Vector2(132,56)])
+    _stroke_active=true
+    _finish_stroke(false)
+    if float(data.call("get_height",Vector3(132,0,48)))!=0.0:
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: curved cancel")
+        get_tree().quit(1)
+        return
+    _brush.begin()
+    _corridor_tool=6
+    _corridor_radius=2.0
+    _ramp_rise_at_press=8.0
+    _ramp_curve_at_press=true
+    _corridor_points.assign([Vector2(124,48),Vector2(132,48),Vector2(132,56)])
+    _stroke_active=true
+    _finish_stroke(true)
+    _ramp_curve_at_press=false
+    if float(data.call("get_height",Vector3(132,0,48)))!=4.0 or float(data.call("get_height",Vector3(132,0,56)))!=8.0 or _brush.undo()!="Native undo applied." or float(data.call("get_height",Vector3(132,0,48)))!=0.0 or _brush.redo()!="Native redo applied." or float(data.call("get_height",Vector3(132,0,56)))!=8.0 or _brush.undo()!="Native undo applied.":
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: curved history")
+        get_tree().quit(1)
+        return
+    print("NATIVE_EDITOR_CURVED_UI_OK cancel=true undo=true redo=true")
     var invalid_profile: Dictionary=data.call("tf_plan_ramp",ramp_a,ramp_b,2.0,4.0,4)
     if str(invalid_profile["error"]).is_empty():
         push_error("NATIVE_EDITOR_BRUSH_FAIL: regional invalid profile")

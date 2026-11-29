@@ -46,6 +46,8 @@ var _ramp_rise: SpinBox
 var _ramp_rise_at_press := 5.0
 var _ramp_profile: OptionButton
 var _ramp_profile_at_press := 0
+var _ramp_curve: CheckButton
+var _ramp_curve_at_press := false
 var _current_tool: int = 0
 var _ramp_setting: float = 5.0
 var _weather_setting: float = 3.0
@@ -245,6 +247,11 @@ func _enter_tree() -> void:
     _ramp_profile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     _advanced_row.add_child(_ramp_profile)
     _ramp_profile.visible = false
+    _ramp_curve = CheckButton.new()
+    _ramp_curve.text = "Kavisli yol"
+    _ramp_curve.tooltip_text = "Geniş dönüşlerle çiz; çakışan yollar reddedilir. Bırakınca uygula."
+    content.add_child(_ramp_curve)
+    _ramp_curve.visible = false
     _smooth_mode = OptionButton.new()
     _smooth_mode.add_item("Klasik",0)
     _smooth_mode.add_item("Geniş ölçek",1)
@@ -561,6 +568,7 @@ func _on_tool_changed(tool: int) -> void:
     _sync_stamp_angle()
     _ramp_rise.visible = tool==6
     _ramp_profile.visible = tool==6
+    _ramp_curve.visible = tool==6
     _weather_mode.visible = tool==8
     _smooth_mode.visible = tool==2
     _refresh_tool_help()
@@ -1152,11 +1160,15 @@ func _finish_stroke(apply_path: bool = false) -> void:
                 _last_input_result = "Corridor cancelled."
             _set_status(_last_input_result)
         elif _corridor_tool==6:
-            if apply_path and _corridor_error.is_empty() and _corridor_points.size()==2:
-                var result:=_brush.apply_ramp(_corridor_points[0],_corridor_points[1],_corridor_radius,_ramp_rise_at_press,_ramp_profile_at_press)
+            if apply_path and _corridor_error.is_empty() and _corridor_points.size()>=2:
+                var result: String
+                if _ramp_curve_at_press:
+                    result=_brush.apply_curved(PackedVector2Array(_corridor_points),_corridor_radius,_ramp_rise_at_press,_ramp_profile_at_press)
+                else:
+                    result=_brush.apply_ramp(_corridor_points[0],_corridor_points[1],_corridor_radius,_ramp_rise_at_press,_ramp_profile_at_press)
                 _last_input_result=result if not result.is_empty() else "Rampa uygulandı."
             else:
-                _last_input_result="Rampa iptal edildi."
+                _last_input_result=_corridor_error if not _corridor_error.is_empty() else "Rampa iptal edildi."
             _set_status(_last_input_result)
         elif _corridor_tool==7:
             if apply_path and _corridor_error.is_empty() and not _corridor_points.is_empty():
@@ -1197,6 +1209,23 @@ func _collect_corridor(hit: Vector3) -> void:
     _last_input_result = "Path %d points | release to apply" % _corridor_points.size()
     _set_status(_last_input_result)
 
+func _collect_curved(hit: Vector3) -> void:
+    if not _corridor_error.is_empty():
+        return
+    var point:=Vector2(hit.x,hit.z)
+    if not _corridor_points.is_empty():
+        var last: Vector2=_corridor_points.back()
+        var segment:=last.distance_to(point)
+        # Coarse path points match conservative overlap guard.
+        if segment<maxf(0.5,2.0*_corridor_radius):
+            return
+        if _corridor_length+segment>256.0 or _corridor_points.size()>=64:
+            _corridor_error="Kavisli yol sınırı; daha kısa çiz."
+            _set_status(_corridor_error)
+            return
+        _corridor_length+=segment
+    _corridor_points.append(point)
+
 func _paint_at(camera: Camera3D, position: Vector2) -> void:
     if not is_instance_valid(_active) or not _stroke_active:
         return
@@ -1221,6 +1250,9 @@ func _paint_at(camera: Camera3D, position: Vector2) -> void:
         return
     _hit_count += 1
     if _corridor_tool==6:
+        if _ramp_curve_at_press:
+            _collect_curved(hit)
+            return
         if _corridor_error.is_empty():
             var point:=Vector2(hit.x,hit.z)
             if _corridor_points.is_empty():
@@ -1269,6 +1301,7 @@ func _start_stroke(camera: Camera3D, position: Vector2) -> void:
     _stamp_angle_at_press = float(_stamp_angle.value)
     _ramp_rise_at_press = float(_ramp_rise.value)
     _ramp_profile_at_press = _ramp_profile.selected
+    _ramp_curve_at_press = _ramp_curve.button_pressed
     _stroke_active = true
     if _is_basic():
         _begin_basic(true)

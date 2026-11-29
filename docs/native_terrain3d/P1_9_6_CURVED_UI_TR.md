@@ -1,0 +1,2 @@
+# Curved panel candidate
+Native planner CI46276908896 5/5 PASS, 1041 changed cells, straight parity, crossing rejected. Add opt-in contextual curve toggle; existing straight default and tool IDs preserved. Coarse path collection >=2 radius, 64 points, no live edits; release uses sparse transaction, cancel and undo/redo gates. Coarse sampling can omit final short segment and sharp turns; no arbitrary curve or live preview claim. Actual touch feel/width and synchronous release budget pending. Do not promote until CI. No FPS claims.
