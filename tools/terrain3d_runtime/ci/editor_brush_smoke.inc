@@ -456,6 +456,77 @@ func _ci_editor_brush_smoke() -> void:
         direct_times.sort()
         print("NATIVE_EDITOR_TINY_SMOOTH_OK mode=",follow_mode," worker_wall_us=",worker_times[1]," direct_wall_us=",direct_times[1]," exact=true")
     _smooth_mode.select(0)
+    # Measure medium exact Smooth crossover without promoting a bigger
+    # synchronous budget. Same fixture and native histories on both paths.
+    for response_radius: float in [2.0,4.0,6.0,8.0]:
+        for response_mode in range(3):
+            var response_pos:=Vector2(350,350)
+            var response_seed: Dictionary=data.call("tf_plan_brush",response_pos,0,minf(2.0,response_radius*0.5),3.0,0.0)
+            var response_seed_write: Dictionary=data.call("tf_write_brush",response_seed["changes"])
+            if not str(response_seed_write["error"]).is_empty():
+                push_error("NATIVE_EDITOR_BRUSH_FAIL: response fixture")
+                get_tree().quit(1)
+                return
+            var response_plan: Dictionary=data.call("tf_plan_brush",response_pos,2,response_radius,6.0,0.0,response_mode)
+            if not str(response_plan["error"]).is_empty() or response_plan["changes"].is_empty():
+                push_error("NATIVE_EDITOR_BRUSH_FAIL: response plan")
+                get_tree().quit(1)
+                return
+            var response_direct: Array[int]=[]
+            var response_worker: Array[int]=[]
+            var response_pumps: Array[int]=[]
+            for response_rep in range(3):
+                for use_direct in ([false,true] if response_rep%2==0 else [true,false]):
+                    _brush.begin()
+                    var response_started:=Time.get_ticks_usec()
+                    if use_direct:
+                        var response_error:=_brush.dab(Vector3(response_pos.x,0,response_pos.y),2,response_radius,6.0,true,response_mode)
+                        response_direct.append(Time.get_ticks_usec()-response_started)
+                        if not response_error.is_empty():
+                            push_error("NATIVE_EDITOR_BRUSH_FAIL: response direct "+response_error)
+                            get_tree().quit(1)
+                            return
+                    else:
+                        _corridor_tool=2
+                        _corridor_radius=response_radius
+                        _corridor_power=6.0
+                        _smooth_mode.select(response_mode)
+                        _stroke_active=true
+                        _begin_basic(false)
+                        _offer_basic(response_pos)
+                        response_started=Time.get_ticks_usec()
+                        _pump_basic()
+                        var response_deadline:=Time.get_ticks_msec()+10000
+                        while _brush.smooth_busy() and Time.get_ticks_msec()<response_deadline:
+                            await get_tree().process_frame
+                        response_worker.append(Time.get_ticks_usec()-response_started)
+                        response_pumps.append(_basic_max_us)
+                        if _brush.smooth_busy() or _basic_dabs!=1:
+                            push_error("NATIVE_EDITOR_BRUSH_FAIL: response worker")
+                            get_tree().quit(1)
+                            return
+                    if _brush.after!=response_plan["changes"]:
+                        push_error("NATIVE_EDITOR_BRUSH_FAIL: response exact parity")
+                        get_tree().quit(1)
+                        return
+                    if use_direct:
+                        _brush.end()
+                    else:
+                        _finish_stroke(true)
+                    if _brush.undo()!="Native undo applied.":
+                        push_error("NATIVE_EDITOR_BRUSH_FAIL: response undo")
+                        get_tree().quit(1)
+                        return
+            var response_restore: Dictionary=data.call("tf_write_brush",response_seed["originals"])
+            if not str(response_restore["error"]).is_empty():
+                push_error("NATIVE_EDITOR_BRUSH_FAIL: response restore")
+                get_tree().quit(1)
+                return
+            response_direct.sort()
+            response_worker.sort()
+            response_pumps.sort()
+            print("NATIVE_EDITOR_SMOOTH_RESPONSE_OK radius=",response_radius," mode=",response_mode," cells=",response_plan["changes"].size()," direct_median_us=",response_direct[1]," direct_max_us=",response_direct[2]," worker_wall_median_us=",response_worker[1]," worker_pump_max_us=",response_pumps[2]," exact=true")
+    _smooth_mode.select(0)
     for release_tool in [0,1,3]:
         _brush.begin()
         _corridor_tool=release_tool
