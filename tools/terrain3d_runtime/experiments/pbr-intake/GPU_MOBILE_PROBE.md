@@ -1,0 +1,2 @@
+# Mobile renderer probe
+46284114864 compatibility GL: RGBA8 format, 5592404 bytes, 11 levels, exact base, levels 1–10 not exact. Cause of altered mip bytes still unknown (upload versus readback). Preserve failed compatibility evidence. Test exact same data and strict gate with project target Mobile Vulkan on Mesa lavapipe; not Android Mali. ETC2 remains optional probe, no compression acceptance. No weakening of exact gate.

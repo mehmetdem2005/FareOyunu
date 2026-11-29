@@ -22,11 +22,12 @@ jobs:
           version: 4.7.2-stable
           export-templates: false
           name: godot
-      - run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri
-      - name: Verify real mip resources and texture arrays (software GL, not Android)
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers
+      - name: Verify real mip resources and texture arrays (Mobile Vulkan software device, not Android)
         shell: bash
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
+          VK_DRIVER_FILES: /usr/share/vulkan/icd.d/lvp_icd.x86_64.json
         run: |
           set -euo pipefail
           project="$RUNNER_TEMP/gpu-project"
@@ -35,6 +36,6 @@ jobs:
           cp tools/terrain3d_runtime/experiments/pbr-intake/verify_godot_mips.gd tools/terrain3d_runtime/experiments/pbr-intake/verify_gpu_array.gd "$project/"
           godot --headless --path "$project" --script res://verify_godot_mips.gd -- "$RUNNER_TEMP/pbr" 2>&1 | tee "$RUNNER_TEMP/mips.log"
           test "$(grep -c '^TF_MIPS_GODOT_OK' "$RUNNER_TEMP/mips.log")" -eq 4
-          xvfb-run -a godot --path "$project" --rendering-method gl_compatibility --rendering-driver opengl3 --audio-driver Dummy --script res://verify_gpu_array.gd -- "$RUNNER_TEMP/pbr" 2>&1 | tee "$RUNNER_TEMP/gpu.log"
+          xvfb-run -a godot --path "$project" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --script res://verify_gpu_array.gd -- "$RUNNER_TEMP/pbr" 2>&1 | tee "$RUNNER_TEMP/gpu.log"
           test "$(grep -c '^TF_GPU_ARRAY_OK' "$RUNNER_TEMP/gpu.log")" -eq 2
           ! grep -Eq 'SCRIPT ERROR:|Parse Error:|TF_GPU_ARRAY_FAIL' "$RUNNER_TEMP/gpu.log"
