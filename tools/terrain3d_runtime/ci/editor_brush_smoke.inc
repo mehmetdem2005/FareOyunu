@@ -248,6 +248,15 @@ func _ci_editor_brush_smoke() -> void:
         push_error("NATIVE_EDITOR_BRUSH_FAIL: material settings")
         get_tree().quit(1)
         return
+    for tf_channel in range(5):
+        _set_material_preview_channel(tf_channel,0.015)
+        if int(native_material.call("get_shader_param","tf_pbr_debug_channel"))!=tf_channel:
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: PBR channel setting")
+            get_tree().quit(1)
+            return
+        for tf_frame in range(3):
+            await get_tree().process_frame
+    print("NATIVE_EDITOR_PBR_CHANNELS_OK modes=5 frames=15 relief=true")
     # Exercise real frames with the native arrays visible before clearing.
     for frame in range(8):
         await get_tree().process_frame

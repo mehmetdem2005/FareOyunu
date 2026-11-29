@@ -155,6 +155,7 @@ func _enter_tree() -> void:
     material_scroll.add_child(_material_browser)
     _material_browser.apply_requested.connect(_apply_material_preview)
     _material_browser.clear_requested.connect(_clear_material_preview)
+    _material_browser.channel_requested.connect(_set_material_preview_channel)
     _material_popup.popup_hide.connect(_material_browser.clear_preview)
 
     var tool_row: HBoxContainer = HBoxContainer.new()
@@ -381,13 +382,24 @@ func _apply_material_preview(category: String,id: String,meters: float,depth: fl
         _material_browser.detail.text="Önce araziyi seç ve fırça işlemini bitir."
         return
     var result: String=preload("res://addons/terraforge_native/material_slot.gd").apply(_active,category,id,meters,depth,rough)
+    if result.is_empty():
+        _set_material_preview_channel(_material_browser.channel_select.selected,_material_browser.relief_box.value)
     _material_browser.detail.text=result if not result.is_empty() else "Native PBR önizleme açık: "+id
+
+func _set_material_preview_channel(channel: int, relief: float) -> void:
+    if not is_instance_valid(_active):
+        return
+    var material: Object=_active.get("material")
+    if material!=null:
+        material.call("set_shader_param","tf_pbr_debug_channel",clampi(channel,0,4))
+        material.call("set_shader_param","tf_pbr_relief",clampf(relief,0.0,0.05))
 
 func _clear_material_preview() -> void:
     if is_instance_valid(_active):
         var material: Object=_active.get("material")
         if material!=null:
             material.call("set_shader_param","tf_pbr_preview_slot",-1)
+            material.call("set_shader_param","tf_pbr_debug_channel",0)
     _material_browser.detail.text="Önizleme kapalı; arazi boyaması değişmedi."
 
 func _show_material_browser() -> void:

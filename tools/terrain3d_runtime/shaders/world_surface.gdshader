@@ -67,6 +67,8 @@ uniform float region_blend : hint_range(.001, 1., 0.001) = 0.25;
 uniform bool flat_terrain_normals = false;
 uniform bool textures_enabled = false;
 uniform int tf_pbr_preview_slot = -1;
+uniform int tf_pbr_debug_channel = 0;
+uniform float tf_pbr_relief : hint_range(0.0, 0.05, 0.001) = 0.015;
 uniform float blend_sharpness : hint_range(0, 1) = 0.5;
 group_uniforms;
 
@@ -572,12 +574,39 @@ void fragment() {
 	if (tf_pbr_preview_slot >= 0 && tf_pbr_preview_slot < 32) {
 		int id = tf_pbr_preview_slot;
 		float uv_scale = _texture_uv_scale_array[id]*0.5;
-		vec4 ah = textureGrad(_texture_array_albedo, vec3(tf_uv*uv_scale,float(id)),tf_dx*uv_scale,tf_dy*uv_scale);
-		vec4 nr = textureGrad(_texture_array_normal, vec3(tf_uv*uv_scale,float(id)),tf_dx*uv_scale,tf_dy*uv_scale);
+		vec2 material_uv = tf_uv*uv_scale;
+		vec2 grad_x = tf_dx*uv_scale;
+		vec2 grad_y = tf_dy*uv_scale;
+		vec4 ah = textureGrad(_texture_array_albedo, vec3(material_uv,float(id)),grad_x,grad_y);
+		// Single bounded parallax offset, NOT geometry displacement.
+		// TBN uses +X/-Z on a flat surface; our world UV is +X/+Z.
+		if (tf_pbr_relief > 0.0 && tf_pbr_debug_channel == 0) {
+			vec3 world_view = normalize(v_camera_pos-v_vertex);
+			vec3 tangent_view = transpose(TBN)*world_view;
+			vec2 shift = vec2(tangent_view.x,-tangent_view.y)/max(abs(tangent_view.z),0.35);
+			material_uv += clamp(shift*(ah.a-0.5)*tf_pbr_relief,vec2(-0.05),vec2(0.05));
+			ah = textureGrad(_texture_array_albedo, vec3(material_uv,float(id)),grad_x,grad_y);
+		}
+		vec4 nr = textureGrad(_texture_array_normal, vec3(material_uv,float(id)),grad_x,grad_y);
 		ALBEDO = ah.rgb;
 		ROUGHNESS = clamp(nr.a+_texture_roughness_mod_array[id],0.0,1.0);
 		SPECULAR = 0.5;
-		NORMAL_MAP = nr.rgb;
+		// Decode XY explicitly, reconstruct positive Z as Godot normal maps expect.
+		vec2 xy = nr.rg*2.0-1.0;
+		xy *= inversesqrt(max(1.0,dot(xy,xy)));
+		vec3 n = vec3(xy,sqrt(max(0.0,1.0-dot(xy,xy))));
+		NORMAL_MAP = n*0.5+0.5;
 		NORMAL_MAP_DEPTH = _texture_normal_depth_array[id];
+		// Diagnostic views use emission and zero albedo: independent of editor lighting.
+		if (tf_pbr_debug_channel > 0) {
+			vec3 debug_value = ah.rgb;
+			if (tf_pbr_debug_channel == 2) { debug_value = nr.rgb; }
+			if (tf_pbr_debug_channel == 3) { debug_value = vec3(ROUGHNESS); }
+			if (tf_pbr_debug_channel == 4) { debug_value = vec3(ah.a); }
+			ALBEDO = vec3(0.0);
+			EMISSION = debug_value;
+			SPECULAR = 0.0;
+			NORMAL_MAP_DEPTH = 0.0;
+		}
 	}
 }

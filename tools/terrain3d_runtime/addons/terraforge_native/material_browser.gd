@@ -11,6 +11,9 @@ var detail: Label
 var _selected: Dictionary = {}
 signal apply_requested(category: String, id: String, meters: float, depth: float, rough: float)
 signal clear_requested
+signal channel_requested(channel: int, relief: float)
+var channel_select: OptionButton
+var relief_box: SpinBox
 var meters_box: SpinBox
 var depth_box: SpinBox
 var rough_box: SpinBox
@@ -37,6 +40,13 @@ func _ready() -> void:
 	meters_box=_number("Doku genişliği (m)",0.02,200.0,0.02,2.0)
 	depth_box=_number("Normal şiddeti",0.0,2.0,0.05,1.0)
 	rough_box=_number("Pürüzlülük farkı",-1.0,1.0,0.05,0.0)
+	channel_select=OptionButton.new()
+	for name_text: String in ["PBR (ışıklı)","Albedo","Normal","Roughness","Height"]:
+		channel_select.add_item(name_text)
+	add_child(channel_select)
+	relief_box=_number("Kabartı (parallax)",0.0,0.05,0.001,0.015)
+	channel_select.item_selected.connect(func(_index: int): channel_requested.emit(channel_select.selected,relief_box.value))
+	relief_box.value_changed.connect(func(_value: float): channel_requested.emit(channel_select.selected,relief_box.value))
 	var apply_button:=Button.new()
 	apply_button.text="Arazi üzerinde önizle"
 	apply_button.pressed.connect(func():
