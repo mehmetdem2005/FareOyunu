@@ -1,0 +1,40 @@
+name: TerraForge PBR GPU array gate
+on:
+  push:
+    branches: [experiment/terraforge-pbr-gpu-array]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gpu-array:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow pypng numpy
+      - working-directory: tools/terrain3d_runtime/experiments/pbr-intake
+        run: python build_gpu_fixture.py "$RUNNER_TEMP/pbr"
+      - uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.7.2-stable
+          export-templates: false
+          name: godot
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri
+      - name: Verify real mip resources and texture arrays (software GL, not Android)
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          project="$RUNNER_TEMP/gpu-project"
+          mkdir -p "$project"
+          printf '[application]\nconfig/name="PBR array gate"\n' > "$project/project.godot"
+          cp tools/terrain3d_runtime/experiments/pbr-intake/verify_godot_mips.gd tools/terrain3d_runtime/experiments/pbr-intake/verify_gpu_array.gd "$project/"
+          godot --headless --path "$project" --script res://verify_godot_mips.gd -- "$RUNNER_TEMP/pbr" 2>&1 | tee "$RUNNER_TEMP/mips.log"
+          test "$(grep -c '^TF_MIPS_GODOT_OK' "$RUNNER_TEMP/mips.log")" -eq 4
+          xvfb-run -a godot --path "$project" --rendering-method gl_compatibility --rendering-driver opengl3 --audio-driver Dummy --script res://verify_gpu_array.gd -- "$RUNNER_TEMP/pbr" 2>&1 | tee "$RUNNER_TEMP/gpu.log"
+          test "$(grep -c '^TF_GPU_ARRAY_OK' "$RUNNER_TEMP/gpu.log")" -eq 2
+          ! grep -Eq 'SCRIPT ERROR:|Parse Error:|TF_GPU_ARRAY_FAIL' "$RUNNER_TEMP/gpu.log"

@@ -1,0 +1,2 @@
+# PBR texture array candidate
+Two real forest materials, RGBA8 full mip levels, texture array upload and exact GPU readback with Mesa software GL, ETC2 optional separate candidate. ETC2 generic channel compression is exploratory; no quality acceptance, normal/height alpha channel validation or Android claim. Native Terrain3D assets/material integration and active slot budget still open. No production modifications.
