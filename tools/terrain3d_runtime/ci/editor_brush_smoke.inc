@@ -1087,6 +1087,60 @@ func _ci_editor_brush_smoke() -> void:
             return
         _finish_stroke(false)
     print("NATIVE_EDITOR_SMALL_TAP_BOUND_OK")
+    # R5c6: deterministic policy gates. Existing sequential/undo/release
+    # regressions cover the same shared live worker. Explicitly exercise
+    # two pumps with chaining enabled/disabled against exact reference.
+    if not _can_chain_basic(500,2500,1,true) or _can_chain_basic(2500,2500,1,true) or _can_chain_basic(1,2500,0,true) or _can_chain_basic(1,2500,1,false) or _can_chain_basic(1,0,1,true):
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: worker chain policy")
+        get_tree().quit(1)
+        return
+    var chain_a := Vector2(center.x,center.z)
+    var chain_b := chain_a+Vector2(1.0,0.0)
+    var chain_ref_after: Dictionary={}
+    var chain_ref_before: Dictionary={}
+    for chain_case in [0,1]:
+        _brush.begin()
+        _corridor_tool=2
+        _corridor_radius=2.0
+        _corridor_power=1.0
+        _stroke_active=true
+        _begin_basic()
+        _offer_basic(chain_a)
+        _offer_basic(chain_b)
+        # Disable automatic plugin process while manually pumping to isolate
+        # the scheduler; the worker itself remains a real thread.
+        set_process(false)
+        var chain_pumps := 0
+        var chain_deadline := Time.get_ticks_msec()+10000
+        while (_stroke_sampler.pending_count()>0 or _brush.smooth_busy()) and Time.get_ticks_msec()<chain_deadline:
+            var previous_dabs := _basic_dabs
+            _pump_basic(0 if chain_case==0 else 1000000)
+            chain_pumps+=1
+            if _basic_dabs-previous_dabs>1:
+                set_process(true)
+                push_error("NATIVE_EDITOR_BRUSH_FAIL: chain multiple commits")
+                get_tree().quit(1)
+                return
+            await get_tree().process_frame
+        set_process(true)
+        _finish_stroke(true)
+        if _basic_dabs!=3 or _brush.history.is_empty() or (_basic_chained_dispatches!=0 if chain_case==0 else _basic_chained_dispatches!=2):
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: chain count")
+            get_tree().quit(1)
+            return
+        var chain_action: Dictionary=_brush.history.back()
+        if chain_case==0:
+            chain_ref_after=chain_action["after"].duplicate()
+            chain_ref_before=chain_action["before"].duplicate()
+        elif chain_action["after"]!=chain_ref_after or chain_action["before"]!=chain_ref_before:
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: chain exact history parity")
+            get_tree().quit(1)
+            return
+        if _brush.undo()!="Native undo applied.":
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: chain undo")
+            get_tree().quit(1)
+            return
+        print("NATIVE_EDITOR_WORKER_CHAIN_OK case=",chain_case," chained=",_basic_chained_dispatches," pumps=",chain_pumps," max_pump_us=",_basic_max_us)
     # Same ray/terrain on both pickers: exact Vector3 parity, including sky,
     # outside inward, outside outward, seams and the vertical shortcut.
     var ray_cases := [

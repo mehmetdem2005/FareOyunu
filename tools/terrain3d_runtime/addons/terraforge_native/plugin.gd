@@ -9,6 +9,8 @@ var _stroke_sampler := StrokeSampler.new()
 var _basic_accepting := false
 var _basic_dabs := 0
 var _basic_max_us := 0
+var _basic_chained_dispatches := 0
+const BASIC_CHAIN_BUDGET_US := 2500
 var _basic_error := ""
 
 var _toolbar: HBoxContainer
@@ -947,6 +949,7 @@ func _begin_basic() -> void:
     _basic_error = ""
     _basic_dabs = 0
     _basic_max_us = 0
+    _basic_chained_dispatches=0
     _smooth_mode_at_press = _smooth_mode.get_selected_id() if _corridor_tool==2 else 0
     _basic_accepting = _stroke_sampler.begin(maxf(float(_active.get("vertex_spacing")),_corridor_radius*0.2))
 
@@ -960,11 +963,29 @@ func _offer_basic(point: Vector2) -> void:
         _basic_error = "Fırça kuyruğu doldu; kalan hareket alınmadı. Daha kısa çiz."
         _set_status(_basic_error)
 
-func _pump_basic() -> void:
+# Only chain a new async capture after a cheap completed commit. Never
+# apply a second dab in the same pump; preserve exact sampled path.
+func _basic_async_required() -> bool:
+    if not is_instance_valid(_active):
+        return false
+    var spacing := float(_active.get("vertex_spacing"))
+    var side := 2.0*_corridor_radius/maxf(spacing,0.25)+2.0
+    return _corridor_tool==2 or side*side>=16384.0
+
+static func _can_chain_basic(elapsed_us: int, budget_us: int, pending: int, async_required: bool) -> bool:
+    return elapsed_us>=0 and elapsed_us<budget_us and pending>0 and async_required
+
+func _dispatch_basic_worker(point: Vector2) -> void:
+    var dispatch_error := _brush.start_smooth(point,_corridor_radius,_corridor_power,_smooth_mode_at_press) if _corridor_tool==2 else _brush.start_basic(point,_corridor_tool,_corridor_radius,_corridor_power)
+    if not dispatch_error.is_empty():
+        _basic_error=dispatch_error
+        _finish_stroke(false)
+
+func _pump_basic(chain_budget_us: int = BASIC_CHAIN_BUDGET_US) -> void:
     if not _stroke_active or not _is_basic() or not is_instance_valid(_active):
         return
-    # At most one Smooth job in flight. Commit and next capture never share
-    # a pump; next snapshot sees the previous dab's committed heights.
+    # At most one job in flight. A new capture may follow a cheap commit
+    # only after it has completed; it sees the preceding committed heights.
     if _brush.smooth_busy():
         var poll_started := Time.get_ticks_usec()
         var outcome := _brush.poll_smooth()
@@ -983,6 +1004,17 @@ func _pump_basic() -> void:
         _changed_count+=_brush.last_changed_cells
         _last_input_result="Fırça: %d örnek bekliyor." % _stroke_sampler.pending_count()
         _set_status(_last_input_result)
+        if _stroke_active and _can_chain_basic(Time.get_ticks_usec()-poll_started,chain_budget_us,_stroke_sampler.pending_count(),_basic_async_required()):
+            var chain_point: Vector2=_stroke_sampler.take_next()
+            if _drop_active:
+                _drop_taken_age_us=maxi(_drop_taken_age_us,_stroke_sampler.last_taken_age_us)
+            var chain_started := Time.get_ticks_usec()
+            _dispatch_basic_worker(chain_point)
+            var chain_elapsed := Time.get_ticks_usec()-chain_started
+            _basic_chained_dispatches+=1
+            _basic_max_us=maxi(_basic_max_us,Time.get_ticks_usec()-poll_started)
+            if _drop_active:
+                _drop_dispatch_us+=chain_elapsed
         return
     if _stroke_sampler.pending_count()>0:
         var point: Vector2 = _stroke_sampler.take_next()
@@ -990,17 +1022,12 @@ func _pump_basic() -> void:
             _drop_taken_age_us=maxi(_drop_taken_age_us,_stroke_sampler.last_taken_age_us)
         var started := Time.get_ticks_usec()
         # Large basic dabs use the shared worker, small dabs stay synchronous.
-        var spacing := float(_active.get("vertex_spacing"))
-        var side := 2.0*_corridor_radius/maxf(spacing,0.25)+2.0
-        if _corridor_tool==2 or side*side>=16384.0:
-            var dispatch_error := _brush.start_smooth(point,_corridor_radius,_corridor_power,_smooth_mode_at_press) if _corridor_tool==2 else _brush.start_basic(point,_corridor_tool,_corridor_radius,_corridor_power)
+        if _basic_async_required():
+            _dispatch_basic_worker(point)
             var dispatch_elapsed := Time.get_ticks_usec()-started
             _basic_max_us=maxi(_basic_max_us,dispatch_elapsed)
             if _drop_active:
                 _drop_dispatch_us+=dispatch_elapsed
-            if not dispatch_error.is_empty():
-                _basic_error=dispatch_error
-                _finish_stroke(false)
             return
         var error := _brush.dab(Vector3(point.x,0.0,point.y),_corridor_tool,_corridor_radius,_corridor_power,true,_smooth_mode_at_press)
         var sync_elapsed := Time.get_ticks_usec()-started
