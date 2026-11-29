@@ -286,10 +286,29 @@ func _ci_editor_brush_smoke() -> void:
     data.call("set_control",tf_paint_positions[1],1|2|(5<<7))
     data.call("set_control",tf_paint_positions[2],1|4)
     var tf_paint_plan: Dictionary=tf_paint_paint.plan(_active,tf_paint_cells,0)
+    var tf_dirty_before: RID=data.call("get_control_maps_rid")
+    var tf_dirty_started:=Time.get_ticks_usec()
+
     if tf_paint_plan.size()!=2 or not tf_paint_paint.apply(_active,tf_paint_plan) or int(data.call("get_control",tf_paint_positions[0]))!=(2|(3<<10)) or int(data.call("get_control",tf_paint_positions[1]))!=(2|(5<<7)) or int(data.call("get_control",tf_paint_positions[2]))!=5 or tf_paint_paint.apply(_active,tf_paint_plan) or not tf_paint_paint.apply(_active,tf_paint_plan,true) or not tf_paint_paint.apply(_active,tf_paint_plan):
         push_error("NATIVE_EDITOR_BRUSH_FAIL: control tf_paint_paint exact seam/history")
         get_tree().quit(1)
         return
+    var tf_dirty_elapsed:=Time.get_ticks_usec()-tf_dirty_started
+    var tf_dirty_after: RID=data.call("get_control_maps_rid")
+    if not tf_dirty_before.is_valid() or tf_dirty_before!=tf_dirty_after:
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: dirty control RID replaced")
+        get_tree().quit(1)
+        return
+    for tf_dirty_pos: Vector3 in [tf_paint_positions[0],tf_paint_positions[1]]:
+        var tf_dirty_id:=int(data.call("get_region_idp",tf_dirty_pos))
+        var tf_dirty_region: Object=data.call("get_regionp",tf_dirty_pos)
+        var tf_dirty_cpu: Image=tf_dirty_region.call("get_control_map")
+        var tf_dirty_gpu:=RenderingServer.texture_2d_layer_get(tf_dirty_after,tf_dirty_id)
+        if tf_dirty_gpu==null or tf_dirty_gpu.get_data()!=tf_dirty_cpu.get_data():
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: dirty control exact GPU readback")
+            get_tree().quit(1)
+            return
+    print("NATIVE_EDITOR_CONTROL_DIRTY_OK rid_stable=true gpu_exact=true touched=2 total=16 history_wall_us=",tf_dirty_elapsed)
     if not tf_paint_paint.apply(_active,tf_paint_plan,true):
         push_error("NATIVE_EDITOR_BRUSH_FAIL: control tf_paint_paint final undo")
         get_tree().quit(1)

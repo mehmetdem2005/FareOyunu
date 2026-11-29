@@ -52,6 +52,31 @@ static func apply(node: Node3D, changes: Dictionary, reverse: bool=false) -> boo
 				data.call("set_control",Vector3(restore.x*spacing,0,restore.y*spacing),int(changes[restore][from]))
 			data.call("update_maps",TYPE_CONTROL,true,false)
 			return false
-	# One publication only, full control-array rebuild baseline; optimize later.
-	data.call("update_maps",TYPE_CONTROL,true,false)
+	_publish_dirty(data,changes,spacing)
 	return true
+
+# Native update_maps(TYPE_CONTROL,false,false) uses only edited layers.
+# Existing editor flags are restored; unrelated pending edits are not discarded.
+static func _publish_dirty(data: Object, changes: Dictionary, spacing: float) -> void:
+	var rid: RID=data.call("get_control_maps_rid")
+	if not rid.is_valid():
+		data.call("update_maps",TYPE_CONTROL,true,false)
+		return
+	var regions: Dictionary={}
+	for key: Vector2i in changes:
+		var p:=Vector3(key.x*spacing,0,key.y*spacing)
+		var loc: Vector2i=data.call("get_region_location",p)
+		if not regions.has(loc):
+			var region: Object=data.call("get_region",loc)
+			if region==null:
+				data.call("update_maps",TYPE_CONTROL,true,false)
+				return
+			regions[loc]=region
+	var original: Dictionary={}
+	for loc: Vector2i in regions:
+		var region: Object=regions[loc]
+		original[loc]=bool(region.call("is_edited"))
+		region.call("set_edited",true)
+	data.call("update_maps",TYPE_CONTROL,false,false)
+	for loc: Vector2i in regions:
+		regions[loc].call("set_edited",original[loc])
