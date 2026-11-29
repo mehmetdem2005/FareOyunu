@@ -238,6 +238,27 @@ func _commit_dab_plan(planned: Dictionary, regions: Dictionary, size: int) -> St
 			trace_history_us+=Time.get_ticks_usec()-history_started
 	return ""
 
+func apply_stamp(center: Vector2, radius: float, power: float, preset: int) -> String:
+	last_changed_cells=0
+	if advanced_busy():
+		return "Arazi işlemi hesaplanıyor."
+	var regions:=_regions()
+	if regions.is_empty():
+		return region_error
+	var data: Object=terrain.get("data")
+	if not data.has_method("tf_plan_stamp"):
+		return "Damga için eşleşen native paket gerekli."
+	var started:=Time.get_ticks_usec()
+	var planned: Dictionary=data.call("tf_plan_stamp",center,radius,power,preset)
+	last_plan_us=Time.get_ticks_usec()-started
+	if not str(planned["error"]).is_empty():
+		return str(planned["error"])
+	if planned["changes"].is_empty():
+		return "Damga: düzenlenebilir örnek yok."
+	var error:=_commit_dab_plan(planned,regions,int(terrain.call("get_region_size")))
+	end()
+	return error
+
 func smooth_busy() -> bool:
 	return _smooth_worker.busy()
 

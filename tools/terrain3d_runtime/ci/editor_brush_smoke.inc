@@ -12,7 +12,7 @@ func _ci_editor_brush_smoke() -> void:
     if OS.get_environment("TF_EDITOR_REOPEN")=="1":
         await _ci_verify_reopened()
         return
-    if _tool_select.get_item_text(0)!="Yükselt" or _tool_select.get_item_text(8)!="Aşındır" or _weather_mode.get_item_text(1)!="Su Aşınması" or _tool_select.get_item_text(4)!="Dağ Sırtı" or _tool_help.text.is_empty() or not _tool_select.is_item_disabled(6) or not _tool_select.is_item_disabled(7):
+    if _tool_select.get_item_text(0)!="Yükselt" or _tool_select.get_item_text(8)!="Aşındır" or _weather_mode.get_item_text(1)!="Su Aşınması" or _tool_select.get_item_text(4)!="Dağ Sırtı" or _tool_help.text.is_empty() or not _tool_select.is_item_disabled(6) or _tool_select.is_item_disabled(7):
         push_error("NATIVE_EDITOR_BRUSH_FAIL: Turkish labels / tool IDs")
         get_tree().quit(1)
         return
@@ -28,6 +28,51 @@ func _ci_editor_brush_smoke() -> void:
         push_error("NATIVE_EDITOR_BRUSH_FAIL: native region count")
         get_tree().quit(1)
         return
+    # P1.9.3: actual release path; exact seam, cancellation and history.
+    for preset in range(3):
+        var stamp_center:=Vector2(128,48)
+        var stamp_plan: Dictionary=data.call("tf_plan_stamp",stamp_center,3.0,2.0,preset)
+        if not str(stamp_plan["error"]).is_empty() or stamp_plan["changes"].is_empty():
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: stamp plan")
+            get_tree().quit(1)
+            return
+        var stamp_keys: Dictionary=stamp_plan["changes"]
+        var expected_sign:=1.0 if preset==0 else -1.0
+        if not stamp_keys.has(Vector2i(512,192)) or not stamp_keys.has(Vector2i(511,192)) or absf(float(stamp_keys[Vector2i(512,192)])-expected_sign*2.0)>0.000001 or stamp_keys.has(Vector2i(524,192)):
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: stamp shape or seam")
+            get_tree().quit(1)
+            return
+        _brush.begin()
+        _corridor_tool=7
+        _corridor_radius=3.0
+        _corridor_power=2.0
+        _stamp_at_press=preset
+        _corridor_points.assign([stamp_center])
+        _stroke_active=true
+        _finish_stroke(false)
+        if float(data.call("get_height",Vector3(128,0,48)))!=0.0:
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: stamp cancel")
+            get_tree().quit(1)
+            return
+        _brush.begin()
+        _corridor_tool=7
+        _corridor_radius=3.0
+        _corridor_power=2.0
+        _stamp_at_press=preset
+        _corridor_points.assign([stamp_center])
+        _stroke_active=true
+        _finish_stroke(true)
+        if float(data.call("get_height",Vector3(128,0,48)))!=expected_sign*2.0 or _brush.undo()!="Native undo applied." or float(data.call("get_height",Vector3(128,0,48)))!=0.0 or _brush.redo()!="Native redo applied." or float(data.call("get_height",Vector3(128,0,48)))!=expected_sign*2.0 or _brush.undo()!="Native undo applied.":
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: stamp commit/undo/redo")
+            get_tree().quit(1)
+            return
+        print("NATIVE_EDITOR_STAMP_OK preset=",preset," samples=",stamp_keys.size()," exact=true")
+    var invalid_stamp: Dictionary=data.call("tf_plan_stamp",Vector2(128,48),8.0,2.0,0)
+    if str(invalid_stamp["error"]).is_empty():
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: stamp bound")
+        get_tree().quit(1)
+        return
+    print("NATIVE_EDITOR_STAMP_BOUND_OK")
     var center := Vector3(64,0,64)
     var hit: Vector3 = _active.call("get_intersection",center+Vector3.UP*20.0,Vector3.DOWN,false)
     if not hit.is_finite() or hit.distance_to(center)>0.01:

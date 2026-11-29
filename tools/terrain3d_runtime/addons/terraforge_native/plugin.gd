@@ -33,6 +33,7 @@ var _layer_restore: Button
 var _advanced_row: HBoxContainer
 var _advanced_label: Label
 var _stamp_preset: OptionButton
+var _stamp_at_press := 0
 var _smooth_mode: OptionButton
 var _smooth_mode_at_press := 0
 var _weather_mode: OptionButton
@@ -135,10 +136,10 @@ func _enter_tree() -> void:
     _tool_select = OptionButton.new()
     for tool_name in ["Yükselt", "Alçalt", "Yumuşat", "Düzleştir", "Dağ Sırtı", "Vadi", "Rampa", "Şekil Bas", "Aşındır"]:
         _tool_select.add_item(tool_name)
-    var tool_tips := ["Yüzeyi yükselt.", "Yüzeyi alçalt.", "Yükseklik geçişlerini yumuşat.", "Başlangıç yüksekliğine doğru düzleştir.", "Hat çiz; bırakınca dağ sırtı oluşur.", "Hat çiz; bırakınca vadi açılır.", "Eğimli geçiş (henüz hazır değil).", "Hazır arazi biçimleri (henüz hazır değil).", "Yamaç veya su aşınması; dokun ve bırak."]
+    var tool_tips := ["Yüzeyi yükselt.", "Yüzeyi alçalt.", "Yükseklik geçişlerini yumuşat.", "Başlangıç yüksekliğine doğru düzleştir.", "Hat çiz; bırakınca dağ sırtı oluşur.", "Hat çiz; bırakınca vadi açılır.", "Eğimli geçiş (henüz hazır değil).", "Tek dokunuşla tepe, oyuk veya hendek; yarıçap en fazla 7 m.", "Yamaç veya su aşınması; dokun ve bırak."]
     for i in range(tool_tips.size()):
         _tool_select.get_popup().set_item_tooltip(i,tool_tips[i])
-    for index in [6,7]:
+    for index in [6]:
         _tool_select.set_item_disabled(index,true)
     _tool_select.item_selected.connect(_on_tool_changed)
     _tool_select.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -208,7 +209,7 @@ func _enter_tree() -> void:
     _advanced_label.custom_minimum_size.x = 58
     _advanced_row.add_child(_advanced_label)
     _stamp_preset = OptionButton.new()
-    for preset_name in ["Tepe", "Krater", "Düz tepeli dağ"]:
+    for preset_name in ["Tepe", "Oyuk", "Hendek"]:
         _stamp_preset.add_item(preset_name)
     _stamp_preset.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     _advanced_row.add_child(_stamp_preset)
@@ -528,14 +529,16 @@ func _view_profile_changed(index: int) -> void:
 func _on_tool_changed(tool: int) -> void:
     _finish_stroke()
     _current_tool = tool
-    _advanced_row.visible = tool in [2,8]
+    _advanced_row.visible = tool in [2,7,8]
     _advanced_label.text = "Yöntem" if tool in [2,8] else "Şekil"
-    _stamp_preset.visible = false
+    _stamp_preset.visible = tool==7
     _ramp_rise.visible = false
     _weather_mode.visible = tool==8
     _smooth_mode.visible = tool==2
     _refresh_tool_help()
-    if tool==8:
+    if tool==7:
+        _set_status("Damga: dokun ve bırak. Yarıçap 7 m veya daha küçük.")
+    elif tool==8:
         _set_status("Weather: touch area, release to apply one pass.")
     else:
         _set_status("Ridge/Valley: draw a path, release to apply." if tool in [4,5] else "Brush ON: drag to edit native heights.")
@@ -1072,6 +1075,13 @@ func _finish_stroke(apply_path: bool = false) -> void:
             else:
                 _last_input_result = "Corridor cancelled."
             _set_status(_last_input_result)
+        elif _corridor_tool==7:
+            if apply_path and _corridor_error.is_empty() and not _corridor_points.is_empty():
+                var result := _brush.apply_stamp(_corridor_points[0],_corridor_radius,_corridor_power,_stamp_at_press)
+                _last_input_result=result if not result.is_empty() else "Damga uygulandı."
+            else:
+                _last_input_result="Damga iptal edildi."
+            _set_status(_last_input_result)
         elif _corridor_tool==8:
             if apply_path and _corridor_error.is_empty() and not _corridor_points.is_empty():
                 var result := _brush.start_weather(_corridor_points[0],_corridor_radius,_corridor_power,_weather_mode_at_press)
@@ -1109,7 +1119,7 @@ func _paint_at(camera: Camera3D, position: Vector2) -> void:
         return
     _input_count += 1
     # Weather is a single local action, not repeated per motion event.
-    if _corridor_tool==8 and not _corridor_points.is_empty():
+    if _corridor_tool in [7,8] and not _corridor_points.is_empty():
         return
     var data: Object = _active.get("data")
     if data == null:
@@ -1119,7 +1129,7 @@ func _paint_at(camera: Camera3D, position: Vector2) -> void:
         _active.call("set_camera",camera)
     var hit := _trace_ray(camera.project_ray_origin(position),camera.project_ray_normal(position))
     if not hit.is_finite() or absf(hit.x)>1e8 or absf(hit.y)>1e8 or absf(hit.z)>1e8:
-        if _corridor_tool in [4,5,8]:
+        if _corridor_tool in [4,5,7,8]:
             _corridor_error = "Path left editable surface; action cancelled."
         elif _is_basic():
             _stroke_sampler.break_path()
@@ -1127,10 +1137,10 @@ func _paint_at(camera: Camera3D, position: Vector2) -> void:
         _set_status(_last_input_result)
         return
     _hit_count += 1
-    if _corridor_tool==8:
+    if _corridor_tool in [7,8]:
         if _corridor_error.is_empty():
             _corridor_points.append(Vector2(hit.x,hit.z))
-            _set_status("Weather: release to apply.")
+            _set_status("Damga: bırakınca uygula." if _corridor_tool==7 else "Weather: release to apply.")
         return
     if _corridor_tool in [4,5]:
         _collect_corridor(hit)
@@ -1162,6 +1172,7 @@ func _start_stroke(camera: Camera3D, position: Vector2) -> void:
     _corridor_radius = float(_radius.value)
     _corridor_power = float(_strength.value)
     _weather_mode_at_press = _weather_mode.selected
+    _stamp_at_press = _stamp_preset.selected
     _stroke_active = true
     if _is_basic():
         _begin_basic()
