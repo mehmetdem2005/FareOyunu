@@ -322,7 +322,7 @@ func cancel_smooth() -> void:
 	_smooth_worker.cancel()
 	_smooth_snapshot={}
 
-func poll_smooth() -> Dictionary:
+func poll_smooth(discard_result: bool = false) -> Dictionary:
 	var join_started := Time.get_ticks_usec() if trace_enabled else 0
 	var result := _smooth_worker.poll()
 	if trace_enabled:
@@ -333,6 +333,8 @@ func poll_smooth() -> Dictionary:
 	_smooth_snapshot={}
 	last_changed_cells=0
 	last_smooth_worker_us=int(result.get("worker_us",0))
+	if discard_result and str(result["error"]).is_empty():
+		return {"done":true,"error":"","discarded":true}
 	if not str(result["error"]).is_empty():
 		return {"done":true,"error":str(result["error"])}
 	if snapshot.is_empty() or not is_instance_valid(terrain):

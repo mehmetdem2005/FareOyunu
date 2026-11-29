@@ -14,8 +14,22 @@ var _previous := Vector2.ZERO
 var _has_previous := false
 var _sealed := false
 var _valid := false
+var _live := false
+var _live_taken := false
+var _live_last_taken := Vector2.ZERO
+var _live_direction := Vector2.ZERO
+var _live_direction_anchor := Vector2.ZERO
+var _live_epoch := 0
+var _live_taken_epoch := 0
+var live_replaced := 0
 
-func begin(step_m: float) -> bool:
+func begin(step_m: float, live: bool = false) -> bool:
+    _live=live
+    _live_taken=false
+    _live_direction=Vector2.ZERO
+    _live_epoch=0
+    _live_taken_epoch=0
+    live_replaced=0
     _pending.clear()
     _pending_at.clear()
     last_taken_age_us=0
@@ -31,6 +45,8 @@ func begin(step_m: float) -> bool:
 func offer(point: Vector2) -> bool:
     if not _valid or _sealed or not point.is_finite() or absf(point.x)>10000000.0 or absf(point.y)>10000000.0:
         return false
+    if _live:
+        return _offer_live(point)
     if not _has_previous:
         if _pending.size() >= MAX_PENDING:
             return false
@@ -62,7 +78,51 @@ func offer(point: Vector2) -> bool:
     _previous = point
     return true
 
+# Interactive input is intentionally lossy under overload: a single
+# newest target replaces obsolete pending positions. Never replay the FIFO.
+func _offer_live(point: Vector2) -> bool:
+    if not _has_previous:
+        _live_direction_anchor=point
+        _live_direction=Vector2.ZERO
+    else:
+        var delta:=point-_live_direction_anchor
+        if delta.length()>=maxf(0.1,_step*0.25):
+            var direction:=delta.normalized()
+            if _live_direction.length_squared()>0.0 and _live_direction.dot(direction)<=0.35:
+                _live_epoch+=1
+            _live_direction=direction
+            _live_direction_anchor=point
+    _previous=point
+    _has_previous=true
+    if not _pending.is_empty():
+        live_replaced+=1
+        _pending.clear()
+        _pending_at.clear()
+    if not _live_taken or point.distance_to(_live_last_taken)>=_step:
+        _pending.append(point)
+        _pending_at.append(Time.get_ticks_usec())
+    return true
+
+func live_should_discard() -> bool:
+    # A ray miss or a material turn makes an unfinished old-direction
+    # transaction obsolete. Straight-line movement does not starve writes.
+    return _live and _live_taken_epoch!=_live_epoch and (not _has_previous or _previous.distance_to(_live_last_taken)>=_step*0.5)
+
+func live_requeue_latest() -> void:
+    if not _live or not _has_previous:
+        return
+    _pending.clear()
+    _pending_at.clear()
+    _pending.append(_previous)
+    _pending_at.append(Time.get_ticks_usec())
+
 func break_path() -> void:
+    if _live:
+        _pending.clear()
+        _pending_at.clear()
+        _live_epoch+=1
+        _live_taken=false
+        _live_direction=Vector2.ZERO
     # Ray miss / multi-touch: do not draw a bridge over an unobserved surface.
     # Keep already accepted samples for the consumer.
     _has_previous = false
@@ -88,7 +148,12 @@ func pending_count() -> int:
 func take_next() -> Vector2:
     assert(not _pending.is_empty())
     last_taken_age_us=maxi(0,Time.get_ticks_usec()-int(_pending_at.pop_front()))
-    return _pending.pop_front()
+    var point: Vector2=_pending.pop_front()
+    if _live:
+        _live_taken=true
+        _live_last_taken=point
+        _live_taken_epoch=_live_epoch
+    return point
 
 func oldest_age_us() -> int:
     return 0 if _pending_at.is_empty() else maxi(0,Time.get_ticks_usec()-_pending_at[0])

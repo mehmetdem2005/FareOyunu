@@ -339,6 +339,64 @@ func _ci_editor_brush_smoke() -> void:
         get_tree().quit(1)
         return
     print("NATIVE_EDITOR_STROKE_QUEUE_OK dabs=",_basic_dabs," max_dab_us=",_basic_max_us," undo=true")
+    # Actual interactive policy, not offline deterministic replay. A burst
+    # of 10 interpolated dabs and a 90-degree turn must select latest only.
+    var follow_a:=Vector2(240,240)
+    var follow_b:=Vector2(248,240)
+    var follow_c:=Vector2(248,248)
+    _brush.begin()
+    _corridor_tool=0
+    _corridor_radius=2.0
+    _corridor_power=1.0
+    _stroke_active=true
+    _begin_basic(true)
+    _offer_basic(follow_a)
+    _pump_basic()
+    _offer_basic(follow_b)
+    _offer_basic(follow_c)
+    if _stroke_sampler.pending_count()!=1:
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: live newest target cap")
+        get_tree().quit(1)
+        return
+    _pump_basic()
+    _finish_stroke(true)
+    if _basic_dabs!=2 or float(data.call("get_height",Vector3(248,0,248)))!=1.0 or float(data.call("get_height",Vector3(248,0,240)))!=0.0 or _brush.undo()!="Native undo applied.":
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: live turn target/undo")
+        get_tree().quit(1)
+        return
+    print("NATIVE_EDITOR_FINGER_FOLLOW_OK pending_max=1 old_turn_untouched=true")
+    # Large worker is in flight when input changes direction. Ensure the
+    # completed old-direction plan is discarded before native writes.
+    var async_a:=Vector2(300,300)
+    var async_b:=Vector2(310,300)
+    var async_c:=Vector2(310,310)
+    _brush.begin()
+    _corridor_tool=0
+    _corridor_radius=16.0
+    _corridor_power=1.0
+    _stroke_active=true
+    _begin_basic(true)
+    _offer_basic(async_a)
+    _offer_basic(async_b)
+    _pump_basic()
+    if not _brush.smooth_busy():
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: live turn async dispatch")
+        get_tree().quit(1)
+        return
+    _offer_basic(async_c)
+    var follow_deadline:=Time.get_ticks_msec()+10000
+    while (_brush.smooth_busy() or _stroke_sampler.pending_count()>0) and Time.get_ticks_msec()<follow_deadline:
+        await get_tree().process_frame
+    if _basic_live_discarded!=1 or _basic_dabs!=1 or _brush.smooth_busy() or _stroke_sampler.pending_count()!=0 or float(data.call("get_height",Vector3(310,0,310)))!=1.0:
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: stale worker turn discard")
+        get_tree().quit(1)
+        return
+    _finish_stroke(true)
+    if _brush.undo()!="Native undo applied." or float(data.call("get_height",Vector3(310,0,310)))!=0.0:
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: live async undo")
+        get_tree().quit(1)
+        return
+    print("NATIVE_EDITOR_FINGER_WORKER_OK discarded=1 committed=1")
     for release_tool in [0,1,3]:
         _brush.begin()
         _corridor_tool=release_tool

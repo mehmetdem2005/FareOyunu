@@ -10,6 +10,7 @@ var _basic_accepting := false
 var _basic_dabs := 0
 var _basic_max_us := 0
 var _basic_chained_dispatches := 0
+var _basic_live_discarded := 0
 const BASIC_CHAIN_BUDGET_US := 2500
 var _basic_error := ""
 
@@ -964,13 +965,14 @@ func _run_self_test() -> void:
 func _is_basic() -> bool:
     return _corridor_tool >= 0 and _corridor_tool <= 3
 
-func _begin_basic() -> void:
+func _begin_basic(live: bool = false) -> void:
     _basic_error = ""
     _basic_dabs = 0
     _basic_max_us = 0
     _basic_chained_dispatches=0
+    _basic_live_discarded=0
     _smooth_mode_at_press = _smooth_mode.get_selected_id() if _corridor_tool==2 else 0
-    _basic_accepting = _stroke_sampler.begin(maxf(float(_active.get("vertex_spacing")),_corridor_radius*0.2))
+    _basic_accepting = _stroke_sampler.begin(maxf(float(_active.get("vertex_spacing")),_corridor_radius*0.2),live)
 
 func _offer_basic(point: Vector2) -> void:
     if not _basic_accepting:
@@ -1007,7 +1009,7 @@ func _pump_basic(chain_budget_us: int = BASIC_CHAIN_BUDGET_US) -> void:
     # only after it has completed; it sees the preceding committed heights.
     if _brush.smooth_busy():
         var poll_started := Time.get_ticks_usec()
-        var outcome := _brush.poll_smooth()
+        var outcome := _brush.poll_smooth(_stroke_sampler.live_should_discard())
         var poll_elapsed := Time.get_ticks_usec()-poll_started
         _basic_max_us=maxi(_basic_max_us,poll_elapsed)
         if _drop_active:
@@ -1019,8 +1021,14 @@ func _pump_basic(chain_budget_us: int = BASIC_CHAIN_BUDGET_US) -> void:
             _basic_error=failure
             _finish_stroke(false)
             return
-        _basic_dabs+=1
-        _changed_count+=_brush.last_changed_cells
+        if bool(outcome.get("discarded",false)):
+            _basic_live_discarded+=1
+            if _drop_active:
+                _drop_canceled+=1
+            _stroke_sampler.live_requeue_latest()
+        else:
+            _basic_dabs+=1
+            _changed_count+=_brush.last_changed_cells
         _last_input_result="Fırça: %d örnek bekliyor." % _stroke_sampler.pending_count()
         _set_status(_last_input_result)
         if _stroke_active and _can_chain_basic(Time.get_ticks_usec()-poll_started,chain_budget_us,_stroke_sampler.pending_count(),_basic_async_required()):
@@ -1192,7 +1200,7 @@ func _start_stroke(camera: Camera3D, position: Vector2) -> void:
     _stamp_angle_at_press = float(_stamp_angle.value)
     _stroke_active = true
     if _is_basic():
-        _begin_basic()
+        _begin_basic(true)
     _paint_at(camera,position)
     _pump_first_small_tap()
 
