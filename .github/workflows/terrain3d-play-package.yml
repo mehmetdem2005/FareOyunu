@@ -1,7 +1,7 @@
 name: TerraForge Godot 4.8 RC1 Mobile Vulkan
 on:
   push:
-    branches: [experiment/terraforge-godot48-materials]
+    branches: [fix/terraforge-rf-mobile-packed, experiment/terraforge-godot48-mobile, experiment/terraforge-godot48-materials]
     paths: ["tools/terrain3d_runtime/**", "addons/terra_forge/**", ".github/workflows/terrain3d-play-package.yml"]
   workflow_dispatch:
 permissions:
@@ -118,7 +118,6 @@ jobs:
           grep -q 'TF_MOBILE_PREFLIGHT_OK method=mobile driver=vulkan' "$RUNNER_TEMP/mobile-preflight.log"
           ! grep -Eqi 'switching to OpenGL|TF_MOBILE_PREFLIGHT_FAIL|SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/mobile-preflight.log"
       - name: Verify variable native bake against real region serialization
-        if: github.ref_name == 'experiment/terraforge-godot48-materials'
         shell: bash
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
