@@ -25,7 +25,7 @@ edit("src/terrain_3d_data.h",
 	bool tf_verify_basic_snapshot(const Dictionary &snapshot) const;
 	bool tf_verify_smooth_snapshot(const Dictionary &snapshot, bool bulk = true) const;
 	Dictionary tf_write_brush(const Dictionary &values, bool cached = true, bool coalesce = true, bool keep_mesh_target = true, bool reuse_exact = false, bool raw_validate = false);
-	int tf_publish_height_batch();
+	int tf_publish_height_batch(const Dictionary &masks);
 	void set_pixel(const MapType p_map_type, const Vector3 &p_global_position, const Color &p_pixel);""")
 edit("src/terrain_3d_data.cpp",
     '#include "terrain_3d_data.h"',
@@ -547,14 +547,21 @@ Dictionary Terrain3DData::tf_plan_smooth_snapshot(const Dictionary &snapshot) {
 
 // Native brush fast path, only for clean texture arrays. The ordinary
 // update_maps path still handles all rebuilds, material changes and imports.
-int Terrain3DData::tf_publish_height_batch() {
+int Terrain3DData::tf_publish_height_batch(const Dictionary &masks) {
 	int count=0;
 	for (const Vector2i &loc : _region_locations) {
 		const Terrain3DRegion *reg=get_region_ptr(loc);
 		if (reg && reg->is_edited()) {
 			const int id=get_region_id(loc);
-			_generated_height_maps.update(reg->get_height_map(),id);
-			++count;
+			if (_generated_height_maps.tf_is_tiled()) {
+				const int mask=int(masks.get(loc,15));
+				const int n=_generated_height_maps.tf_update_tiles(reg->get_height_map(),id,mask);
+				if (n<0) return -1;
+				count+=n;
+			} else {
+				_generated_height_maps.update(reg->get_height_map(),id);
+				++count;
+			}
 		}
 	}
 	// All affected layers are enqueued before the single notification.
@@ -738,11 +745,21 @@ Dictionary Terrain3DData::tf_write_brush(const Dictionary &values, bool cached, 
 		calc_height_range(false);
 		ranged = TFClock::now();
 		if (coalesce && incremental_expected) {
-			uploaded_layers=tf_publish_height_batch();
+			uploaded_layers=tf_publish_height_batch(candidate_masks);
 			coalesced_publish=true;
+			if (uploaded_layers<0) {
+				// A failed partial enqueue must not leave a mixed GPU snapshot.
+				// Rebuild from authoritative CPU maps in legacy format.
+				tf_set_height_tiled(false);
+				incremental_expected=false;
+				layer_bytes_est=0;
+				uploaded_layers=0;
+			} else if (_generated_height_maps.tf_is_tiled()) {
+				layer_bytes_est=int64_t(uploaded_layers)*256*256*4;
+			}
 		} else {
 			update_maps(TYPE_HEIGHT,false,false);
-			if (incremental_expected) uploaded_layers=int(edited_regions_est);
+			if (incremental_expected) uploaded_layers=int(edited_regions_est)*(_generated_height_maps.tf_is_tiled()?4:1);
 		}
 		uploaded = TFClock::now();
 		for (Terrain3DRegion *reg:touched) if (reg) reg->set_edited(false);
@@ -777,7 +794,8 @@ Dictionary Terrain3DData::tf_write_brush(const Dictionary &values, bool cached, 
 	profile["mesh_target_preserved"] = mesh_target_preserved;
 	profile["coalesced_publish"] = coalesced_publish;
 	profile["uploaded_layers"] = uploaded_layers;
-	profile["height_signal_est"] = coalesced_publish ? (uploaded_layers>0?1:0) : uploaded_layers;
+	profile["height_tiled"] = _generated_height_maps.tf_is_tiled();
+	profile["height_signal_est"] = coalesced_publish ? (uploaded_layers>0?1:0) : int(edited_regions_est);
 	out["profile"] = profile;
 	out["error"]="";
 	out["actual"]=actual;

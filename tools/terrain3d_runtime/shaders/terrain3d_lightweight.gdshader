@@ -55,7 +55,7 @@ uniform float _texture_uv_scale_array[32];
 uniform vec4 _texture_color_array[32];
 uniform highp sampler2DArray _height_maps : filter_nearest, repeat_disable;
 // Experimental transport selector; native binding not enabled yet.
-uniform bool tf_height_tiled = false;
+uniform bool _tf_height_tiled = false;
 uniform highp sampler2DArray _control_maps : filter_nearest, repeat_disable;
 uniform highp sampler2DArray _color_maps : source_color, filter_linear_mipmap, repeat_disable;
 uniform highp sampler2DArray _texture_array_albedo : source_color, filter_linear_mipmap, repeat_enable;
@@ -111,7 +111,7 @@ ivec3 tf_height_coord(ivec3 coord, int region_size, bool tiled) {
 // TF_HEIGHT_TILE_ADDRESS_END
 
 uint tf_height_word(ivec3 coord) {
-	return tf_unpack_word(texelFetch(_height_maps, tf_height_coord(coord, int(_region_size), tf_height_tiled), 0));
+	return tf_unpack_word(texelFetch(_height_maps, tf_height_coord(coord, int(_region_size), _tf_height_tiled), 0));
 }
 
 // Varyings & Types

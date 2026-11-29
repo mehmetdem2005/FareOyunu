@@ -95,8 +95,50 @@ func _run() -> void:
 	var gpu_c := RenderingServer.texture_2d_layer_get(data.call("get_control_maps_rid"),layer)
 	check(gpu_h!=null and gpu_h.get_format()==Image.FORMAT_RGBA8 and gpu_h.get_data()==final_h.get_data(),"GPU height RGBA8 exact bytes after update")
 	check(gpu_c!=null and gpu_c.get_format()==Image.FORMAT_RGBA8 and gpu_c.get_data()==final_c.get_data(),"GPU control RGBA8 exact bytes")
+	# R2b4a: actual native terrain and brush, explicit live opt-in. The
+	# authoritative map and texture array must match after every transaction.
+	check(bool(data.call("tf_set_height_tiled",true)) and bool(data.call("tf_height_is_tiled")),"live tile activate")
+	await process_frame
+	check(bool(material.call("get_shader_param","_tf_height_tiled")),"live tile material flag")
+	_check_tile_maps(data)
+	var tile_cases := [Vector3(48,0,48),Vector3(64,0,64),Vector3(128,0,48)]
+	for tile_case in range(tile_cases.size()):
+		var pt: Vector3=tile_cases[tile_case]
+		var plan: Dictionary=data.call("tf_plan_brush",Vector2(pt.x,pt.z),0,2.0,1.0,0.0)
+		var change: Dictionary=data.call("tf_write_brush",plan["changes"],true,true,true,true,true)
+		var profile: Dictionary=change.get("profile",{})
+		var expected: int=[1,4,2][tile_case]
+		check(str(change["error"]).is_empty() and change["actual"]==plan["changes"],"live tile write")
+		check(bool(profile.get("height_tiled",false)) and int(profile.get("uploaded_layers",0))==expected and int(profile.get("layer_bytes_est",0))==expected*262144,"live tile upload count")
+		_check_tile_maps(data)
+		var undo: Dictionary=data.call("tf_write_brush",plan["originals"])
+		check(str(undo["error"]).is_empty() and undo["actual"]==plan["originals"],"live tile restore")
+		_check_tile_maps(data)
+		print("TF_LIVE_TILE_OK case=",tile_case," layers=",profile.get("uploaded_layers")," bytes=",profile.get("layer_bytes_est")," publish_us=",profile.get("publish_cpu_us"))
+	# Generic update without masks must upload all tiles. Rebuild retains
+	# requested layout and synchronizes the shader to actual layout.
+	data.call("update_maps",0,true,false)
+	await process_frame
+	check(bool(data.call("tf_height_is_tiled")) and bool(material.call("get_shader_param","_tf_height_tiled")),"live tile rebuild")
+	_check_tile_maps(data)
+	check(bool(data.call("tf_set_height_tiled",false)) and not bool(data.call("tf_height_is_tiled")),"live tile disable")
+	await process_frame
+	check(not bool(material.call("get_shader_param","_tf_height_tiled")),"live tile legacy flag")
+	var restored_gpu := RenderingServer.texture_2d_layer_get(data.call("get_height_maps_rid"),layer)
+	check(restored_gpu!=null and restored_gpu.get_data()==final_h.get_data(),"live tile legacy readback")
 	if failures==0:
+		print("TF_LIVE_TILE_SWITCH_OK exact=true")
 		print("TERRAFORGE_PACKED_RF_OK cpu_rf=true gpu_bytes_exact=true")
 		print("NATIVE_BRUSH_SMOKE_OK regions=2 raise_lower_undo_redo=true")
 	stage.free()
 	quit(0 if failures==0 else 1)
+
+func _check_tile_maps(data: Object) -> void:
+	for region_loc: Vector2i in data.call("get_region_locations"):
+		var reg: Resource=data.call("get_region",region_loc)
+		var source: Image=reg.call("get_height_map")
+		var region_id := int(data.call("get_region_id",region_loc))
+		for slot in range(4):
+			var expected := source.get_region(Rect2i(Vector2i(slot%2,floori(float(slot)/2.0))*256,Vector2i(256,256)))
+			var actual := RenderingServer.texture_2d_layer_get(data.call("get_height_maps_rid"),region_id*4+slot)
+			check(actual!=null and actual.get_format()==Image.FORMAT_RGBA8 and actual.get_data()==expected.get_data(),"live tile GPU exact")

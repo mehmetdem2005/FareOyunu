@@ -77,9 +77,9 @@ void GeneratedTexture::update(const Ref<Image> &p_image, const int p_layer) {
 		ERR_FAIL_COND(tf_update_tiles(p_image,p_layer,15)<0);
 		return;
 	}""")
-edit("src/terrain_3d_data.h","int tf_publish_height_batch();",r"""int tf_publish_height_batch();
+edit("src/terrain_3d_data.h","int tf_publish_height_batch(const Dictionary &masks);",r"""int tf_publish_height_batch(const Dictionary &masks);
 	static Dictionary tf_probe_tile_transport(const TypedArray<Image> &initial,const TypedArray<Image> &updated,const PackedInt32Array &masks,bool request_tiles);""")
-edit("src/terrain_3d_data.cpp","int Terrain3DData::tf_publish_height_batch() {",r"""// Isolated CI probe: never uses a terrain instance or its live RID.
+edit("src/terrain_3d_data.cpp","int Terrain3DData::tf_publish_height_batch(const Dictionary &masks) {",r"""// Isolated CI probe: never uses a terrain instance or its live RID.
 Dictionary Terrain3DData::tf_probe_tile_transport(const TypedArray<Image> &initial,const TypedArray<Image> &updated,const PackedInt32Array &masks,bool request_tiles) {
 	Dictionary out;
 	out["error"]="Invalid tile probe.";
@@ -131,7 +131,7 @@ Dictionary Terrain3DData::tf_probe_tile_transport(const TypedArray<Image> &initi
 	return out;
 }
 
-int Terrain3DData::tf_publish_height_batch() {""")
+int Terrain3DData::tf_publish_height_batch(const Dictionary &masks) {""")
 edit("src/terrain_3d_data.cpp",'ClassDB::bind_method(D_METHOD("tf_write_brush","values","cached","coalesce","keep_mesh_target","reuse_exact","raw_validate"),',r'''ClassDB::bind_static_method("Terrain3DData",D_METHOD("tf_probe_tile_transport","initial","updated","masks","request_tiles"), &Terrain3DData::tf_probe_tile_transport);
 	ClassDB::bind_method(D_METHOD("tf_write_brush","values","cached","coalesce","keep_mesh_target","reuse_exact","raw_validate"),''')
 print("TF_NATIVE_TILE_TRANSPORT_PATCH_APPLIED")

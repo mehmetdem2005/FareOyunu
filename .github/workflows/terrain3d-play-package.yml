@@ -1,7 +1,7 @@
 name: TerraForge packed RF mobile candidate
 on:
   push:
-    branches: [fix/terraforge-rf-mobile-packed, experiment/terraforge-stroke-resampler, experiment/terraforge-async-weather, experiment/terraforge-smooth-native, experiment/terraforge-async-corridor, experiment/terraforge-async-smooth, experiment/terraforge-smooth-bulk-rf, experiment/terraforge-native-write-cache, experiment/terraforge-ray-broadphase, experiment/terraforge-publish-coalesce, experiment/terraforge-history-fastpath, experiment/terraforge-basic-bulk-plan, experiment/terraforge-editor-mesh-snap, experiment/terraforge-exact-history-reuse, experiment/terraforge-basic-snapshot-worker, experiment/terraforge-basic-live-worker, experiment/terraforge-small-tap-response, experiment/terraforge-rf-validation-bulk, experiment/terraforge-drop-phase-trace, experiment/terraforge-budgeted-worker-chain, experiment/terraforge-gpu-height-tiles, experiment/terraforge-native-tile-transport, experiment/terraforge-gpu-tile-shader, experiment/terraforge-native-dirty-tiles]
+    branches: [fix/terraforge-rf-mobile-packed, experiment/terraforge-stroke-resampler, experiment/terraforge-async-weather, experiment/terraforge-smooth-native, experiment/terraforge-async-corridor, experiment/terraforge-async-smooth, experiment/terraforge-smooth-bulk-rf, experiment/terraforge-native-write-cache, experiment/terraforge-ray-broadphase, experiment/terraforge-publish-coalesce, experiment/terraforge-history-fastpath, experiment/terraforge-basic-bulk-plan, experiment/terraforge-editor-mesh-snap, experiment/terraforge-exact-history-reuse, experiment/terraforge-basic-snapshot-worker, experiment/terraforge-basic-live-worker, experiment/terraforge-small-tap-response, experiment/terraforge-rf-validation-bulk, experiment/terraforge-drop-phase-trace, experiment/terraforge-budgeted-worker-chain, experiment/terraforge-gpu-height-tiles, experiment/terraforge-native-tile-transport, experiment/terraforge-gpu-tile-shader, experiment/terraforge-native-dirty-tiles, experiment/terraforge-live-tile-publish]
     paths: ["tools/terrain3d_runtime/**", "addons/terra_forge/**", ".github/workflows/terrain3d-play-package.yml"]
   workflow_dispatch:
 permissions:
@@ -44,6 +44,7 @@ jobs:
           python3 tools/terrain3d_runtime/native_patch/pack_rf.py upstream-native
           python3 tools/terrain3d_runtime/native_patch/brush_batch.py upstream-native
           python3 tools/terrain3d_runtime/native_patch/tile_transport.py upstream-native
+          python3 tools/terrain3d_runtime/native_patch/live_tile_publish.py upstream-native
           cd upstream-native
           scons target=template_${{ matrix.target }} platform=${{ matrix.platform }} arch=${{ matrix.arch }} debug_symbols=no -j4
           test -s project/addons/terrain_3d/bin/libterrain.${{ matrix.platform }}.${{ matrix.target }}.${{ matrix.arch }}.so
@@ -126,6 +127,8 @@ jobs:
           timeout 90s xvfb-run -a godot --path "$project" --rendering-method gl_compatibility --rendering-driver opengl3 --audio-driver Dummy --script res://authoring/native_brush_smoke.gd 2>&1 | tee "$RUNNER_TEMP/native-brush.log"
           grep -q 'TERRAFORGE_PACKED_RF_OK cpu_rf=true gpu_bytes_exact=true' "$RUNNER_TEMP/native-brush.log"
           grep -q "NATIVE_BRUSH_SMOKE_OK regions=2 raise_lower_undo_redo=true" "$RUNNER_TEMP/native-brush.log"
+          test "$(grep -c 'TF_LIVE_TILE_OK case=' "$RUNNER_TEMP/native-brush.log")" -eq 3
+          grep -q "TF_LIVE_TILE_SWITCH_OK exact=true" "$RUNNER_TEMP/native-brush.log"
           ! grep -Eq "SCRIPT ERROR:|Parse Error:|NATIVE_BRUSH_SMOKE_FAIL|Shader compilation failed" "$RUNNER_TEMP/native-brush.log"
       - name: Compatibility tiled height transport proof
         shell: bash
