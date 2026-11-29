@@ -6,7 +6,8 @@ import png
 from PIL import Image
 from validate import validate,pack
 UA="TerraForge-FareOyunu-PBR-Offline/1.0"
-ASSETS=("forrest_ground_01","rocky_terrain","forrest_sand_01")
+CATALOG=json.loads(pathlib.Path(__file__).with_name("catalog.json").read_text())
+ASSETS=tuple(m["id"] for c in CATALOG for m in c["materials"])+("rocky_terrain",)
 def fetch(url,limit):
     parsed=urllib.parse.urlparse(url)
     if parsed.scheme!="https" or parsed.hostname not in ("api.polyhaven.com","dl.polyhaven.org","dl.polyhaven.com"): raise ValueError("host")
@@ -69,4 +70,5 @@ def acquire(asset,root):
     pack(root,m,root/"packed")
     print("TF_PBR_REAL_OK",asset,flush=True)
 if __name__=="__main__":
-    for a in ASSETS: acquire(a,sys.argv[1])
+    # Backward compatible smoke acquisition. Category builds use build_library.py.
+    for a in ("forrest_ground_01","rocky_terrain","forrest_sand_01"): acquire(a,sys.argv[1])

@@ -1,0 +1,178 @@
+[
+  {
+    "id": "forest",
+    "name_tr": "Orman zemini",
+    "materials": [
+      {
+        "id": "forrest_ground_01",
+        "name_tr": "Yapraklı orman zemini",
+        "source": "https://polyhaven.com/a/forrest_ground_01",
+        "license": "CC0-1.0",
+        "scale_m": null
+      },
+      {
+        "id": "forrest_ground_03",
+        "name_tr": "Çam iğneli orman toprağı",
+        "source": "https://polyhaven.com/a/forrest_ground_03",
+        "license": "CC0-1.0",
+        "scale_m": null
+      },
+      {
+        "id": "forrest_sand_01",
+        "name_tr": "Kumlu orman toprağı",
+        "source": "https://polyhaven.com/a/forrest_sand_01",
+        "license": "CC0-1.0",
+        "scale_m": null
+      },
+      {
+        "id": "forest_floor",
+        "name_tr": "Kuru yapraklı orman tabanı",
+        "source": "https://polyhaven.com/a/forest_floor",
+        "license": "CC0-1.0",
+        "scale_m": null
+      }
+    ]
+  },
+  {
+    "id": "soil",
+    "name_tr": "Toprak ve çamur",
+    "materials": [
+      {
+        "id": "dirt",
+        "name_tr": "Çıplak toprak",
+        "source": "https://polyhaven.com/a/dirt",
+        "license": "CC0-1.0",
+        "scale_m": null
+      },
+      {
+        "id": "farm_soil",
+        "name_tr": "Tarla toprağı",
+        "source": "https://polyhaven.com/a/farm_soil",
+        "license": "CC0-1.0",
+        "scale_m": null
+      },
+      {
+        "id": "red_dirt_mud_01",
+        "name_tr": "Kızıl sıkışmış çamurlu toprak",
+        "source": "https://polyhaven.com/a/red_dirt_mud_01",
+        "license": "CC0-1.0",
+        "scale_m": null
+      },
+      {
+        "id": "dry_ground_01",
+        "name_tr": "Çatlamış kuru toprak",
+        "source": "https://polyhaven.com/a/dry_ground_01",
+        "license": "CC0-1.0",
+        "scale_m": null
+      }
+    ]
+  },
+  {
+    "id": "coast",
+    "name_tr": "Sahil ve kum",
+    "materials": [
+      {
+        "id": "damp_beach_sand",
+        "name_tr": "Nemli sahil kumu",
+        "source": "https://polyhaven.com/a/damp_beach_sand",
+        "license": "CC0-1.0",
+        "scale_m": null
+      },
+      {
+        "id": "sand_02",
+        "name_tr": "Koyu kıyı kumu",
+        "source": "https://polyhaven.com/a/sand_02",
+        "license": "CC0-1.0",
+        "scale_m": null
+      },
+      {
+        "id": "sand_03",
+        "name_tr": "Dalgalı kıyı kumu",
+        "source": "https://polyhaven.com/a/sand_03",
+        "license": "CC0-1.0",
+        "scale_m": null
+      },
+      {
+        "id": "dense_sand",
+        "name_tr": "Sıkı kum",
+        "source": "https://polyhaven.com/a/dense_sand",
+        "license": "CC0-1.0",
+        "scale_m": null
+      }
+    ]
+  },
+  {
+    "id": "gravel",
+    "name_tr": "Çakıl ve taş",
+    "materials": [
+      {
+        "id": "gravel_ground_01",
+        "name_tr": "Çakıllı zemin",
+        "source": "https://polyhaven.com/a/gravel_ground_01",
+        "license": "CC0-1.0",
+        "scale_m": null
+      },
+      {
+        "id": "dry_river_pebbles",
+        "name_tr": "Kuru dere çakılları",
+        "source": "https://polyhaven.com/a/dry_river_pebbles",
+        "license": "CC0-1.0",
+        "scale_m": null
+      },
+      {
+        "id": "gray_rocks",
+        "name_tr": "Köşeli gri taşlı zemin",
+        "source": "https://polyhaven.com/a/gray_rocks",
+        "license": "CC0-1.0",
+        "scale_m": null
+      }
+    ]
+  },
+  {
+    "id": "rock",
+    "name_tr": "Kaya ve yamaç",
+    "materials": [
+      {
+        "id": "rock_face",
+        "name_tr": "Pürüzlü kaya yüzeyi",
+        "source": "https://polyhaven.com/a/rock_face",
+        "license": "CC0-1.0",
+        "scale_m": null
+      },
+      {
+        "id": "dark_rock",
+        "name_tr": "Koyu katmanlı kaya",
+        "source": "https://polyhaven.com/a/dark_rock",
+        "license": "CC0-1.0",
+        "scale_m": null
+      },
+      {
+        "id": "rock_01",
+        "name_tr": "Aşınmış gri kaya",
+        "source": "https://polyhaven.com/a/rock_01",
+        "license": "CC0-1.0",
+        "scale_m": null
+      }
+    ]
+  },
+  {
+    "id": "vegetation",
+    "name_tr": "Çim ve bitki örtüsü",
+    "materials": [
+      {
+        "id": "grass_ground",
+        "name_tr": "Çimenli zemin",
+        "source": "https://polyhaven.com/a/grass_ground",
+        "license": "CC0-1.0",
+        "scale_m": null
+      },
+      {
+        "id": "grass_01",
+        "name_tr": "Çimen 01",
+        "source": "https://polyhaven.com/a/grass_01",
+        "license": "CC0-1.0",
+        "scale_m": null
+      }
+    ]
+  }
+]

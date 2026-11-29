@@ -1,0 +1,42 @@
+name: TerraForge categorized PBR library
+on:
+  push:
+    branches: [experiment/terraforge-pbr-library-mips]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mip-correctness:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow pypng numpy
+      - working-directory: tools/terrain3d_runtime/experiments/pbr-intake
+        run: python -m unittest -v test_reference.py test_mipmaps.py
+  category:
+    needs: mip-correctness
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        category: [forest, soil, coast, gravel, rock, vegetation]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow pypng numpy
+      - working-directory: tools/terrain3d_runtime/experiments/pbr-intake
+        run: python build_library.py ${{ matrix.category }} "$RUNNER_TEMP/pbr"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: terraforge-pbr-${{ matrix.category }}
+          path: ${{ runner.temp }}/pbr
+          if-no-files-found: warn
