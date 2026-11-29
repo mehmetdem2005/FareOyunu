@@ -31,13 +31,16 @@ edit("src/terrain_3d_data.cpp","// Rebuild region map if dirty\n\tif (_region_ma
 			_generated_color_maps.clear();
 		}""")
 edit("src/terrain_3d_data.cpp","// Get current region corners expressed in new region_size coordinates","tf_disable_tiles_for_transition();\n\n\t// Get current region corners expressed in new region_size coordinates")
-edit("src/terrain_3d_material.cpp","void Terrain3DMaterial::_update_shader() {\n\tIS_INIT(VOID);",r"""void Terrain3DMaterial::_update_shader() {
-	IS_INIT(VOID);
-	// Shader replacement, in-place shader changes, and full material
-	// rebuilds are conservative opt-out points. REGION_ARRAYS update
-	// during the fallback does not invoke _update_shader recursively.
-	if (_terrain && _terrain->get_material().ptr()==this && _terrain->get_data())
-		_terrain->get_data()->tf_disable_tiles_for_transition();""")
+# Distinguish actual override source changes from internal debug/checkered
+# shader reinjection. The latter is triggered by normal map publication.
+edit("src/terrain_3d_material.h","Terrain3D *_terrain = nullptr;","Terrain3D *_terrain = nullptr;\n\tString _tf_last_shader_source;")
+edit("src/terrain_3d_material.cpp","\t_shader->set_code(_inject_editor_code(code));",r"""	// A checkered/debug reinjection leaves the raw shader source unchanged.
+	// Only real source changes invalidate the tiled contract.
+	if (_terrain && _terrain->get_material().ptr()==this && _terrain->get_data() &&
+			_terrain->get_data()->tf_height_is_tiled() && code!=_tf_last_shader_source)
+		_terrain->get_data()->tf_disable_tiles_for_transition();
+	_tf_last_shader_source=code;
+	_shader->set_code(_inject_editor_code(code));""")
 edit("src/terrain_3d.cpp","void Terrain3D::set_material(const Ref<Terrain3DMaterial> &p_material) {\n\tSET_IF_DIFF",r"""void Terrain3D::set_material(const Ref<Terrain3DMaterial> &p_material) {
 	if (_data && _material!=p_material) _data->tf_disable_tiles_for_transition();
 	SET_IF_DIFF""")

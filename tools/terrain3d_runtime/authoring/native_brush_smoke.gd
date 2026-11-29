@@ -100,7 +100,14 @@ func _run() -> void:
 	check(bool(data.call("tf_set_height_tiled",true)) and bool(data.call("tf_height_is_tiled")),"live tile activate")
 	await process_frame
 	check(bool(material.call("get_shader_param","_tf_height_tiled")),"live tile material flag")
+	# Internal checkered toggles recompile the injected code, not the raw
+	# override. They must not disable a valid tiled layout.
+	material.call("set_show_checkered",false)
+	material.call("set_show_checkered",true)
+	await process_frame
+	check(bool(data.call("tf_height_is_tiled")) and bool(material.call("get_shader_param","_tf_height_tiled")),"internal shader reinjection retains tile layout")
 	_check_tile_maps(data)
+	print("TF_TILE_INTERNAL_REINJECT_OK")
 	var tile_cases := [Vector3(48,0,48),Vector3(64,0,64),Vector3(128,0,48)]
 	for tile_case in range(tile_cases.size()):
 		var pt: Vector3=tile_cases[tile_case]
