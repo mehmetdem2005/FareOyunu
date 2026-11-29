@@ -1,0 +1,2 @@
+# Paint stroke journal
+Footprint gate 46301626822 PASS disk49 capsule121. Independent pure history of already committed native deltas: first old word/latest final, reject stale and post-release record, undo/redo moves only after successful native apply, bounded 16384 cells and 16 entries. UI integration must chunk large history while maintaining atomic validation or cap stroke at native 4096 until bulk path exists; no native writes in this experiment. Separate height history integration still open (global chronological undo). No production change.

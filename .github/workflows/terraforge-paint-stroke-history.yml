@@ -1,0 +1,30 @@
+name: TerraForge paint stroke history isolated
+on:
+  push:
+    branches: [experiment/terraforge-paint-stroke-history]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  history:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.8-rc1
+          export-templates: false
+          name: godot
+      - name: Pure stroke journal and release contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          project="$RUNNER_TEMP/paint-history"
+          mkdir -p "$project/addons/terraforge_native" "$project/ci"
+          printf '[application]\nconfig/name="Paint history test"\n' > "$project/project.godot"
+          cp tools/terrain3d_runtime/addons/terraforge_native/paint_stroke_history.gd "$project/addons/terraforge_native/"
+          cp tools/terrain3d_runtime/ci/test_paint_stroke_history.gd "$project/ci/"
+          timeout 30s godot --headless --path "$project" --script res://ci/test_paint_stroke_history.gd 2>&1 | tee "$RUNNER_TEMP/history.log"
+          grep -q '^TF_PAINT_HISTORY_OK' "$RUNNER_TEMP/history.log"
+          if grep -Eq 'SCRIPT ERROR:|Parse Error:|TF_PAINT_HISTORY_FAIL' "$RUNNER_TEMP/history.log"; then exit 1; fi
