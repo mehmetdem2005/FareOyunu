@@ -1,0 +1,2 @@
+# 4.8 RC1 Mobile candidate
+Official 27 Nov 2026 release. Found both project rendering settings were gl_compatibility; changed both to mobile and feature marker 4.8 in candidate only. Existing native pin and patches preserved; four builds, strict actual renderer preflight, discover lavapipe ICD filename, reject fallback, retain RF/brush/history/reopen gates. Prior 46284257052 fell back to GL, not mobile evidence. Texture streaming requires StreamedTexture2D; existing arrays not assumed supported. ASTC 6x6 candidate later. Android hardware and CI pending. No FPS claim.
