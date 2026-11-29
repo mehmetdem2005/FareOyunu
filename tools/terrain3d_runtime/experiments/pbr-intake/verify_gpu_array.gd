@@ -36,8 +36,25 @@ func _initialize() -> void:
 			return
 		for i in range(2):
 			var retrieved:=arr.get_layer_data(i)
-			if retrieved==null or retrieved.get_data()!=typed[i].get_data():
-				fail("GPU layer readback")
+			if retrieved==null:
+				fail("GPU layer readback null")
+				return
+			var expected:=typed[i]
+			var got:=retrieved.get_data()
+			var wanted:=expected.get_data()
+			print("TF_GPU_READBACK_INFO renderer=",RenderingServer.get_current_rendering_method()," format=",retrieved.get_format()," levels=",retrieved.get_mipmap_count()+1," bytes=",got.size()," expected_bytes=",wanted.size())
+			# Report each level separately, never silently accept a changed mip chain.
+			var exact_levels:=0
+			for level in range(mini(retrieved.get_mipmap_count(),expected.get_mipmap_count())+1):
+				var a:=retrieved.get_mipmap_offset(level)
+				var b:=expected.get_mipmap_offset(level)
+				var size:=maxi(1,1024>>level)*maxi(1,1024>>level)*4
+				var same:=got.slice(a,a+size)==wanted.slice(b,b+size)
+				if same:
+					exact_levels+=1
+				print("TF_GPU_LEVEL level=",level," bytes=",size," exact=",same)
+			if got!=wanted or retrieved.get_format()!=Image.FORMAT_RGBA8:
+				fail("GPU layer readback mismatch; exact levels "+str(exact_levels))
 				return
 		print("TF_GPU_ARRAY_OK layers=2 levels=11 upload_call_us=",elapsed," readback_exact=true")
 		# ETC2 trial: separate copies; never replace verified raw chain.
