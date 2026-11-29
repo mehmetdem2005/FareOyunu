@@ -70,6 +70,8 @@ uniform int tf_pbr_preview_slot = -1;
 uniform bool tf_control_paint_enabled = false;
 uniform int tf_active_material_count = 0;
 uniform int tf_pbr_debug_channel = 0;
+uniform bool tf_detile_enabled = false;
+uniform float tf_detile_strength : hint_range(0.0, 1.0, 0.05) = 0.65;
 uniform float tf_pbr_relief : hint_range(0.0, 0.05, 0.001) = 0.015;
 uniform float blend_sharpness : hint_range(0, 1) = 0.5;
 group_uniforms;
@@ -604,6 +606,21 @@ void fragment() {
 			ah = textureGrad(_texture_array_albedo, vec3(material_uv,float(id)),grad_x,grad_y);
 		}
 		vec4 nr = textureGrad(_texture_array_normal, vec3(material_uv,float(id)),grad_x,grad_y);
+		// Continuous low-frequency field chooses between two translated samples.
+		// No per-tile seams, no rotation of tangent-space normals.
+		// Explicit derivatives preserve the underlying mip footprint.
+		if (tf_detile_enabled && tf_detile_strength > 0.0) {
+			vec2 field = tf_uv*uv_scale*0.173;
+			float phase = sin(field.x*2.19+field.y*0.83)*sin(field.y*1.71-field.x*0.67);
+			float detile_weight = smoothstep(-0.45,0.45,phase)*tf_detile_strength;
+			if (detile_weight > 0.0) {
+				vec2 alt_uv = material_uv+vec2(0.371,0.613);
+				vec4 alt_a = textureGrad(_texture_array_albedo,vec3(alt_uv,float(id)),grad_x,grad_y);
+				vec4 alt_n = textureGrad(_texture_array_normal,vec3(alt_uv,float(id)),grad_x,grad_y);
+				ah = mix(ah,alt_a,detile_weight);
+				nr = mix(nr,alt_n,detile_weight);
+			}
+		}
 		ALBEDO = ah.rgb;
 		ROUGHNESS = clamp(nr.a+_texture_roughness_mod_array[id],0.0,1.0);
 		SPECULAR = 0.5;

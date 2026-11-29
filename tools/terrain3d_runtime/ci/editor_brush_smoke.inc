@@ -264,6 +264,11 @@ func _ci_editor_brush_smoke() -> void:
         for tf_frame in range(3):
             await get_tree().process_frame
     print("NATIVE_EDITOR_PBR_CHANNELS_OK modes=5 frames=15 relief=true")
+    if not await _ci_detile_pixels(_active,native_material):
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: detile rendered comparison")
+        get_tree().quit(1)
+        return
+
     # Exercise real frames with the native arrays visible before clearing.
     for frame in range(8):
         await get_tree().process_frame
@@ -1868,3 +1873,70 @@ func _ci_verify_reopened() -> void:
     print("NATIVE_EDITOR_CONTROL_PERSIST_OK slots=2 seam=true preview_off=true")
     print("NATIVE_EDITOR_REOPEN_OK regions=16 exact_height_samples=4194304 maps_match=true")
     get_tree().quit(0)
+
+func _ci_detile_pixels(terrain: Node3D, material: Object) -> bool:
+    var vp:=SubViewport.new()
+    vp.size=Vector2i(256,256)
+    vp.world_3d=terrain.get_world_3d()
+    vp.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+    add_child(vp)
+    var cam:=Camera3D.new()
+    cam.projection=Camera3D.PROJECTION_ORTHOGONAL
+    cam.size=16.0
+    cam.position=Vector3(100,30,100)
+    vp.add_child(cam)
+    cam.look_at(Vector3(100,0,100),Vector3.FORWARD)
+    cam.current=true
+    terrain.call("set_camera",cam)
+    material.call("set_shader_param","tf_pbr_debug_channel",1)
+    var images: Array[Image]=[]
+    for scenario: Vector2 in [Vector2(0,0.65),Vector2(1,0),Vector2(1,0.65)]:
+        material.call("set_shader_param","tf_detile_enabled",scenario.x>0.0)
+        material.call("set_shader_param","tf_detile_strength",scenario.y)
+        for frame in range(6):
+            await RenderingServer.frame_post_draw
+        var im:=vp.get_texture().get_image()
+        if im==null:
+            break
+        images.append(im)
+        var output:=OS.get_environment("TF_DETILE_DIR")
+        if not output.is_empty():
+            DirAccess.make_dir_recursive_absolute(output)
+            im.save_png(output.path_join("detile_%d.png"%images.size()))
+    material.call("set_shader_param","tf_detile_enabled",false)
+    material.call("set_shader_param","tf_detile_strength",0.65)
+    material.call("set_shader_param","tf_pbr_debug_channel",0)
+    var view:=get_editor_interface().get_editor_viewport_3d(0)
+    if view!=null and view.get_camera_3d()!=null:
+        terrain.call("set_camera",view.get_camera_3d())
+    vp.queue_free()
+    if images.size()!=3:
+        return false
+    var parity:=_ci_detile_delta(images[0],images[1])
+    var changed:=_ci_detile_delta(images[0],images[2])
+    # Sand preview has 2m period: 32px for 16m / 256px orthographic frame.
+    var repeat_before:=_ci_detile_period(images[0],32)
+    var repeat_after:=_ci_detile_period(images[2],32)
+    print("TF_DETILE_PIXELS zero_delta=",parity," effect_delta=",changed," repeat_before=",repeat_before," repeat_after=",repeat_after)
+    if parity>0.0001 or changed<0.001:
+        return false
+    print("NATIVE_EDITOR_DETILE_OK zero_exact=true effect=true")
+    return true
+
+func _ci_detile_delta(a: Image,b: Image) -> float:
+    var total:=0.0
+    for y in range(64,192):
+        for x in range(64,192):
+            var ca:=a.get_pixel(x,y)
+            var cb:=b.get_pixel(x,y)
+            total+=absf(ca.r-cb.r)+absf(ca.g-cb.g)+absf(ca.b-cb.b)
+    return total/(128.0*128.0*3.0)
+
+func _ci_detile_period(a: Image,shift: int) -> float:
+    var total:=0.0
+    for y in range(64,192):
+        for x in range(64,192-shift):
+            var ca:=a.get_pixel(x,y)
+            var cb:=a.get_pixel(x+shift,y)
+            total+=absf(ca.r-cb.r)+absf(ca.g-cb.g)+absf(ca.b-cb.b)
+    return total/(128.0*(128.0-shift)*3.0)
