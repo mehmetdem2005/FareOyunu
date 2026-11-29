@@ -54,6 +54,8 @@ uniform float _texture_roughness_mod_array[32];
 uniform float _texture_uv_scale_array[32];
 uniform vec4 _texture_color_array[32];
 uniform highp sampler2DArray _height_maps : filter_nearest, repeat_disable;
+// Experimental transport selector; native binding not enabled yet.
+uniform bool tf_height_tiled = false;
 uniform highp sampler2DArray _control_maps : filter_nearest, repeat_disable;
 uniform highp sampler2DArray _color_maps : source_color, filter_linear_mipmap, repeat_disable;
 uniform highp sampler2DArray _texture_array_albedo : source_color, filter_linear_mipmap, repeat_enable;
@@ -92,6 +94,24 @@ group_uniforms;
 uint tf_unpack_word(vec4 rgba) {
 	uvec4 bytes = uvec4(round(clamp(rgba, vec4(0.0), vec4(1.0))*255.0));
 	return bytes.r | (bytes.g << 8u) | (bytes.b << 16u) | (bytes.a << 24u);
+}
+
+// TF_HEIGHT_TILE_ADDRESS_BEGIN
+// 512x512 authoritative region, 4x 256x256 GPU layers.
+// Legacy/non-512 mapping remains identical. Only valid local coordinates
+// are remapped; existing missing-region policies remain with the caller.
+ivec3 tf_height_coord(ivec3 coord, int region_size, bool tiled) {
+	if (!tiled || region_size != 512 || coord.z < 0 ||
+			coord.x < 0 || coord.y < 0 || coord.x >= 512 || coord.y >= 512) {
+		return coord;
+	}
+	ivec2 tile = coord.xy / 256;
+	return ivec3(coord.xy - tile * 256, coord.z * 4 + tile.y * 2 + tile.x);
+}
+// TF_HEIGHT_TILE_ADDRESS_END
+
+uint tf_height_word(ivec3 coord) {
+	return tf_unpack_word(texelFetch(_height_maps, tf_height_coord(coord, int(_region_size), tf_height_tiled), 0));
 }
 
 // Varyings & Types
@@ -183,10 +203,10 @@ float interpolated_height(vec2 pos) {
 	index[1] = get_index_coord(index_id + offsets.yy);
 	index[2] = get_index_coord(index_id + offsets.yx);
 	index[3] = get_index_coord(index_id + offsets.xx);
-	float h0 = uintBitsToFloat(tf_unpack_word(texelFetch(_height_maps, index[0], 0)));
-	float h1 = uintBitsToFloat(tf_unpack_word(texelFetch(_height_maps, index[1], 0)));
-	float h2 = uintBitsToFloat(tf_unpack_word(texelFetch(_height_maps, index[2], 0)));
-	float h3 = uintBitsToFloat(tf_unpack_word(texelFetch(_height_maps, index[3], 0)));
+	float h0 = uintBitsToFloat(tf_height_word(index[0]));
+	float h1 = uintBitsToFloat(tf_height_word(index[1]));
+	float h2 = uintBitsToFloat(tf_height_word(index[2]));
+	float h3 = uintBitsToFloat(tf_height_word(index[3]));
 	vec2 f = fract(pos);
 	vec2 i = 1.0 - f;
 	vec4 w = vec4(i.x * f.y, f.x * f.y, f.x * i.y, i.x * i.y);
@@ -253,9 +273,9 @@ void vertex() {
 			ivec3 coord_ub = get_index_coord(end_pos + vec2(1, 0));
 			ivec3 coord_va = get_index_coord(start_pos + vec2(0, 1));
 			ivec3 coord_vb = get_index_coord(end_pos + vec2(0, 1));
-			h = mix(uintBitsToFloat(tf_unpack_word(texelFetch(_height_maps, coord_a, 0))), uintBitsToFloat(tf_unpack_word(texelFetch(_height_maps, coord_b, 0))), vertex_lerp);
-			u = mix(uintBitsToFloat(tf_unpack_word(texelFetch(_height_maps, coord_ua, 0))), uintBitsToFloat(tf_unpack_word(texelFetch(_height_maps, coord_ub, 0))), vertex_lerp);
-			v = mix(uintBitsToFloat(tf_unpack_word(texelFetch(_height_maps, coord_va, 0))), uintBitsToFloat(tf_unpack_word(texelFetch(_height_maps, coord_vb, 0))), vertex_lerp);
+			h = mix(uintBitsToFloat(tf_height_word(coord_a)), uintBitsToFloat(tf_height_word(coord_b)), vertex_lerp);
+			u = mix(uintBitsToFloat(tf_height_word(coord_ua)), uintBitsToFloat(tf_height_word(coord_ub)), vertex_lerp);
+			v = mix(uintBitsToFloat(tf_height_word(coord_va)), uintBitsToFloat(tf_height_word(coord_vb)), vertex_lerp);
 		}
 
 		// Apply background ground level and region blend
