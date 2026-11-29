@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://authoring/gpu_tile_ab.gd" id="1"]
+
+[node name="GPU_AB_Test" type="Node3D"]
+script = ExtResource("1")
