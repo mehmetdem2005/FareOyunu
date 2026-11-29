@@ -67,6 +67,8 @@ uniform float region_blend : hint_range(.001, 1., 0.001) = 0.25;
 uniform bool flat_terrain_normals = false;
 uniform bool textures_enabled = false;
 uniform int tf_pbr_preview_slot = -1;
+uniform bool tf_control_paint_enabled = false;
+uniform int tf_active_material_count = 0;
 uniform int tf_pbr_debug_channel = 0;
 uniform float tf_pbr_relief : hint_range(0.0, 0.05, 0.001) = 0.015;
 uniform float blend_sharpness : hint_range(0, 1) = 0.5;
@@ -571,8 +573,22 @@ void fragment() {
 	vec2 tf_uv = v_vertex.xz;
 	vec2 tf_dx = dFdx(tf_uv);
 	vec2 tf_dy = dFdy(tf_uv);
-	if (tf_pbr_preview_slot >= 0 && tf_pbr_preview_slot < 32) {
-		int id = tf_pbr_preview_slot;
+	int tf_slot = tf_pbr_preview_slot;
+	// Only explicit manual cells switch from the original procedural surface.
+	if (tf_slot < 0 && tf_control_paint_enabled && tf_active_material_count > 0) {
+		ivec3 tf_coord = get_index_coord(v_vertex.xz * _vertex_density);
+		if (tf_coord.z >= 0 && tf_coord.z < MAX_REGIONS) {
+			uint tf_control = sample_control(tf_coord);
+			if (!DECODE_AUTO(tf_control) && !DECODE_HOLE(tf_control)) {
+				int tf_id = DECODE_BASE(tf_control);
+				if (tf_id >= 0 && tf_id < tf_active_material_count) {
+					tf_slot = tf_id;
+				}
+			}
+		}
+	}
+	if (tf_slot >= 0 && tf_slot < tf_active_material_count && tf_slot < 32) {
+		int id = tf_slot;
 		float uv_scale = _texture_uv_scale_array[id]*0.5;
 		vec2 material_uv = tf_uv*uv_scale;
 		vec2 grad_x = tf_dx*uv_scale;

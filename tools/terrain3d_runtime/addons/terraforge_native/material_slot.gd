@@ -68,5 +68,6 @@ static func apply(node: Node3D, category: String, id: String, meters: float, dep
 	var nr: RID=assets.call("get_normal_array_rid")
 	if not ar.is_valid() or not nr.is_valid():
 		return "Native doku dizisi hazır değil."
+	material.call("set_shader_param","tf_active_material_count",int(assets.call("get_texture_count")))
 	material.call("set_shader_param","tf_pbr_preview_slot",slot)
 	return ""

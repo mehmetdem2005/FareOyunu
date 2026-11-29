@@ -273,6 +273,63 @@ func _ci_editor_brush_smoke() -> void:
         get_tree().quit(1)
         return
     print("NATIVE_EDITOR_PBR_SLOT_OK native=true settings=true clear=true")
+    var tf_paint_paint:=preload("res://addons/terraforge_native/control_paint.gd")
+    var tf_paint_cells: Array[Vector2i]=[Vector2i(511,192),Vector2i(512,192),Vector2i(513,192)]
+    var tf_paint_positions: Array[Vector3]=[Vector3(127.75,0,48),Vector3(128,0,48),Vector3(128.25,0,48)]
+    var tf_paint_original_words: Array[int]=[]
+    var tf_paint_original_heights: Array[float]=[]
+    for p: Vector3 in tf_paint_positions:
+        tf_paint_original_words.append(int(data.call("get_control",p)))
+        tf_paint_original_heights.append(float(data.call("get_height",p)))
+    # Set known unrelated navigation/rotation bits, mark third as hole.
+    data.call("set_control",tf_paint_positions[0],1|2|(3<<10))
+    data.call("set_control",tf_paint_positions[1],1|2|(5<<7))
+    data.call("set_control",tf_paint_positions[2],1|4)
+    var tf_paint_plan: Dictionary=tf_paint_paint.plan(_active,tf_paint_cells,0)
+    if tf_paint_plan.size()!=2 or not tf_paint_paint.apply(_active,tf_paint_plan) or int(data.call("get_control",tf_paint_positions[0]))!=(2|(3<<10)) or int(data.call("get_control",tf_paint_positions[1]))!=(2|(5<<7)) or int(data.call("get_control",tf_paint_positions[2]))!=5 or tf_paint_paint.apply(_active,tf_paint_plan) or not tf_paint_paint.apply(_active,tf_paint_plan,true) or not tf_paint_paint.apply(_active,tf_paint_plan):
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: control tf_paint_paint exact seam/history")
+        get_tree().quit(1)
+        return
+    if not tf_paint_paint.apply(_active,tf_paint_plan,true):
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: control tf_paint_paint final undo")
+        get_tree().quit(1)
+        return
+    for i in range(tf_paint_positions.size()):
+        data.call("set_control",tf_paint_positions[i],tf_paint_original_words[i])
+        if float(data.call("get_height",tf_paint_positions[i]))!=tf_paint_original_heights[i]:
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: control tf_paint_paint changed height")
+            get_tree().quit(1)
+            return
+    data.call("update_maps",1,true,false)
+    print("NATIVE_EDITOR_CONTROL_PAINT_OK seam=true stale_rejected=true undo=true redo=true flags=true height_unchanged=true")
+    # Exercise manual control sampling with active slot 0; no preview override.
+    var tf_surface_material: Object=_active.get("material")
+    if int(tf_surface_material.call("get_shader_param","tf_active_material_count"))!=1:
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: surface active count")
+        get_tree().quit(1)
+        return
+    tf_surface_material.call("set_shader_param","tf_control_paint_enabled",true)
+    var tf_surface_point:=Vector3(64,0,64)
+    var tf_surface_original:=int(data.call("get_control",tf_surface_point))
+    var tf_surface_cells: Array[Vector2i]=[Vector2i(256,256)]
+    var tf_surface_plan: Dictionary=preload("res://addons/terraforge_native/control_paint.gd").plan(_active,tf_surface_cells,0)
+    if tf_surface_plan.is_empty() or not preload("res://addons/terraforge_native/control_paint.gd").apply(_active,tf_surface_plan):
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: surface manual setup")
+        get_tree().quit(1)
+        return
+    for tf_surface_frame in range(8):
+        await get_tree().process_frame
+    if bool(data.call("get_control_auto",tf_surface_point)) or int(tf_surface_material.call("get_shader_param","tf_pbr_preview_slot"))!=-1:
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: surface manual state")
+        get_tree().quit(1)
+        return
+    data.call("set_control",tf_surface_point,tf_surface_original)
+    data.call("update_maps",1,true,false)
+    tf_surface_material.call("set_shader_param","tf_control_paint_enabled",false)
+    print("NATIVE_EDITOR_CONTROL_SURFACE_OK manual=true preview_off=true active_count=1 frames=8")
+
+
+
     var invalid_profile: Dictionary=data.call("tf_plan_ramp",ramp_a,ramp_b,2.0,4.0,4)
     if str(invalid_profile["error"]).is_empty():
         push_error("NATIVE_EDITOR_BRUSH_FAIL: regional invalid profile")
@@ -1657,6 +1714,23 @@ func _ci_editor_brush_smoke() -> void:
     print("NATIVE_EDITOR_DROP_TRACE_OK rays=",total_rays," writes=",total_writes," ray_median_us=",ray_probe)
     var previous_data_id: int = data.get_instance_id()
     var previous_directory := str(_active.get("data_directory"))
+    # A second unique material must stay at slot 1, not overwrite slot 0.
+    var tf_second_result: String=preload("res://addons/terraforge_native/material_slot.gd").apply(_active,"vegetation","sparse_grass",2.0,1.0,0.0)
+    var tf_persistent_assets: Object=_active.get("assets")
+    var tf_persistent_material: Object=_active.get("material")
+    if not tf_second_result.is_empty() or int(tf_persistent_assets.call("get_texture_count"))!=2 or str(tf_persistent_assets.call("get_texture_asset",0).call("get_asset_name"))!="TF:damp_beach_sand" or str(tf_persistent_assets.call("get_texture_asset",1).call("get_asset_name"))!="TF:sparse_grass":
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: second material stable slot "+tf_second_result)
+        get_tree().quit(1)
+        return
+    _clear_material_preview()
+    tf_persistent_material.call("set_shader_param","tf_control_paint_enabled",true)
+    var tf_persistent_cells: Array[Vector2i]=[Vector2i(511,256),Vector2i(512,256)]
+    var tf_persistent_plan: Dictionary=preload("res://addons/terraforge_native/control_paint.gd").plan(_active,tf_persistent_cells,1)
+    if tf_persistent_plan.size()!=2 or not preload("res://addons/terraforge_native/control_paint.gd").apply(_active,tf_persistent_plan):
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: persistent slot1 paint")
+        get_tree().quit(1)
+        return
+    print("NATIVE_EDITOR_CONTROL_PERSIST_READY slots=2 seam=true")
     _save_active()
     if not _raw_status.begins_with("Terrain and scene saved;") or _brush.last_snapshot_path.is_empty() or str(_active.get("data_directory"))!=previous_directory or _active.get("data").get_instance_id()!=previous_data_id:
         push_error("NATIVE_EDITOR_BRUSH_FAIL: panel save / live data identity: "+_status.text)
@@ -1720,5 +1794,17 @@ func _ci_verify_reopened() -> void:
             push_error("NATIVE_EDITOR_BRUSH_FAIL: reopened map hash mismatch "+str(loc))
             get_tree().quit(1)
             return
+    var tf_reopened_assets: Object=terrain.get("assets")
+    var tf_reopened_material: Object=terrain.get("material")
+    if tf_reopened_assets==null or int(tf_reopened_assets.call("get_texture_count"))!=2 or str(tf_reopened_assets.call("get_texture_asset",0).call("get_asset_name"))!="TF:damp_beach_sand" or str(tf_reopened_assets.call("get_texture_asset",1).call("get_asset_name"))!="TF:sparse_grass" or not bool(tf_reopened_material.call("get_shader_param","tf_control_paint_enabled")) or int(tf_reopened_material.call("get_shader_param","tf_active_material_count"))!=2 or int(tf_reopened_material.call("get_shader_param","tf_pbr_preview_slot"))!=-1:
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: reopened native assets or shader state")
+        get_tree().quit(1)
+        return
+    for tf_pos: Vector3 in [Vector3(127.75,0,64),Vector3(128,0,64)]:
+        if bool(data.call("get_control_auto",tf_pos)) or int(data.call("get_control_base_id",tf_pos))!=1 or int(data.call("get_control_overlay_id",tf_pos))!=1:
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: reopened material control seam")
+            get_tree().quit(1)
+            return
+    print("NATIVE_EDITOR_CONTROL_PERSIST_OK slots=2 seam=true preview_off=true")
     print("NATIVE_EDITOR_REOPEN_OK regions=16 exact_height_samples=4194304 maps_match=true")
     get_tree().quit(0)

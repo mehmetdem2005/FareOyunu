@@ -1,7 +1,7 @@
 name: TerraForge Godot 4.8 packaged PBR library
 on:
   push:
-    branches: [fix/terraforge-rf-mobile-packed, fix/terraforge-pbr-channel-preview]
+    branches: [experiment/terraforge-pbr-paint-combined]
     paths: ["tools/terrain3d_runtime/**", "addons/terra_forge/**", ".github/workflows/terrain3d-play-package.yml"]
   workflow_dispatch:
 permissions:
@@ -304,6 +304,9 @@ jobs:
           grep -q 'NATIVE_EDITOR_MATERIAL_BROWSER_OK' "$RUNNER_TEMP/native-editor-brush.log"
           grep -q 'NATIVE_EDITOR_PBR_SLOT_OK' "$RUNNER_TEMP/native-editor-brush.log"
           grep -q 'NATIVE_EDITOR_PBR_CHANNELS_OK' "$RUNNER_TEMP/native-editor-brush.log"
+          grep -q 'NATIVE_EDITOR_CONTROL_PAINT_OK' "$RUNNER_TEMP/native-editor-brush.log"
+          grep -q 'NATIVE_EDITOR_CONTROL_SURFACE_OK' "$RUNNER_TEMP/native-editor-brush.log"
+          grep -q 'NATIVE_EDITOR_CONTROL_PERSIST_READY' "$RUNNER_TEMP/native-editor-brush.log"
           grep -q 'NATIVE_EDITOR_SAFE_LIGHT_OK' "$RUNNER_TEMP/native-editor-brush.log"
           test "$(grep -c 'NATIVE_EDITOR_REGIONAL_PROFILE_OK mode=' "$RUNNER_TEMP/native-editor-brush.log")" -eq 6
           grep -q "NATIVE_EDITOR_WORKER_CHAIN_OK case=0 chained=0" "$RUNNER_TEMP/native-editor-brush.log"
@@ -315,6 +318,7 @@ jobs:
           grep -q "NATIVE_EDITOR_SNAPSHOT_OK regions=16 no_reload=true" "$RUNNER_TEMP/native-editor-brush.log"
           TF_EDITOR_REOPEN=1 timeout 120s xvfb-run -a godot --path "$package" --editor res://terraforge_workspace.tscn --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/native-editor-reopen.log"
           grep -q "NATIVE_EDITOR_REOPEN_OK regions=16 exact_height_samples=4194304 maps_match=true" "$RUNNER_TEMP/native-editor-reopen.log"
+          grep -q 'NATIVE_EDITOR_CONTROL_PERSIST_OK' "$RUNNER_TEMP/native-editor-reopen.log"
           if grep -Eq "SCRIPT ERROR:|Parse Error:|NATIVE_EDITOR_BRUSH_FAIL|Shader compilation failed|switching to OpenGL|Required Vulkan instance extension|Index p_mipmap.*out of bounds" "$RUNNER_TEMP/native-editor-reopen.log"; then
             echo "TerraForge error gate failed" >&2
             exit 1

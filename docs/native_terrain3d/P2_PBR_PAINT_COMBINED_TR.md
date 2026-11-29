@@ -1,0 +1,2 @@
+# Combined PBR/control paint candidate
+Base production 2cd46aa safe lighting + channel/relief; port control transaction and guarded manual sampling from a19ff213, not old shader replacement. Strict log gates retained. Two actual native material slots; slot1 seam paint persisted across real save and reopen, assert IDs, control flags, shader switch and full map hash integrity. No touch UI, no blending, no partial GPU upload yet. Pixel proof branch independent. No production promotion until gates pass.
