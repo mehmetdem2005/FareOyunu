@@ -117,7 +117,10 @@ jobs:
           cp tools/terrain3d_runtime/ci/mobile_preflight.gd "$project/"
           timeout 90s xvfb-run -a godot --path "$project" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --script res://mobile_preflight.gd 2>&1 | tee "$RUNNER_TEMP/mobile-preflight.log"
           grep -q 'TF_MOBILE_PREFLIGHT_OK method=mobile driver=vulkan' "$RUNNER_TEMP/mobile-preflight.log"
-          ! grep -Eqi 'switching to OpenGL|TF_MOBILE_PREFLIGHT_FAIL|SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/mobile-preflight.log"
+          if grep -Eqi 'switching to OpenGL|TF_MOBILE_PREFLIGHT_FAIL|SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/mobile-preflight.log"; then
+            echo "TerraForge error gate failed" >&2
+            exit 1
+          fi
       - name: Verify variable native bake against real region serialization
         shell: bash
         env:
@@ -138,7 +141,10 @@ jobs:
             timeout 120s xvfb-run -a godot --path "$project" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --resolution 640x480 res://bake_native.tscn 2>&1 | tee "$RUNNER_TEMP/native-bake-$side.log"
             regions=$((side*side/512/512))
             grep -q "NATIVE_BAKE_OK regions=$regions exact_height_samples=$((side*side))" "$RUNNER_TEMP/native-bake-$side.log"
-            ! grep -Eq 'SCRIPT ERROR:|Parse Error:|NATIVE_BAKE_FAIL|Shader compilation failed|switching to OpenGL|Required Vulkan instance extension' "$RUNNER_TEMP/native-bake-$side.log"
+            if grep -Eq 'SCRIPT ERROR:|Parse Error:|NATIVE_BAKE_FAIL|Shader compilation failed|switching to OpenGL|Required Vulkan instance extension' "$RUNNER_TEMP/native-bake-$side.log"; then
+              echo "TerraForge error gate failed" >&2
+              exit 1
+            fi
             rm -rf "$project/world"
           done
       - name: Serialize native regions (package production, not FPS test)
@@ -157,7 +163,10 @@ jobs:
           grep -q 'NATIVE_SURFACE_MIPS_OK count=4' "$RUNNER_TEMP/native-bake.log"
           grep -q 'NATIVE_REGION_INDEX_OK count=64' "$RUNNER_TEMP/native-bake.log"
           grep -q 'NATIVE_BAKE_OK regions=64 exact_height_samples=16777216' "$RUNNER_TEMP/native-bake.log"
-          ! grep -Eq 'SCRIPT ERROR:|Parse Error:|NATIVE_BAKE_FAIL|Shader compilation failed|switching to OpenGL|Required Vulkan instance extension' "$RUNNER_TEMP/native-bake.log"
+          if grep -Eq 'SCRIPT ERROR:|Parse Error:|NATIVE_BAKE_FAIL|Shader compilation failed|switching to OpenGL|Required Vulkan instance extension' "$RUNNER_TEMP/native-bake.log"; then
+            echo "TerraForge error gate failed" >&2
+            exit 1
+          fi
           rm "$project/world/height.r32"
       - name: Native brush functional gate (not a performance benchmark)
         shell: bash
@@ -169,7 +178,10 @@ jobs:
           timeout 90s xvfb-run -a godot --path "$project" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --script res://authoring/native_brush_smoke.gd 2>&1 | tee "$RUNNER_TEMP/native-brush.log"
           grep -q 'TERRAFORGE_PACKED_RF_OK cpu_rf=true gpu_bytes_exact=true' "$RUNNER_TEMP/native-brush.log"
           grep -q "NATIVE_BRUSH_SMOKE_OK regions=2 raise_lower_undo_redo=true" "$RUNNER_TEMP/native-brush.log"
-          ! grep -Eq "SCRIPT ERROR:|Parse Error:|NATIVE_BRUSH_SMOKE_FAIL|Shader compilation failed|switching to OpenGL|Required Vulkan instance extension" "$RUNNER_TEMP/native-brush.log"
+          if grep -Eq "SCRIPT ERROR:|Parse Error:|NATIVE_BRUSH_SMOKE_FAIL|Shader compilation failed|switching to OpenGL|Required Vulkan instance extension" "$RUNNER_TEMP/native-brush.log"; then
+            echo "TerraForge error gate failed" >&2
+            exit 1
+          fi
       - name: Package Godot project (no benchmark or regression suite)
         shell: bash
         run: |
@@ -202,7 +214,10 @@ jobs:
           python3 tools/terrain3d_runtime/ci/package_pbr_library.py "$RUNNER_TEMP/verified-pbr" "$package"
           godot --headless --path "$package" --script "$GITHUB_WORKSPACE/tools/terrain3d_runtime/ci/verify_packaged_materials.gd" 2>&1 | tee "$RUNNER_TEMP/pbr-library.log"
           grep -q 'TF_PACKAGED_PBR_OK materials=20 chains=40 levels=440' "$RUNNER_TEMP/pbr-library.log"
-          ! grep -Eq 'SCRIPT ERROR:|Parse Error:|TF_PACKAGED_PBR_FAIL' "$RUNNER_TEMP/pbr-library.log"
+          if grep -Eq 'SCRIPT ERROR:|Parse Error:|TF_PACKAGED_PBR_FAIL' "$RUNNER_TEMP/pbr-library.log"; then
+            echo "TerraForge error gate failed" >&2
+            exit 1
+          fi
       - name: Verify packaged native TerraForge editor starts
         shell: bash
         env:
@@ -211,7 +226,10 @@ jobs:
           set -euo pipefail
           package="$RUNNER_TEMP/TerraForge-Play-Godot"
           timeout 120s xvfb-run -a godot --path "$package" --editor --import --quit --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/packaged-editor.log"
-          ! grep -Ei 'SCRIPT ERROR:|Parse Error:|Parser Error:|Compile Error:|Failed to load script|Unable to load addon script|Error loading addon' "$RUNNER_TEMP/packaged-editor.log"
+          if grep -Ei 'SCRIPT ERROR:|Parse Error:|Parser Error:|Compile Error:|Failed to load script|Unable to load addon script|Error loading addon' "$RUNNER_TEMP/packaged-editor.log"; then
+            echo "TerraForge error gate failed" >&2
+            exit 1
+          fi
           grep -Fq 'enabled=PackedStringArray("res://addons/terraforge_native/plugin.cfg")' "$package/project.godot"
           # Exercise actual @tool editor lifecycle, not only a game SceneTree.
           # Inject only into the temporary CI package, then restore exact source.
@@ -230,7 +248,10 @@ jobs:
           PY
           timeout 120s xvfb-run -a godot --path "$package" --editor res://terraforge_workspace.tscn --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/native-editor-brush.log"
           grep -q 'NATIVE_EDITOR_BRUSH_OK regions=16 radius=8 power=3 changed=' "$RUNNER_TEMP/native-editor-brush.log"
-          ! grep -Eq 'SCRIPT ERROR:|Parse Error:|NATIVE_EDITOR_BRUSH_FAIL|Shader compilation failed|switching to OpenGL|Required Vulkan instance extension|Index p_mipmap.*out of bounds' "$RUNNER_TEMP/native-editor-brush.log"
+          if grep -Eq 'SCRIPT ERROR:|Parse Error:|NATIVE_EDITOR_BRUSH_FAIL|Shader compilation failed|switching to OpenGL|Required Vulkan instance extension|Index p_mipmap.*out of bounds' "$RUNNER_TEMP/native-editor-brush.log"; then
+            echo "TerraForge error gate failed" >&2
+            exit 1
+          fi
           grep -q "NATIVE_EDITOR_SMOOTH_OK" "$RUNNER_TEMP/native-editor-brush.log"
           grep -q "NATIVE_EDITOR_MULTISCALE_OK" "$RUNNER_TEMP/native-editor-brush.log"
           grep -q "NATIVE_EDITOR_SMOOTH_UI_OK" "$RUNNER_TEMP/native-editor-brush.log"
@@ -283,6 +304,7 @@ jobs:
           grep -q 'NATIVE_EDITOR_MATERIAL_BROWSER_OK' "$RUNNER_TEMP/native-editor-brush.log"
           grep -q 'NATIVE_EDITOR_PBR_SLOT_OK' "$RUNNER_TEMP/native-editor-brush.log"
           grep -q 'NATIVE_EDITOR_PBR_CHANNELS_OK' "$RUNNER_TEMP/native-editor-brush.log"
+          grep -q 'NATIVE_EDITOR_SAFE_LIGHT_OK' "$RUNNER_TEMP/native-editor-brush.log"
           test "$(grep -c 'NATIVE_EDITOR_REGIONAL_PROFILE_OK mode=' "$RUNNER_TEMP/native-editor-brush.log")" -eq 6
           grep -q "NATIVE_EDITOR_WORKER_CHAIN_OK case=0 chained=0" "$RUNNER_TEMP/native-editor-brush.log"
           grep -q "NATIVE_EDITOR_WORKER_CHAIN_OK case=1 chained=2" "$RUNNER_TEMP/native-editor-brush.log"
@@ -293,7 +315,10 @@ jobs:
           grep -q "NATIVE_EDITOR_SNAPSHOT_OK regions=16 no_reload=true" "$RUNNER_TEMP/native-editor-brush.log"
           TF_EDITOR_REOPEN=1 timeout 120s xvfb-run -a godot --path "$package" --editor res://terraforge_workspace.tscn --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/native-editor-reopen.log"
           grep -q "NATIVE_EDITOR_REOPEN_OK regions=16 exact_height_samples=4194304 maps_match=true" "$RUNNER_TEMP/native-editor-reopen.log"
-          ! grep -Eq "SCRIPT ERROR:|Parse Error:|NATIVE_EDITOR_BRUSH_FAIL|Shader compilation failed|switching to OpenGL|Required Vulkan instance extension|Index p_mipmap.*out of bounds" "$RUNNER_TEMP/native-editor-reopen.log"
+          if grep -Eq "SCRIPT ERROR:|Parse Error:|NATIVE_EDITOR_BRUSH_FAIL|Shader compilation failed|switching to OpenGL|Required Vulkan instance extension|Index p_mipmap.*out of bounds" "$RUNNER_TEMP/native-editor-reopen.log"; then
+            echo "TerraForge error gate failed" >&2
+            exit 1
+          fi
           cp "$RUNNER_TEMP/native-plugin-original.gd" "$plugin"
           trap - EXIT
           cmp "$plugin" "$GITHUB_WORKSPACE/tools/terrain3d_runtime/addons/terraforge_native/plugin.gd"

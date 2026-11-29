@@ -9,6 +9,13 @@ func _ci_editor_brush_smoke() -> void:
         push_error("NATIVE_EDITOR_BRUSH_FAIL: workspace not open")
         get_tree().quit(1)
         return
+    var tf_env:=scene.get_node_or_null("TerraForgePreviewEnvironment") as WorldEnvironment
+    var tf_sun:=scene.get_node_or_null("TerraForgePreviewSun") as DirectionalLight3D
+    if tf_env==null or tf_env.environment==null or tf_env.environment.glow_enabled or tf_env.camera_attributes!=null or tf_sun==null or tf_sun.light_energy<=0.0:
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: safe preview lighting")
+        get_tree().quit(1)
+        return
+    print("NATIVE_EDITOR_SAFE_LIGHT_OK glow=false dof=false explicit_sun=true")
     if OS.get_environment("TF_EDITOR_REOPEN")=="1":
         await _ci_verify_reopened()
         return

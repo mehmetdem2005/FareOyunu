@@ -1,3 +1,21 @@
-[gd_scene format=3]
+[gd_scene load_steps=2 format=3]
+
+[sub_resource type="Environment" id="Environment_tf_safe"]
+background_mode = 1
+background_color = Color(0.22, 0.27, 0.34, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.83, 0.88, 1, 1)
+ambient_light_energy = 0.3
+reflected_light_source = 2
+glow_enabled = false
 
 [node name="TerraForgeWorkspace" type="Node3D"]
+
+[node name="TerraForgePreviewEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_tf_safe")
+
+[node name="TerraForgePreviewSun" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-37, -42, 0)
+light_color = Color(1, 0.96, 0.88, 1)
+light_energy = 1.1
+shadow_enabled = false
