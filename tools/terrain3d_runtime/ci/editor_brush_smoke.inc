@@ -264,7 +264,13 @@ func _ci_editor_brush_smoke() -> void:
         for tf_frame in range(3):
             await get_tree().process_frame
     print("NATIVE_EDITOR_PBR_CHANNELS_OK modes=5 frames=15 relief=true")
-    if not await _ci_pbr_pixels(_active, native_material, slot_asset):
+    var tf_rock_error: String=preload("res://addons/terraforge_native/material_slot.gd").apply(_active,"rock","rock_face",1.0,1.0,0.0)
+    if not tf_rock_error.is_empty() or int(native_assets.call("get_texture_count"))!=2:
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: rock pixel fixture "+tf_rock_error)
+        get_tree().quit(1)
+        return
+    var tf_rock_asset: Object=native_assets.call("get_texture_asset",1)
+    if not await _ci_pbr_pixels(_active, native_material, tf_rock_asset):
         push_error("NATIVE_EDITOR_BRUSH_FAIL: rendered PBR pixel proof")
         get_tree().quit(1)
         return
@@ -1736,11 +1742,11 @@ func _ci_pbr_pixels(terrain: Node3D, material: Object, asset: Object) -> bool:
     viewport.world_3d=terrain.get_world_3d()
     add_child(viewport)
     var camera:=Camera3D.new()
-    camera.position=Vector3(67,8,69)
+    camera.position=Vector3(64.9,0.65,65.2)
     camera.near=0.05
     camera.far=100.0
     camera.projection=Camera3D.PROJECTION_ORTHOGONAL
-    camera.size=6.0
+    camera.size=0.65
     viewport.add_child(camera)
     camera.look_at(Vector3(64,0,64),Vector3.UP)
     camera.current=true

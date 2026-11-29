@@ -581,11 +581,34 @@ void fragment() {
 		// Single bounded parallax offset, NOT geometry displacement.
 		// TBN uses +X/-Z on a flat surface; our world UV is +X/+Z.
 		if (tf_pbr_relief > 0.0 && tf_pbr_debug_channel == 0) {
-			vec3 world_view = normalize(v_camera_pos-v_vertex);
+			// VIEW is the fragment's view-space direction, including orthographic cameras.
+			vec3 world_view = normalize((INV_VIEW_MATRIX * vec4(VIEW,0.0)).xyz);
 			vec3 tangent_view = transpose(TBN)*world_view;
-			vec2 shift = vec2(tangent_view.x,-tangent_view.y)/max(abs(tangent_view.z),0.35);
-			material_uv += clamp(shift*(ah.a-0.5)*tf_pbr_relief,vec2(-0.05),vec2(0.05));
-			ah = textureGrad(_texture_array_albedo, vec3(material_uv,float(id)),grad_x,grad_y);
+			vec2 shift = vec2(tangent_view.x,-tangent_view.y)/max(abs(tangent_view.z),0.25);
+			// Four bounded ray steps, interpolate the crossing; skip at distant mip footprints.
+			float footprint = max(length(grad_x),length(grad_y))*1024.0;
+			float relief_fade = 1.0-smoothstep(4.0,16.0,footprint);
+			vec2 full_offset = clamp(shift*tf_pbr_relief*relief_fade,vec2(-0.12),vec2(0.12));
+			if (relief_fade > 0.0) {
+				vec2 step_uv = full_offset*0.25;
+				vec2 ray_uv = material_uv + full_offset*0.5;
+				float ray_depth = 0.0;
+				float surface_depth = 1.0-textureGrad(_texture_array_albedo,vec3(ray_uv,float(id)),grad_x,grad_y).a;
+				vec2 previous_uv = ray_uv;
+				float previous_gap = surface_depth-ray_depth;
+				for (int k=0;k<4;k++) {
+					if (ray_depth >= surface_depth) { break; }
+					previous_uv = ray_uv;
+					previous_gap = surface_depth-ray_depth;
+					ray_uv -= step_uv;
+					ray_depth += 0.25;
+					surface_depth = 1.0-textureGrad(_texture_array_albedo,vec3(ray_uv,float(id)),grad_x,grad_y).a;
+				}
+				float gap = surface_depth-ray_depth;
+				float crossing = clamp(previous_gap/max(previous_gap-gap,0.0001),0.0,1.0);
+				material_uv = mix(previous_uv,ray_uv,crossing);
+				ah = textureGrad(_texture_array_albedo,vec3(material_uv,float(id)),grad_x,grad_y);
+			}
 		}
 		vec4 nr = textureGrad(_texture_array_normal, vec3(material_uv,float(id)),grad_x,grad_y);
 		ALBEDO = ah.rgb;
