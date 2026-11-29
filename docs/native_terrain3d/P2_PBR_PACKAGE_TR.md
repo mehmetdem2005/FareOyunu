@@ -1,0 +1,2 @@
+# Packaged PBR candidate
+GPU gate 46286308171: 4.8 Mobile Vulkan 44/44 exact mip levels, ETC2 format31 5592404 ->1398128 bytes per chain. Compression quality unmeasured. Pin verified 20-material artifact run 46282810038; runtime package carries 40 Image .res files, 20 previews, manifests/licenses, no raw duplicate files. Verify loaded image SHA against original chain and editor preview. No native slot assignment or painting yet, no default GPU residency. No Android hardware performance claim. Production branch unchanged until candidate passes.

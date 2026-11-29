@@ -1,11 +1,12 @@
-name: TerraForge Godot 4.8 RC1 Mobile Vulkan
+name: TerraForge Godot 4.8 packaged PBR library
 on:
   push:
-    branches: [fix/terraforge-rf-mobile-packed, experiment/terraforge-godot48-mobile, experiment/terraforge-godot48-materials]
+    branches: [experiment/terraforge-pbr-library-package]
     paths: ["tools/terrain3d_runtime/**", "addons/terra_forge/**", ".github/workflows/terrain3d-play-package.yml"]
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   native-build:
     runs-on: ubuntu-24.04
@@ -186,6 +187,22 @@ jobs:
           [editor_plugins]
           enabled=PackedStringArray("res://addons/terraforge_native/plugin.cfg")
           GODOTPLUGINS
+      - name: Download immutable verified category artifacts
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46282810038
+          pattern: terraforge-pbr-*
+          path: ${{ runner.temp }}/verified-pbr
+      - name: Assemble compact local material library
+        shell: bash
+        run: |
+          set -euo pipefail
+          package="$RUNNER_TEMP/TerraForge-Play-Godot"
+          python3 tools/terrain3d_runtime/ci/package_pbr_library.py "$RUNNER_TEMP/verified-pbr" "$package"
+          godot --headless --path "$package" --script "$GITHUB_WORKSPACE/tools/terrain3d_runtime/ci/verify_packaged_materials.gd" 2>&1 | tee "$RUNNER_TEMP/pbr-library.log"
+          grep -q 'TF_PACKAGED_PBR_OK materials=20 chains=40 levels=440' "$RUNNER_TEMP/pbr-library.log"
+          ! grep -Eq 'SCRIPT ERROR:|Parse Error:|TF_PACKAGED_PBR_FAIL' "$RUNNER_TEMP/pbr-library.log"
       - name: Verify packaged native TerraForge editor starts
         shell: bash
         env:
@@ -288,6 +305,6 @@ jobs:
           echo "TERRAFORGE_NATIVE_EDITOR_PACKAGED"
       - uses: actions/upload-artifact@v4
         with:
-          name: TerraForge-Packed-RF-Android-arm64-Linux-x86_64
+          name: TerraForge-Godot48-Mobile-PBR-library
           path: ${{ runner.temp }}/TerraForge-Play-Godot/
           include-hidden-files: true

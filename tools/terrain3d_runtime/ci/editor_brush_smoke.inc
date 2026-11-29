@@ -226,7 +226,7 @@ func _ci_editor_brush_smoke() -> void:
         return
     _material_browser.select_category(5)
     _material_browser.select_material(1)
-    if _material_browser.selected_id()!="sparse_grass" or _material_browser.preview.texture!=null:
+    if _material_browser.selected_id()!="sparse_grass" or _material_browser.preview.texture==null or _material_browser.preview.texture.get_size()!=Vector2(128,128):
         push_error("NATIVE_EDITOR_BRUSH_FAIL: material selection")
         get_tree().quit(1)
         return
@@ -235,7 +235,7 @@ func _ci_editor_brush_smoke() -> void:
         push_error("NATIVE_EDITOR_BRUSH_FAIL: category isolation")
         get_tree().quit(1)
         return
-    print("NATIVE_EDITOR_MATERIAL_BROWSER_OK categories=6 selection=true lazy_preview=true")
+    print("NATIVE_EDITOR_MATERIAL_BROWSER_OK categories=6 selection=true lazy_preview=true packaged_preview=true")
     var invalid_profile: Dictionary=data.call("tf_plan_ramp",ramp_a,ramp_b,2.0,4.0,4)
     if str(invalid_profile["error"]).is_empty():
         push_error("NATIVE_EDITOR_BRUSH_FAIL: regional invalid profile")

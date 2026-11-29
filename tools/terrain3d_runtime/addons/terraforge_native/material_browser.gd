@@ -30,7 +30,7 @@ func _ready() -> void:
 	detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	add_child(detail)
 	var note:=Label.new()
-	note.text="Kütüphane önizlemesi. Boyama ve GPU slotu bağlanmadı."
+	note.text="Yerel materyal kütüphanesi. Boyama ve GPU slotu henüz bağlanmadı."
 	note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	add_child(note)
 	for cat: Dictionary in categories:
@@ -64,12 +64,13 @@ func select_material(index: int) -> void:
 	_selected=entries[index].duplicate(true)
 	preview.texture=null
 	var id:=str(_selected["id"])
-	var path:=ROOT.path_join(str(categories[category]["id"])).path_join(id).path_join("albedo.png")
+	var path:=ROOT.path_join(str(categories[category]["id"])).path_join(id).path_join("preview.png")
 	# Only decode one small preview. No full GPU array or downloads.
 	if FileAccess.file_exists(path):
 		var image:=Image.load_from_file(path)
 		if image!=null and not image.is_empty():
-			image.resize(128,128,Image.INTERPOLATE_LANCZOS)
+			if image.get_size()!=Vector2i(128,128):
+				image.resize(128,128,Image.INTERPOLATE_LANCZOS)
 			preview.texture=ImageTexture.create_from_image(image)
 	var scale: Variant=_selected.get("scale_m")
 	var scale_text: String="Fiziksel ölçek doğrulanacak" if scale==null else str(scale)+" m"
