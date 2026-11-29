@@ -12,10 +12,11 @@ def edit(path,a,b):
         raise RuntimeError(f"Unexpected anchor {path}: {a!r}")
     p.write_text(s.replace(a,b))
 
+edit("src/generated_texture.cpp", "#include <godot_cpp/variant/packed_byte_array.hpp>", "#include <godot_cpp/variant/packed_byte_array.hpp>\\n#include <cstring>")
 edit("src/generated_texture.h","bool _packed_rf = false;","bool _packed_rf = false;\n\tbool _tiled_rf = false;")
 edit("src/generated_texture.h","RID create(const TypedArray<Image> &p_layers, bool p_packed_rf = false);", """RID create(const TypedArray<Image> &p_layers, bool p_packed_rf = false, bool p_tiled_rf = false);
 	bool tf_is_tiled() const { return _tiled_rf; }
-	int tf_update_tiles(const Ref<Image> &p_image, int p_layer, int p_mask);""")
+	int tf_update_tiles(const Ref<Image> &p_image, int p_layer, int p_mask, bool bulk_stage = false);""")
 edit("src/generated_texture.cpp","void GeneratedTexture::clear() {\n\t_packed_rf = false;",r"""// 512 RF source remains authoritative. Tile extraction is byte preserving;
 // no per-pixel color conversion and no driver-specific API.
 static Ref<Image> tf_pack_height_tile(const Ref<Image> &source, int slot) {
@@ -55,12 +56,32 @@ edit("src/generated_texture.cpp","RID GeneratedTexture::create(const TypedArray<
 		}
 	}
 	// Existing complete-layer creation remains the fallback.""")
-edit("src/generated_texture.cpp","void GeneratedTexture::update(const Ref<Image> &p_image, const int p_layer) {",r"""int GeneratedTexture::tf_update_tiles(const Ref<Image> &p_image, int p_layer, int p_mask) {
+edit("src/generated_texture.cpp","void GeneratedTexture::update(const Ref<Image> &p_image, const int p_layer) {",r"""int GeneratedTexture::tf_update_tiles(const Ref<Image> &p_image, int p_layer, int p_mask, bool bulk_stage) {
 	if (!_tiled_rf || !_rid.is_valid() || p_layer<0 || p_layer>=_size || p_mask<0 || p_mask>15)
 		return -1;
 	// Stage every selected tile before enqueuing any upload.
 	Ref<Image> tiles[4];
-	for (int slot=0;slot<4;++slot) if (p_mask & (1<<slot)) {
+	// Only test bulk staging when all four tiles must be sent. One
+	// authoritative RF snapshot, row-wise copies directly to RGBA8.
+	if (bulk_stage && p_mask==15 && p_image.is_valid() &&
+			p_image->get_format()==Image::FORMAT_RF && p_image->get_size()==Vector2i(512,512) &&
+			!p_image->has_mipmaps()) {
+		const PackedByteArray source=p_image->get_data();
+		if (source.size()==512*512*4) {
+			const uint8_t *src=source.ptr();
+			for (int slot=0;slot<4;++slot) {
+				PackedByteArray bytes;
+				if (bytes.resize(256*256*4)!=OK) return -1;
+				uint8_t *dst=bytes.ptrw();
+				const int x=(slot%2)*256,y=(slot/2)*256;
+				for (int row=0;row<256;++row)
+					std::memcpy(dst+row*256*4,src+((y+row)*512+x)*4,256*4);
+				tiles[slot]=Image::create_from_data(256,256,false,Image::FORMAT_RGBA8,bytes);
+				if (tiles[slot].is_null()) return -1;
+			}
+		}
+	}
+	for (int slot=0;slot<4;++slot) if ((p_mask & (1<<slot)) && tiles[slot].is_null()) {
 		tiles[slot]=tf_pack_height_tile(p_image,slot);
 		if (tiles[slot].is_null()) return -1;
 	}
@@ -78,9 +99,9 @@ void GeneratedTexture::update(const Ref<Image> &p_image, const int p_layer) {
 		return;
 	}""")
 edit("src/terrain_3d_data.h","int tf_publish_height_batch(const Dictionary &masks);",r"""int tf_publish_height_batch(const Dictionary &masks);
-	static Dictionary tf_probe_tile_transport(const TypedArray<Image> &initial,const TypedArray<Image> &updated,const PackedInt32Array &masks,bool request_tiles);""")
+	static Dictionary tf_probe_tile_transport(const TypedArray<Image> &initial,const TypedArray<Image> &updated,const PackedInt32Array &masks,bool request_tiles,bool bulk_stage);""")
 edit("src/terrain_3d_data.cpp","int Terrain3DData::tf_publish_height_batch(const Dictionary &masks) {",r"""// Isolated CI probe: never uses a terrain instance or its live RID.
-Dictionary Terrain3DData::tf_probe_tile_transport(const TypedArray<Image> &initial,const TypedArray<Image> &updated,const PackedInt32Array &masks,bool request_tiles) {
+Dictionary Terrain3DData::tf_probe_tile_transport(const TypedArray<Image> &initial,const TypedArray<Image> &updated,const PackedInt32Array &masks,bool request_tiles,bool bulk_stage) {
 	Dictionary out;
 	out["error"]="Invalid tile probe.";
 	if (initial.size()<1 || initial.size()>64 || updated.size()!=initial.size() || masks.size()!=initial.size()) return out;
@@ -100,7 +121,7 @@ Dictionary Terrain3DData::tf_probe_tile_transport(const TypedArray<Image> &initi
 	for (int i=0;i<updated.size();++i) if (masks[i]) {
 		const Ref<Image> source=updated[i];
 		if (tiled) {
-			const int uploaded=probe.tf_update_tiles(source,i,masks[i]);
+			const int uploaded=probe.tf_update_tiles(source,i,masks[i],bulk_stage);
 			if (uploaded<0) { valid=false; break; }
 			count+=uploaded;
 			bytes+=int64_t(uploaded)*256*256*4;
@@ -132,6 +153,6 @@ Dictionary Terrain3DData::tf_probe_tile_transport(const TypedArray<Image> &initi
 }
 
 int Terrain3DData::tf_publish_height_batch(const Dictionary &masks) {""")
-edit("src/terrain_3d_data.cpp",'ClassDB::bind_method(D_METHOD("tf_write_brush","values","cached","coalesce","keep_mesh_target","reuse_exact","raw_validate"),',r'''ClassDB::bind_static_method("Terrain3DData",D_METHOD("tf_probe_tile_transport","initial","updated","masks","request_tiles"), &Terrain3DData::tf_probe_tile_transport);
+edit("src/terrain_3d_data.cpp",'ClassDB::bind_method(D_METHOD("tf_write_brush","values","cached","coalesce","keep_mesh_target","reuse_exact","raw_validate"),',r'''ClassDB::bind_static_method("Terrain3DData",D_METHOD("tf_probe_tile_transport","initial","updated","masks","request_tiles","bulk_stage"), &Terrain3DData::tf_probe_tile_transport, DEFVAL(false));
 	ClassDB::bind_method(D_METHOD("tf_write_brush","values","cached","coalesce","keep_mesh_target","reuse_exact","raw_validate"),''')
 print("TF_NATIVE_TILE_TRANSPORT_PATCH_APPLIED")
