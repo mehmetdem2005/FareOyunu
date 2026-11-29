@@ -70,6 +70,7 @@ uniform int tf_pbr_preview_slot = -1;
 uniform bool tf_control_paint_enabled = false;
 uniform int tf_active_material_count = 0;
 uniform int tf_pbr_debug_channel = 0;
+uniform bool tf_triplanar_enabled = false;
 uniform float tf_pbr_relief : hint_range(0.0, 0.05, 0.001) = 0.015;
 uniform float blend_sharpness : hint_range(0, 1) = 0.5;
 group_uniforms;
@@ -573,6 +574,8 @@ void fragment() {
 	vec2 tf_uv = v_vertex.xz;
 	vec2 tf_dx = dFdx(tf_uv);
 	vec2 tf_dy = dFdy(tf_uv);
+	vec3 tf_dpdx = dFdx(v_vertex);
+	vec3 tf_dpdy = dFdy(v_vertex);
 	int tf_slot = tf_pbr_preview_slot;
 	// Only explicit manual cells switch from the original procedural surface.
 	if (tf_slot < 0 && tf_control_paint_enabled && tf_active_material_count > 0) {
@@ -596,11 +599,13 @@ void fragment() {
 		vec4 ah = textureGrad(_texture_array_albedo, vec3(material_uv,float(id)),grad_x,grad_y);
 		// Single bounded parallax offset, NOT geometry displacement.
 		// TBN uses +X/-Z on a flat surface; our world UV is +X/+Z.
-		if (tf_pbr_relief > 0.0 && tf_pbr_debug_channel == 0) {
-			vec3 world_view = normalize(v_camera_pos-v_vertex);
+		vec3 geo_n = normalize(v_normal);
+		float side_mix = tf_triplanar_enabled ? smoothstep(0.15,0.55,1.0-abs(geo_n.y)) : 0.0;
+		if (tf_pbr_relief > 0.0 && tf_pbr_debug_channel == 0 && side_mix < 1.0) {
+			vec3 world_view = normalize((INV_VIEW_MATRIX * vec4(VIEW,0.0)).xyz);
 			vec3 tangent_view = transpose(TBN)*world_view;
 			vec2 shift = vec2(tangent_view.x,-tangent_view.y)/max(abs(tangent_view.z),0.35);
-			material_uv += clamp(shift*(ah.a-0.5)*tf_pbr_relief,vec2(-0.05),vec2(0.05));
+			material_uv += clamp(shift*(ah.a-0.5)*tf_pbr_relief*(1.0-side_mix),vec2(-0.05),vec2(0.05));
 			ah = textureGrad(_texture_array_albedo, vec3(material_uv,float(id)),grad_x,grad_y);
 		}
 		vec4 nr = textureGrad(_texture_array_normal, vec3(material_uv,float(id)),grad_x,grad_y);
@@ -611,6 +616,47 @@ void fragment() {
 		vec2 xy = nr.rg*2.0-1.0;
 		xy *= inversesqrt(max(1.0,dot(xy,xy)));
 		vec3 n = vec3(xy,sqrt(max(0.0,1.0-dot(xy,xy))));
+		// Slope-gated planar projections: flat terrain retains the exact old path.
+		// Project normal perturbations into the common world-space frame.
+		if (side_mix > 0.0) {
+			vec2 weights_side = pow(abs(geo_n.xz),vec2(4.0));
+			weights_side /= max(weights_side.x+weights_side.y,0.000001);
+			float sx = geo_n.x < 0.0 ? -1.0 : 1.0;
+			float sz = geo_n.z < 0.0 ? -1.0 : 1.0;
+			vec2 ux = vec2(-sx*v_vertex.z,v_vertex.y)*uv_scale;
+			vec2 uz = vec2(sz*v_vertex.x,v_vertex.y)*uv_scale;
+			vec2 xdx = vec2(-sx*tf_dpdx.z,tf_dpdx.y)*uv_scale;
+			vec2 xdy = vec2(-sx*tf_dpdy.z,tf_dpdy.y)*uv_scale;
+			vec2 zdx = vec2(sz*tf_dpdx.x,tf_dpdx.y)*uv_scale;
+			vec2 zdy = vec2(sz*tf_dpdy.x,tf_dpdy.y)*uv_scale;
+			vec4 side_ah = vec4(0.0);
+			vec4 side_nr = vec4(0.0);
+			vec3 detail = vec3(0.0);
+			if (weights_side.x > 0.0) {
+				vec4 a = textureGrad(_texture_array_albedo,vec3(ux,float(id)),xdx,xdy);
+				vec4 r = textureGrad(_texture_array_normal,vec3(ux,float(id)),xdx,xdy);
+				side_ah += a*weights_side.x;
+				side_nr += r*weights_side.x;
+				vec2 q = r.rg*2.0-1.0;
+				detail += vec3(0.0,q.y,-sx*q.x)*weights_side.x;
+			}
+			if (weights_side.y > 0.0) {
+				vec4 a = textureGrad(_texture_array_albedo,vec3(uz,float(id)),zdx,zdy);
+				vec4 r = textureGrad(_texture_array_normal,vec3(uz,float(id)),zdx,zdy);
+				side_ah += a*weights_side.y;
+				side_nr += r*weights_side.y;
+				vec2 q = r.rg*2.0-1.0;
+				detail += vec3(sz*q.x,q.y,0.0)*weights_side.y;
+			}
+			ah = mix(ah,side_ah,side_mix);
+			nr = mix(nr,side_nr,side_mix);
+			vec3 world_detail = mix(TBN[0]*n.x+TBN[1]*n.y,detail,side_mix);
+			world_detail -= geo_n*dot(world_detail,geo_n);
+			vec3 world_n = normalize(geo_n+world_detail);
+			n = normalize(transpose(TBN)*world_n);
+			ALBEDO = ah.rgb;
+			ROUGHNESS = clamp(nr.a+_texture_roughness_mod_array[id],0.0,1.0);
+		}
 		NORMAL_MAP = n*0.5+0.5;
 		NORMAL_MAP_DEPTH = _texture_normal_depth_array[id];
 		// Diagnostic views use emission and zero albedo: independent of editor lighting.

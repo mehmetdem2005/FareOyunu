@@ -264,6 +264,11 @@ func _ci_editor_brush_smoke() -> void:
         for tf_frame in range(3):
             await get_tree().process_frame
     print("NATIVE_EDITOR_PBR_CHANNELS_OK modes=5 frames=15 relief=true")
+    if not await _ci_triplanar_pixels(_active,native_material):
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: triplanar pixel parity")
+        get_tree().quit(1)
+        return
+
     # Exercise real frames with the native arrays visible before clearing.
     for frame in range(8):
         await get_tree().process_frame
@@ -1868,3 +1873,71 @@ func _ci_verify_reopened() -> void:
     print("NATIVE_EDITOR_CONTROL_PERSIST_OK slots=2 seam=true preview_off=true")
     print("NATIVE_EDITOR_REOPEN_OK regions=16 exact_height_samples=4194304 maps_match=true")
     get_tree().quit(0)
+
+func _ci_triplanar_pixels(terrain: Node3D, material: Object) -> bool:
+    var data: Object=terrain.get("data")
+    # A bounded actual heightfield ramp, then restore every original sample.
+    var old: Dictionary={}
+    for z in range(248,265):
+        for x in range(248,265):
+            var pos:=Vector3(x*.25,0,z*.25)
+            old[Vector2i(x,z)]=float(data.call("get_height",pos))
+    var vp:=SubViewport.new()
+    vp.size=Vector2i(256,256)
+    vp.world_3d=terrain.get_world_3d()
+    vp.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+    add_child(vp)
+    var cam:=Camera3D.new()
+    cam.projection=Camera3D.PROJECTION_ORTHOGONAL
+    cam.size=1.0
+    cam.position=Vector3(64.6,3,65.2)
+    vp.add_child(cam)
+    cam.look_at(Vector3(64,0,64),Vector3.UP)
+    cam.current=true
+    terrain.call("set_camera",cam)
+    material.call("set_shader_param","tf_pbr_debug_channel",1)
+    var captures: Array[Image]=[]
+    for slope: bool in [false,true]:
+        for key: Vector2i in old:
+            var h:=float(key.x-256)*0.5 if slope else 0.0
+            data.call("set_height",Vector3(key.x*.25,0,key.y*.25),h)
+        data.call("update_maps",0,true,false)
+        for enabled: bool in [false,true]:
+            material.call("set_shader_param","tf_triplanar_enabled",enabled)
+            for frame in range(6):
+                await RenderingServer.frame_post_draw
+            var im:=vp.get_texture().get_image()
+            if im==null:
+                break
+            captures.append(im)
+            var output:=OS.get_environment("TF_TRIPLANAR_DIR")
+            if not output.is_empty():
+                DirAccess.make_dir_recursive_absolute(output)
+                im.save_png(output.path_join("slope_%s_tri_%s.png"%[str(slope),str(enabled)]))
+    for key: Vector2i in old:
+        data.call("set_height",Vector3(key.x*.25,0,key.y*.25),old[key])
+    data.call("update_maps",0,true,false)
+    material.call("set_shader_param","tf_triplanar_enabled",false)
+    material.call("set_shader_param","tf_pbr_debug_channel",0)
+    var editor_view:=get_editor_interface().get_editor_viewport_3d(0)
+    if editor_view!=null and editor_view.get_camera_3d()!=null:
+        terrain.call("set_camera",editor_view.get_camera_3d())
+    vp.queue_free()
+    if captures.size()!=4:
+        return false
+    var flat:=_ci_tri_delta(captures[0],captures[1])
+    var slope_delta:=_ci_tri_delta(captures[2],captures[3])
+    print("TF_TRIPLANAR_PIXELS flat_delta=",flat," slope_delta=",slope_delta)
+    if flat>0.0001 or slope_delta<0.001:
+        return false
+    print("NATIVE_EDITOR_TRIPLANAR_OK flat_exact=true slope_changed=true restored=true")
+    return true
+
+func _ci_tri_delta(a: Image,b: Image) -> float:
+    var sum:=0.0
+    for y in range(64,192):
+        for x in range(64,192):
+            var ca:=a.get_pixel(x,y)
+            var cb:=b.get_pixel(x,y)
+            sum+=absf(ca.r-cb.r)+absf(ca.g-cb.g)+absf(ca.b-cb.b)
+    return sum/(128.0*128.0*3.0)
