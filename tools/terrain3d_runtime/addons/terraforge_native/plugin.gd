@@ -164,6 +164,7 @@ func _enter_tree() -> void:
     _material_browser.apply_requested.connect(_apply_material_preview)
     _material_browser.clear_requested.connect(_clear_material_preview)
     _material_browser.channel_requested.connect(_set_material_preview_channel)
+    _material_browser.triplanar_requested.connect(_set_triplanar)
     _material_popup.popup_hide.connect(_material_browser.clear_preview)
 
     var tool_row: HBoxContainer = HBoxContainer.new()
@@ -413,6 +414,12 @@ func _clear_material_preview() -> void:
 
 func _show_material_browser() -> void:
     _popup.hide()
+    var enabled:=false
+    if is_instance_valid(_active):
+        var material: Object=_active.get("material")
+        if material!=null:
+            enabled=bool(material.call("get_shader_param","tf_triplanar_enabled"))
+    _material_browser.triplanar_box.set_pressed_no_signal(enabled)
     _material_browser.select_category(maxi(0,_material_browser.category_select.selected))
     var screen_size: Vector2i=get_editor_interface().get_base_control().get_window().size
     _material_popup.popup_centered(Vector2i(mini(300,maxi(260,screen_size.x-16)),mini(510,maxi(180,screen_size.y-16))))
@@ -1551,3 +1558,10 @@ func _paint_undo_redo(reverse: bool) -> void:
     else:
         _paint_history.confirm_redo(delta)
     _set_status("Boyama geçmişi uygulandı.")
+
+func _set_triplanar(enabled: bool) -> void:
+    if not is_instance_valid(_active) or _stroke_active:
+        return
+    var material: Object=_active.get("material")
+    if material!=null:
+        material.call("set_shader_param","tf_triplanar_enabled",enabled)

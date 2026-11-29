@@ -12,6 +12,8 @@ var _selected: Dictionary = {}
 signal apply_requested(category: String, id: String, meters: float, depth: float, rough: float)
 signal clear_requested
 signal channel_requested(channel: int, relief: float)
+signal triplanar_requested(enabled: bool)
+var triplanar_box: CheckBox
 var channel_select: OptionButton
 var relief_box: SpinBox
 var meters_box: SpinBox
@@ -47,6 +49,11 @@ func _ready() -> void:
 	relief_box=_number("Kabartı (parallax)",0.0,0.05,0.001,0.015)
 	channel_select.item_selected.connect(func(_index: int): channel_requested.emit(channel_select.selected,relief_box.value))
 	relief_box.value_changed.connect(func(_value: float): channel_requested.emit(channel_select.selected,relief_box.value))
+	triplanar_box=CheckBox.new()
+	triplanar_box.text="Dik yamaç kaplaması (Triplanar)"
+	triplanar_box.tooltip_text="Dik yüzeylerde doku uzamasını azaltır; ek GPU örnekleri kullanır."
+	triplanar_box.toggled.connect(func(enabled: bool): triplanar_requested.emit(enabled))
+	add_child(triplanar_box)
 	var apply_button:=Button.new()
 	apply_button.text="Arazi üzerinde önizle"
 	apply_button.pressed.connect(func():
@@ -58,7 +65,7 @@ func _ready() -> void:
 	clear_button.pressed.connect(func(): clear_requested.emit())
 	add_child(clear_button)
 	var note:=Label.new()
-	note.text="En fazla 6 aktif slot. Önizleme bütün araziyi gösterir; henüz boyama değildir."
+	note.text="En fazla 6 aktif slot. Önizleme bütün araziyi gösterir; boyamak için Materyal Boya aracını seç."
 	note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	add_child(note)
 	for cat: Dictionary in categories:

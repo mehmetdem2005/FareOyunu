@@ -264,6 +264,17 @@ func _ci_editor_brush_smoke() -> void:
         for tf_frame in range(3):
             await get_tree().process_frame
     print("NATIVE_EDITOR_PBR_CHANNELS_OK modes=5 frames=15 relief=true")
+    _material_browser.triplanar_box.button_pressed=true
+    if not bool(native_material.call("get_shader_param","tf_triplanar_enabled")):
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: triplanar UI on")
+        get_tree().quit(1)
+        return
+    _material_browser.triplanar_box.button_pressed=false
+    if bool(native_material.call("get_shader_param","tf_triplanar_enabled")):
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: triplanar UI off")
+        get_tree().quit(1)
+        return
+    print("NATIVE_EDITOR_TRIPLANAR_UI_OK")
     if not await _ci_triplanar_pixels(_active,native_material):
         push_error("NATIVE_EDITOR_BRUSH_FAIL: triplanar pixel parity")
         get_tree().quit(1)
