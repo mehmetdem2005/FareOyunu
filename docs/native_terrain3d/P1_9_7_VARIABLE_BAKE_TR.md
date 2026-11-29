@@ -1,0 +1,2 @@
+# Variable native bake candidate
+Descriptor adapter CI46276993292 PASS (4 tests). Existing runtime imports aligned rectangles; current index contract square. Candidate makes offline bake accept 512–4096 square aligned 25cm inputs; exact RF bytes, native region index, mip chains. CI 512/1024 crops from unchanged full fixture then restores original and runs full 4096 package gate. Does not yet connect configurable generator or runtime play/editor bounds; no rectangular native package claim, no FPS claim. Production remains unchanged.

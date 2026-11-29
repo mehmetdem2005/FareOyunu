@@ -13,21 +13,30 @@ func _ready() -> void:
 		fail("manifest absent")
 		return
 	var doc: Variant = JSON.parse_string(file.get_as_text())
-	if not doc is Dictionary or int(doc.get("samples",0)) != 4096 or int(doc.get("region_samples",0)) != 512:
+	if not doc is Dictionary or not Runtime._is_grid_integer(doc.get("samples"),512,4096) or not Runtime._is_grid_integer(doc.get("region_samples"),512,512) or float(doc.get("spacing_m",0.0))!=0.25:
 		fail("manifest invalid")
+		return
+	var side:=int(doc["samples"])
+	if side%512!=0:
+		fail("unaligned side")
+		return
+	var regions_per_side:=int(side/512)
+	var expected_regions:=regions_per_side*regions_per_side
+	if not Runtime._is_grid_integer(doc.get("regions"),expected_regions,expected_regions) or str(doc.get("height_format",""))!="float32_le_meters":
+		fail("manifest region/format mismatch")
 		return
 	if FileAccess.get_sha256(path) != str(doc.get("sha256","")):
 		fail("source checksum mismatch")
 		return
 	var raw := FileAccess.get_file_as_bytes(path)
-	if raw.size() != 4096*4096*4:
+	if raw.size() != side*side*4:
 		fail("wrong byte count")
 		return
-	var image := Image.create_from_data(4096,4096,false,Image.FORMAT_RF,raw)
+	var image := Image.create_from_data(side,side,false,Image.FORMAT_RF,raw)
 	raw = PackedByteArray()
 	var camera := Camera3D.new()
 	add_child(camera)
-	camera.position = Vector3(512,20,512)
+	camera.position = Vector3(side*0.125,20,side*0.125)
 	camera.current = true
 	var target := Node3D.new()
 	add_child(target)
@@ -48,8 +57,8 @@ func _ready() -> void:
 	var data: Object = runtime.terrain.get("data")
 	data.call("save_directory",directory)
 	var entries: Array[Dictionary] = []
-	for z in range(8):
-		for x in range(8):
+	for z in range(regions_per_side):
+		for x in range(regions_per_side):
 			var filename := "terrain3d_%02d_%02d.res" % [x,z]
 			var region_path := directory.path_join(filename)
 			var resource := ResourceLoader.load(region_path,"Terrain3DRegion",ResourceLoader.CACHE_MODE_IGNORE)
@@ -96,7 +105,7 @@ func _ready() -> void:
 	doc["native_regions"] = entries
 	# Use the exact production parser on the generated descriptor metadata.
 	var index := Runtime.build_region_index(doc,512,0.25)
-	if index.size() != 64:
+	if index.size() != expected_regions:
 		fail("native region index invalid")
 		return
 	print("NATIVE_REGION_INDEX_OK count=",index.size())
@@ -108,5 +117,5 @@ func _ready() -> void:
 		return
 	output.store_string(JSON.stringify(doc,"\t"))
 	output.close()
-	print("NATIVE_BAKE_OK regions=",entries.size()," exact_height_samples=",4096*4096," elapsed_ms=",doc["native_bake_ms"])
+	print("NATIVE_BAKE_OK regions=",entries.size()," exact_height_samples=",side*side," elapsed_ms=",doc["native_bake_ms"])
 	get_tree().quit(0)
