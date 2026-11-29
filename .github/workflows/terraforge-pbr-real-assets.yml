@@ -1,0 +1,25 @@
+name: TerraForge real PBR acquisition
+on:
+  push:
+    branches: [experiment/terraforge-pbr-intake-gate]
+    paths: ["tools/terrain3d_runtime/experiments/pbr-intake/fetch_polyhaven.py"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  real-assets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow
+      - name: Acquire actual 1K material sources
+        working-directory: tools/terrain3d_runtime/experiments/pbr-intake
+        run: python fetch_polyhaven.py "$RUNNER_TEMP/pbr"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: terraforge-real-pbr-1k
+          path: ${{ runner.temp }}/pbr

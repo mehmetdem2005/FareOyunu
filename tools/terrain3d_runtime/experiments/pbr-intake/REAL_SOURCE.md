@@ -1,0 +1,2 @@
+# Real acquisition candidate
+CI46270860716 passed synthetic pack; Pillow getdata deprecation addressed. Official source assets: https://polyhaven.com/a/forrest_ground_01 , https://polyhaven.com/a/rocky_terrain , https://polyhaven.com/a/forrest_sand_01 . CC0 https://polyhaven.com/license ; API https://polyhaven.com/our-api . Powered by Poly Haven. Strict 1K PNG variant selection; missing variant or wrong source format fails rather than fake 16-bit height. Actual API variant availability unverified until CI; no game assets changed. No API runtime dependency.

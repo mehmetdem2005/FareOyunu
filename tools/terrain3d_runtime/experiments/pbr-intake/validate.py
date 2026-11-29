@@ -36,7 +36,7 @@ def pack(root,manifest,destination):
         a,n,r,h=(read(k) for k in ("albedo","normal","roughness","height"))
         # Linear rounded 16->8 alpha quantization, not a terrain heightmap.
         alpha=Image.new("L",h.size)
-        alpha.putdata([(int(v)*255+32767)//65535 for v in h.getdata()])
+        alpha.putdata([(int(v)*255+32767)//65535 for v in (h.get_flattened_data() if hasattr(h,"get_flattened_data") else h.getdata())])
         for name,rgb,channel in (("albedo_height",a,alpha),("normal_roughness",n,r)):
             rgb.putalpha(channel); rgb.save(tmp/(name+".png"))
         if dst.exists(): raise FileExistsError(dst)
