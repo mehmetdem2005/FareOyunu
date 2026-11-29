@@ -70,6 +70,8 @@ uniform int tf_pbr_preview_slot = -1;
 uniform bool tf_control_paint_enabled = false;
 uniform int tf_active_material_count = 0;
 uniform int tf_pbr_debug_channel = 0;
+uniform float tf_macro_strength : hint_range(0.0, 0.25, 0.01) = 0.0;
+uniform float tf_micro_strength : hint_range(0.0, 0.25, 0.01) = 0.0;
 uniform float tf_pbr_relief : hint_range(0.0, 0.05, 0.001) = 0.015;
 uniform float blend_sharpness : hint_range(0, 1) = 0.5;
 group_uniforms;
@@ -604,8 +606,21 @@ void fragment() {
 			ah = textureGrad(_texture_array_albedo, vec3(material_uv,float(id)),grad_x,grad_y);
 		}
 		vec4 nr = textureGrad(_texture_array_normal, vec3(material_uv,float(id)),grad_x,grad_y);
+		// Macro changes only color; micro uses the existing packed height,
+		// not an extra sampler. Filter micro by actual screen footprint.
+		if (tf_macro_strength > 0.0) {
+			vec2 q = tf_uv / 23.0;
+			float field = 0.6*sin(q.x*1.7+q.y*0.6)*sin(q.y*1.3-q.x*0.4)
+				+ 0.4*sin(q.x*0.51-q.y*0.87);
+			ah.rgb = clamp(ah.rgb*(1.0+tf_macro_strength*field),vec3(0.0),vec3(1.0));
+		}
+		float micro_weight = 0.0;
+		if (tf_micro_strength > 0.0) {
+			float texels = max(length(grad_x),length(grad_y))*1024.0;
+			micro_weight = tf_micro_strength*(1.0-smoothstep(2.0,8.0,texels));
+		}
 		ALBEDO = ah.rgb;
-		ROUGHNESS = clamp(nr.a+_texture_roughness_mod_array[id],0.0,1.0);
+		ROUGHNESS = clamp(nr.a+_texture_roughness_mod_array[id]+micro_weight*(ah.a-0.5),0.0,1.0);
 		SPECULAR = 0.5;
 		// Decode XY explicitly, reconstruct positive Z as Godot normal maps expect.
 		vec2 xy = nr.rg*2.0-1.0;

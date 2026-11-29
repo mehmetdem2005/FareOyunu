@@ -264,6 +264,11 @@ func _ci_editor_brush_smoke() -> void:
         for tf_frame in range(3):
             await get_tree().process_frame
     print("NATIVE_EDITOR_PBR_CHANNELS_OK modes=5 frames=15 relief=true")
+    if not await _ci_micro_macro_pixels(_active,native_material):
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: micro macro rendered verification")
+        get_tree().quit(1)
+        return
+
     # Exercise real frames with the native arrays visible before clearing.
     for frame in range(8):
         await get_tree().process_frame
@@ -1868,3 +1873,60 @@ func _ci_verify_reopened() -> void:
     print("NATIVE_EDITOR_CONTROL_PERSIST_OK slots=2 seam=true preview_off=true")
     print("NATIVE_EDITOR_REOPEN_OK regions=16 exact_height_samples=4194304 maps_match=true")
     get_tree().quit(0)
+
+func _ci_micro_macro_pixels(terrain: Node3D, material: Object) -> bool:
+    var vp:=SubViewport.new()
+    vp.size=Vector2i(256,256)
+    vp.world_3d=terrain.get_world_3d()
+    vp.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+    add_child(vp)
+    var cam:=Camera3D.new()
+    cam.projection=Camera3D.PROJECTION_ORTHOGONAL
+    cam.position=Vector3(100,30,100)
+    vp.add_child(cam)
+    cam.look_at(Vector3(100,0,100),Vector3.FORWARD)
+    cam.current=true
+    terrain.call("set_camera",cam)
+    var images: Array[Image]=[]
+    # mode, size, macro, micro. Near and far roughness tested separately.
+    for scenario: Vector4 in [Vector4(1,16,0,0),Vector4(1,16,.25,0),Vector4(3,.5,0,0),Vector4(3,.5,0,.25),Vector4(3,32,0,0),Vector4(3,32,0,.25)]:
+        cam.size=scenario.y
+        material.call("set_shader_param","tf_pbr_debug_channel",int(scenario.x))
+        material.call("set_shader_param","tf_macro_strength",scenario.z)
+        material.call("set_shader_param","tf_micro_strength",scenario.w)
+        for frame in range(6):
+            await RenderingServer.frame_post_draw
+        var im:=vp.get_texture().get_image()
+        if im==null:
+            break
+        images.append(im)
+        var output:=OS.get_environment("TF_MICRO_MACRO_DIR")
+        if not output.is_empty():
+            DirAccess.make_dir_recursive_absolute(output)
+            im.save_png(output.path_join("case_%d.png"%images.size()))
+    material.call("set_shader_param","tf_macro_strength",0.0)
+    material.call("set_shader_param","tf_micro_strength",0.0)
+    material.call("set_shader_param","tf_pbr_debug_channel",0)
+    var view:=get_editor_interface().get_editor_viewport_3d(0)
+    if view!=null and view.get_camera_3d()!=null:
+        terrain.call("set_camera",view.get_camera_3d())
+    vp.queue_free()
+    if images.size()!=6:
+        return false
+    var macro:=_ci_mm_delta(images[0],images[1])
+    var near_micro:=_ci_mm_delta(images[2],images[3])
+    var far_micro:=_ci_mm_delta(images[4],images[5])
+    print("TF_MICRO_MACRO_PIXELS macro=",macro," near_micro=",near_micro," far_micro=",far_micro)
+    if macro<0.001 or near_micro<0.001 or far_micro>0.0001:
+        return false
+    print("NATIVE_EDITOR_MICRO_MACRO_OK macro=true near=true far_exact=true")
+    return true
+
+func _ci_mm_delta(a: Image,b: Image) -> float:
+    var total:=0.0
+    for y in range(64,192):
+        for x in range(64,192):
+            var ca:=a.get_pixel(x,y)
+            var cb:=b.get_pixel(x,y)
+            total+=absf(ca.r-cb.r)+absf(ca.g-cb.g)+absf(ca.b-cb.b)
+    return total/(128.0*128.0*3.0)
