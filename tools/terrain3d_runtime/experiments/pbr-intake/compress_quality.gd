@@ -40,10 +40,12 @@ func _initialize() -> void:
 				if candidate.get_format()!=Image.FORMAT_RGBA8:
 					candidate.convert(Image.FORMAT_RGBA8)
 				var decoded:=candidate.get_data()
-				if decoded.size()!=raw.size():
-					push_error("TF_COMPRESS_FAIL decoded size "+name)
-					quit(1)
-					return
+				if decoded.size()!=raw.size() or candidate.get_size()!=Vector2i(1024,1024):
+					print("TF_COMPRESS_REJECT ",name," compressed_bytes=",bytes," decoded_bytes=",decoded.size()," expected=",raw.size()," size=",candidate.get_size()," format=",candidate.get_format()," levels=",candidate.get_mipmap_count()+1)
+					for level in range(candidate.get_mipmap_count()+1):
+						print("TF_COMPRESS_OFFSET ",name," level=",level," offset=",candidate.get_mipmap_offset(level))
+					# Keep rejected compressed candidate for diagnosis, not runtime.
+					continue
 				var f:=FileAccess.open(output.path_join(name+".rgba8"),FileAccess.WRITE)
 				if f==null:
 					quit(1)

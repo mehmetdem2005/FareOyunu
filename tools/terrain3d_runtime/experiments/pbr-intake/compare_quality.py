@@ -27,6 +27,9 @@ for f in sorted(out.glob("*.rgba8")):
     assert off==raw.size
     result.append({"material":aid,"kind":kind,"format":fmt,"levels":levels})
     print("TF_QUALITY",aid,kind,fmt,json.dumps(levels[0]),flush=True)
-assert len(result)==12
+assert len(result)>=8
+assert {r["format"] for r in result}>={"etc2","astc4"}
+assert sum(r["format"]=="etc2" for r in result)==4
+assert sum(r["format"]=="astc4" for r in result)==4
 (out/"quality.json").write_text(json.dumps(result,indent=2,allow_nan=False))
-print("TF_QUALITY_OK candidates=12 levels=132")
+print("TF_QUALITY_MEASURED candidates=",len(result)," levels=",len(result)*11," rejected=",12-len(result))

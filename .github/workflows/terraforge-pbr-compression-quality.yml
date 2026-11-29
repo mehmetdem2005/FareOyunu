@@ -32,7 +32,7 @@ jobs:
           printf '[application]\nconfig/name="PBR compression quality"\n[rendering]\nrenderer/rendering_method="mobile"\nrenderer/rendering_method.mobile="mobile"\n' > "$RUNNER_TEMP/quality-project/project.godot"
           cp tools/terrain3d_runtime/experiments/pbr-intake/compress_quality.gd "$RUNNER_TEMP/quality-project/"
           godot --headless --path "$RUNNER_TEMP/quality-project" --script res://compress_quality.gd -- "$RUNNER_TEMP/pbr" "$RUNNER_TEMP/quality" 2>&1 | tee "$RUNNER_TEMP/quality.log"
-          test "$(grep -c '^TF_COMPRESS_OK' "$RUNNER_TEMP/quality.log")" -eq 12
+          test "$(grep -Ec '^TF_COMPRESS_(OK|REJECT)' "$RUNNER_TEMP/quality.log")" -eq 12
           ! grep -Eq 'SCRIPT ERROR:|Parse Error:|TF_COMPRESS_FAIL' "$RUNNER_TEMP/quality.log"
           python tools/terrain3d_runtime/experiments/pbr-intake/compare_quality.py "$RUNNER_TEMP/pbr" "$RUNNER_TEMP/quality"
       - uses: actions/upload-artifact@v4

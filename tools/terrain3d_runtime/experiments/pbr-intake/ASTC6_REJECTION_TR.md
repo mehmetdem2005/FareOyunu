@@ -1,0 +1,2 @@
+# ASTC6 diagnostic
+46289711752 ETC2 and ASTC4 first chain encode/decode succeeded; ASTC6 full-chain decode returned wrong size. Do not crop or reinterpret packed bytes. Record actual format/size/offsets, reject each malformed candidate, continue independent quality measurements for ETC2 and ASTC4 (all 8 required). ASTC6 remains rejected if invalid. Workflow success means measurements completed, not ASTC6 approval. No runtime change.
