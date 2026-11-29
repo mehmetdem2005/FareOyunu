@@ -19,17 +19,23 @@ jobs:
         run: python build_gpu_fixture.py "$RUNNER_TEMP/pbr"
       - uses: solarlabyrinth/action-setup-godot@v3
         with:
-          version: 4.7.2-stable
+          version: 4.8-rc1
           export-templates: false
           name: godot
-      - run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers vulkan-tools
       - name: Verify real mip resources and texture arrays (Mobile Vulkan software device, not Android)
         shell: bash
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
-          VK_DRIVER_FILES: /usr/share/vulkan/icd.d/lvp_icd.x86_64.json
         run: |
           set -euo pipefail
+          godot --version | tee "$RUNNER_TEMP/version.log"
+          grep -E '^4[.]8([.]0)?[.]rc1' "$RUNNER_TEMP/version.log"
+          icd="$(find /usr/share/vulkan/icd.d -maxdepth 1 -name 'lvp_icd*.json' -print -quit)"
+          test -n "$icd" && test -s "$icd"
+          export VK_DRIVER_FILES="$icd"
+          xvfb-run -a vulkaninfo --summary | tee "$RUNNER_TEMP/vulkaninfo.log"
+          grep -q VK_KHR_surface "$RUNNER_TEMP/vulkaninfo.log"
           project="$RUNNER_TEMP/gpu-project"
           mkdir -p "$project"
           printf '[application]\nconfig/name="PBR array gate"\n' > "$project/project.godot"
@@ -38,4 +44,4 @@ jobs:
           test "$(grep -c '^TF_MIPS_GODOT_OK' "$RUNNER_TEMP/mips.log")" -eq 4
           xvfb-run -a godot --path "$project" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --script res://verify_gpu_array.gd -- "$RUNNER_TEMP/pbr" 2>&1 | tee "$RUNNER_TEMP/gpu.log"
           test "$(grep -c '^TF_GPU_ARRAY_OK' "$RUNNER_TEMP/gpu.log")" -eq 2
-          ! grep -Eq 'SCRIPT ERROR:|Parse Error:|TF_GPU_ARRAY_FAIL' "$RUNNER_TEMP/gpu.log"
+          ! grep -Eq 'SCRIPT ERROR:|Parse Error:|TF_GPU_ARRAY_FAIL|switching to OpenGL|Required Vulkan instance extension' "$RUNNER_TEMP/gpu.log"

@@ -5,6 +5,10 @@ func fail(message: String) -> void:
 	quit(1)
 
 func _initialize() -> void:
+	if RenderingServer.get_current_rendering_method()!="mobile" or RenderingServer.get_current_rendering_driver_name()!="vulkan" or RenderingServer.get_rendering_device()==null:
+		fail("not actual Mobile Vulkan")
+		return
+	print("TF_GPU_RENDERER_OK method=mobile driver=vulkan")
 	var args:=OS.get_cmdline_user_args()
 	if args.size()!=1:
 		fail("args")
