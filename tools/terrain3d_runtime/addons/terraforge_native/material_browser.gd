@@ -56,7 +56,8 @@ func _ready() -> void:
 	category_select.item_selected.connect(select_category)
 	material_select.item_selected.connect(select_material)
 	if not categories.is_empty():
-		select_category(0)
+		category_select.select(0)
+		detail.text="Materyal seçmek için paneli aç."
 	else:
 		detail.text="Materyal kataloğu bulunamadı."
 
@@ -100,7 +101,8 @@ func select_material(index: int) -> void:
 	var path:=ROOT.path_join(str(categories[category]["id"])).path_join(id).path_join("preview.png")
 	# Only decode one small preview. No full GPU array or downloads.
 	if FileAccess.file_exists(path):
-		var image:=Image.load_from_file(path)
+		var source:=ResourceLoader.load(path,"Texture2D",ResourceLoader.CACHE_MODE_IGNORE) as Texture2D
+		var image: Image=source.get_image() if source!=null else null
 		if image!=null and not image.is_empty():
 			if image.get_size()!=Vector2i(128,128):
 				image.resize(128,128,Image.INTERPOLATE_LANCZOS)

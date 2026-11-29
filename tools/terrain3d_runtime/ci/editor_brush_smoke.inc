@@ -248,6 +248,9 @@ func _ci_editor_brush_smoke() -> void:
         push_error("NATIVE_EDITOR_BRUSH_FAIL: material settings")
         get_tree().quit(1)
         return
+    # Exercise real frames with the native arrays visible before clearing.
+    for frame in range(8):
+        await get_tree().process_frame
     _clear_material_preview()
     if int(native_material.call("get_shader_param","tf_pbr_preview_slot"))!=-1:
         push_error("NATIVE_EDITOR_BRUSH_FAIL: material preview clear")
