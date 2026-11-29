@@ -1,7 +1,7 @@
 name: TerraForge Godot 4.8 packaged PBR library
 on:
   push:
-    branches: [fix/terraforge-pbr-channel-preview]
+    branches: [fix/terraforge-rf-mobile-packed, fix/terraforge-pbr-channel-preview]
     paths: ["tools/terrain3d_runtime/**", "addons/terra_forge/**", ".github/workflows/terrain3d-play-package.yml"]
   workflow_dispatch:
 permissions:
