@@ -74,10 +74,13 @@ var _drop_poll_us := 0
 var _drop_sync_us := 0
 var _drop_taken_age_us := 0
 var _drop_canceled := 0
+var _drop_follow_age_us := 0
+var _drop_follow_error_m := -1.0
+var _drop_follow_commits := 0
 var _drop_advanced_us := 0
 var _drop_status_us := 0
 const DROP_LIMIT := 3600
-const DROP_COLUMNS := ["t_us","frame_interval_us","plugin_process_us","input_count","input_us","ray_count","ray_us","ray_max_us","pump_us","advanced_poll_us","status_us","native_write_count","native_write_us","publish_cpu_us","layer_bytes_est","changed_samples","history_merge_us","tool","radius_m","stroke_active","worker_busy","brush_enabled","pending_dabs","draw_calls","render_objects","physics_process_s","dispatch_us","poll_us","sync_dab_us","queue_oldest_age_us","queue_taken_age_us","canceled_dabs","native_validate_us","native_pixel_us","worker_poll_join_us","snapshot_verify_us","commit_us","worker_compute_us"]
+const DROP_COLUMNS := ["t_us","frame_interval_us","plugin_process_us","input_count","input_us","ray_count","ray_us","ray_max_us","pump_us","advanced_poll_us","status_us","native_write_count","native_write_us","publish_cpu_us","layer_bytes_est","changed_samples","history_merge_us","tool","radius_m","stroke_active","worker_busy","brush_enabled","pending_dabs","draw_calls","render_objects","physics_process_s","dispatch_us","poll_us","sync_dab_us","queue_oldest_age_us","queue_taken_age_us","canceled_dabs","native_validate_us","native_pixel_us","worker_poll_join_us","snapshot_verify_us","commit_us","worker_compute_us","follow_offer_to_commit_us_max","follow_world_error_m_max","follow_commits"]
 var _touch_index := -1
 var _multi_touch := false
 var _corridor_points: Array[Vector2] = []
@@ -379,7 +382,7 @@ func _process(delta: float) -> void:
     _drop_previous_frame=started
     _process_body(delta)
     var process_us := Time.get_ticks_usec()-started
-    _drop_rows.append([started-_drop_started,interval,process_us,_drop_input_count,_drop_input_us,_drop_ray_count,_drop_ray_us,_drop_ray_max_us,_drop_pump_us,_drop_advanced_us,_drop_status_us,_brush.trace_write_count,_brush.trace_write_us,_brush.trace_publish_us,_brush.trace_payload_bytes,_brush.trace_samples,_brush.trace_history_us,_corridor_tool,_corridor_radius,int(_stroke_active),int(_brush.advanced_busy()),int(_brush_button.button_pressed),_stroke_sampler.pending_count(),int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS),_drop_dispatch_us,_drop_poll_us,_drop_sync_us,_stroke_sampler.oldest_age_us(),_drop_taken_age_us,_drop_canceled,_brush.trace_validate_us,_brush.trace_pixel_us,_brush.trace_join_us,_brush.trace_verify_us,_brush.trace_commit_us,_brush.trace_worker_us])
+    _drop_rows.append([started-_drop_started,interval,process_us,_drop_input_count,_drop_input_us,_drop_ray_count,_drop_ray_us,_drop_ray_max_us,_drop_pump_us,_drop_advanced_us,_drop_status_us,_brush.trace_write_count,_brush.trace_write_us,_brush.trace_publish_us,_brush.trace_payload_bytes,_brush.trace_samples,_brush.trace_history_us,_corridor_tool,_corridor_radius,int(_stroke_active),int(_brush.advanced_busy()),int(_brush_button.button_pressed),_stroke_sampler.pending_count(),int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS),_drop_dispatch_us,_drop_poll_us,_drop_sync_us,_stroke_sampler.oldest_age_us(),_drop_taken_age_us,_drop_canceled,_brush.trace_validate_us,_brush.trace_pixel_us,_brush.trace_join_us,_brush.trace_verify_us,_brush.trace_commit_us,_brush.trace_worker_us,_drop_follow_age_us,_drop_follow_error_m,_drop_follow_commits])
     _reset_drop_counters()
     if _drop_rows.size()>=DROP_LIMIT or started-_drop_started>=30000000:
         _stop_drop_trace()
@@ -396,6 +399,9 @@ func _reset_drop_counters() -> void:
     _drop_sync_us=0
     _drop_taken_age_us=0
     _drop_canceled=0
+    _drop_follow_age_us=0
+    _drop_follow_error_m=-1.0
+    _drop_follow_commits=0
     _drop_advanced_us=0
     _drop_status_us=0
     _brush.reset_trace_counters()
@@ -412,7 +418,7 @@ func _start_drop_trace() -> void:
     _drop_started=Time.get_ticks_usec()
     _drop_previous_frame=0
     _reset_drop_counters()
-    _drop_meta={"schema":2,"device":OS.get_model_name(),"os":OS.get_name(),"godot":Engine.get_version_info(),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":str(get_editor_interface().get_editor_viewport_3d(0).size),"scene":str(get_editor_interface().get_edited_scene_root().scene_file_path) if get_editor_interface().get_edited_scene_root()!=null else ""}
+    _drop_meta={"schema":3,"device":OS.get_model_name(),"os":OS.get_name(),"godot":Engine.get_version_info(),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":str(get_editor_interface().get_editor_viewport_3d(0).size),"scene":str(get_editor_interface().get_edited_scene_root().scene_file_path) if get_editor_interface().get_edited_scene_root()!=null else ""}
     if is_instance_valid(_active):
         _drop_meta["spacing"]=_active.get("vertex_spacing")
         _drop_meta["region_size"]=_active.call("get_region_size")
@@ -433,7 +439,7 @@ func _stop_drop_trace() -> String:
     if file==null:
         push_warning("TerraForge drop trace write failed: "+error_string(FileAccess.get_open_error()))
         return ""
-    file.store_string(JSON.stringify({"meta":_drop_meta,"columns":DROP_COLUMNS,"rows":_drop_rows,"notes":"Frame callback intervals, not GPU timings; event counters may precede frame, render/physics monitors editor-wide and may lag. Native upload bytes estimated. Trace overhead nonzero."}))
+    file.store_string(JSON.stringify({"meta":_drop_meta,"columns":DROP_COLUMNS,"rows":_drop_rows,"notes":"Frame callback intervals, not GPU timings; event counters may precede frame, render/physics monitors editor-wide and may lag. Native upload bytes estimated. Trace overhead nonzero. Follow age is accepted world-point to CPU commit, not hardware touch/display latency; world error uses latest accepted hit, not screen pixels."}))
     file.close()
     print("TerraForge drop trace: "+ProjectSettings.globalize_path(path))
     _set_status("Drop kaydı kaydedildi: "+path.get_file())
@@ -986,12 +992,35 @@ func _offer_basic(point: Vector2) -> void:
 
 # Only chain a new async capture after a cheap completed commit. Never
 # apply a second dab in the same pump; preserve exact sampled path.
+# Conservative upper bound including the smoothing halo and SAT border.
+# Keep the exact same native filter, only avoid worker round trip for tiny
+# interactive footprints. FIFO replay stays on the reference worker path.
+static func _small_smooth_sync(radius: float, spacing: float, mode: int) -> bool:
+    if not is_finite(radius) or radius<=0.0 or not is_finite(spacing) or spacing<0.25 or mode<0 or mode>2:
+        return false
+    var r:=radius/spacing
+    var broad:=maxi(1,roundi(r*0.35))
+    var fine:=maxi(1,roundi(minf(1.0,radius)/spacing))
+    var passes:=maxi(1,roundi(float(broad)/sqrt(2.0)))
+    var k:=broad if mode==0 else (fine+2*passes if mode==1 else fine)
+    var side:=ceilf(2.0*r)+3.0+2.0*k
+    return side*side<=1024.0
+
+func _trace_follow_commit() -> void:
+    if not _drop_active or not _stroke_sampler.is_live() or _stroke_sampler.live_taken_at_us<=0:
+        return
+    _drop_follow_age_us=maxi(_drop_follow_age_us,Time.get_ticks_usec()-_stroke_sampler.live_taken_at_us)
+    _drop_follow_error_m=maxf(_drop_follow_error_m,_stroke_sampler.live_commit_distance_m())
+    _drop_follow_commits+=1
+
 func _basic_async_required() -> bool:
     if not is_instance_valid(_active):
         return false
     var spacing := float(_active.get("vertex_spacing"))
     var side := 2.0*_corridor_radius/maxf(spacing,0.25)+2.0
-    return _corridor_tool==2 or side*side>=16384.0
+    if _corridor_tool==2:
+        return not (_stroke_sampler.is_live() and _small_smooth_sync(_corridor_radius,spacing,_smooth_mode_at_press))
+    return side*side>=16384.0
 
 static func _can_chain_basic(elapsed_us: int, budget_us: int, pending: int, async_required: bool) -> bool:
     return elapsed_us>=0 and elapsed_us<budget_us and pending>0 and async_required
@@ -1029,6 +1058,7 @@ func _pump_basic(chain_budget_us: int = BASIC_CHAIN_BUDGET_US) -> void:
         else:
             _basic_dabs+=1
             _changed_count+=_brush.last_changed_cells
+            _trace_follow_commit()
         _last_input_result="Fırça: %d örnek bekliyor." % _stroke_sampler.pending_count()
         _set_status(_last_input_result)
         if _stroke_active and _can_chain_basic(Time.get_ticks_usec()-poll_started,chain_budget_us,_stroke_sampler.pending_count(),_basic_async_required()):
@@ -1068,6 +1098,7 @@ func _pump_basic(chain_budget_us: int = BASIC_CHAIN_BUDGET_US) -> void:
             _last_input_result = error
             _finish_stroke(false)
             return
+        _trace_follow_commit()
         _last_input_result = _basic_error if not _basic_error.is_empty() else "Fırça: %d örnek bekliyor." % _stroke_sampler.pending_count()
     _set_status(_last_input_result)
 
@@ -1176,13 +1207,13 @@ func _paint_at(camera: Camera3D, position: Vector2) -> void:
 # This prevents press+release before the next process frame losing the tap.
 # Smooth and large basic operations remain asynchronous.
 func _pump_first_small_tap() -> void:
-    if not _stroke_active or _corridor_tool not in [0,1,3] or not is_instance_valid(_active) or _basic_dabs!=0 or _stroke_sampler.pending_count()!=1 or _brush.advanced_busy():
+    if not _stroke_active or _corridor_tool not in [0,1,2,3] or not is_instance_valid(_active) or _basic_dabs!=0 or _stroke_sampler.pending_count()!=1 or _brush.advanced_busy():
         return
     var spacing := float(_active.get("vertex_spacing"))
     if not is_finite(spacing) or spacing<0.25:
         return
     var side := ceilf(2.0*_corridor_radius/spacing)+2.0
-    if side*side>1024.0:
+    if side*side>1024.0 or (_corridor_tool==2 and _basic_async_required()):
         return
     _pump_basic()
 

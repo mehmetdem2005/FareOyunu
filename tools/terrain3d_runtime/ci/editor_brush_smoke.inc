@@ -397,6 +397,65 @@ func _ci_editor_brush_smoke() -> void:
         get_tree().quit(1)
         return
     print("NATIVE_EDITOR_FINGER_WORKER_OK discarded=1 committed=1")
+    # Same tiny Smooth transaction on the existing worker and the direct
+    # live path. Restore exact RF after every trial. Report timing only.
+    for follow_mode in range(3):
+        var follow_pos:=Vector2(64,64)
+        var old_plan: Dictionary=data.call("tf_plan_brush",follow_pos,2,1.0,6.0,0.0,follow_mode)
+        # Plant a local non-flat fixture so a successful test cannot be no-op.
+        var fixture: Dictionary=data.call("tf_plan_brush",follow_pos,0,0.75,2.0,0.0)
+        var seed: Dictionary=data.call("tf_write_brush",fixture["changes"])
+        if not str(seed["error"]).is_empty():
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: tiny smooth fixture")
+            get_tree().quit(1)
+            return
+        old_plan=data.call("tf_plan_brush",follow_pos,2,1.0,6.0,0.0,follow_mode)
+        if old_plan["changes"].is_empty() or not _small_smooth_sync(1.0,0.25,follow_mode) or _small_smooth_sync(24.0,0.25,follow_mode):
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: tiny smooth gate")
+            get_tree().quit(1)
+            return
+        var worker_times: Array[int]=[]
+        var direct_times: Array[int]=[]
+        for repetition in range(3):
+            for live in ([false,true] if repetition%2==0 else [true,false]):
+                _brush.begin()
+                _corridor_tool=2
+                _corridor_radius=1.0
+                _corridor_power=6.0
+                _stroke_active=true
+                _smooth_mode.select(follow_mode)
+                _begin_basic(live)
+                _offer_basic(follow_pos)
+                var follow_start:=Time.get_ticks_usec()
+                _pump_first_small_tap()
+                if not live:
+                    _pump_basic()
+                    var deadline:=Time.get_ticks_msec()+10000
+                    while _brush.smooth_busy() and Time.get_ticks_msec()<deadline:
+                        await get_tree().process_frame
+                var elapsed:=Time.get_ticks_usec()-follow_start
+                if _basic_dabs!=1 or _brush.smooth_busy() or _brush.after!=old_plan["changes"]:
+                    push_error("NATIVE_EDITOR_BRUSH_FAIL: tiny smooth exact parity")
+                    get_tree().quit(1)
+                    return
+                if live:
+                    direct_times.append(elapsed)
+                else:
+                    worker_times.append(elapsed)
+                _finish_stroke(true)
+                if _brush.undo()!="Native undo applied.":
+                    push_error("NATIVE_EDITOR_BRUSH_FAIL: tiny smooth undo")
+                    get_tree().quit(1)
+                    return
+        var restored: Dictionary=data.call("tf_write_brush",fixture["originals"])
+        if not str(restored["error"]).is_empty():
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: tiny smooth fixture restore")
+            get_tree().quit(1)
+            return
+        worker_times.sort()
+        direct_times.sort()
+        print("NATIVE_EDITOR_TINY_SMOOTH_OK mode=",follow_mode," worker_wall_us=",worker_times[1]," direct_wall_us=",direct_times[1]," exact=true")
+    _smooth_mode.select(0)
     for release_tool in [0,1,3]:
         _brush.begin()
         _corridor_tool=release_tool
@@ -1382,7 +1441,7 @@ func _ci_editor_brush_smoke() -> void:
         total_commit+=int(trace_row[36])
         total_rays+=int(trace_row[5])
         total_writes+=int(trace_row[11])
-    if total_rays!=15 or total_writes<4 or total_dispatch<=0 or total_commit<=0 or total_cancel<=0 or int(trace_data["meta"]["schema"])!=2:
+    if total_rays!=15 or total_writes<4 or total_dispatch<=0 or total_commit<=0 or total_cancel<=0 or int(trace_data["meta"]["schema"])!=3:
         push_error("NATIVE_EDITOR_BRUSH_FAIL: drop trace counters")
         get_tree().quit(1)
         return

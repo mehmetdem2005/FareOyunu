@@ -22,6 +22,7 @@ var _live_direction_anchor := Vector2.ZERO
 var _live_epoch := 0
 var _live_taken_epoch := 0
 var live_replaced := 0
+var live_taken_at_us := 0
 
 func begin(step_m: float, live: bool = false) -> bool:
     _live=live
@@ -30,6 +31,7 @@ func begin(step_m: float, live: bool = false) -> bool:
     _live_epoch=0
     _live_taken_epoch=0
     live_replaced=0
+    live_taken_at_us=0
     _pending.clear()
     _pending_at.clear()
     last_taken_age_us=0
@@ -103,6 +105,12 @@ func _offer_live(point: Vector2) -> bool:
         _pending_at.append(Time.get_ticks_usec())
     return true
 
+func is_live() -> bool:
+    return _live
+
+func live_commit_distance_m() -> float:
+    return _previous.distance_to(_live_last_taken) if _live and _live_taken and _has_previous else -1.0
+
 func live_should_discard() -> bool:
     # A ray miss or a material turn makes an unfinished old-direction
     # transaction obsolete. Straight-line movement does not starve writes.
@@ -151,6 +159,7 @@ func take_next() -> Vector2:
     var point: Vector2=_pending.pop_front()
     if _live:
         _live_taken=true
+        live_taken_at_us=Time.get_ticks_usec()-last_taken_age_us
         _live_last_taken=point
         _live_taken_epoch=_live_epoch
     return point
