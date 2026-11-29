@@ -23,4 +23,14 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError): plan(g,n,n,1,[(8,8),(8,8)],3,4)
         with self.assertRaises(ValueError): plan(g,n,n,1,[(8,8),(24,8)],3,4,9)
         with self.assertRaises(ValueError): plan(g,n,n,1,[(8,8),(24,8)],30,4)
+    def test_topology_reject(self):
+        n=65; g=[0.]*(n*n)
+        for p in ([(8,8),(24,24),(8,24),(24,8)],[(8,8),(24,8),(10,9)],[(8,8),(24,8),(24,12),(8,12)]):
+            with self.assertRaises(ValueError): plan(g,n,n,1,p,3,8)
+        p=[(8,8),(24,8),(24,24),(40,24)]
+        v=plan(g,n,n,1,p,3,9)
+        self.assertEqual(v[24*n+40],9)
+        self.assertEqual(v[8*n+24],3)
+        self.assertEqual(v[24*n+24],6)
+        self.assertNotIn(8*n+41,v)
 if __name__=="__main__": unittest.main()

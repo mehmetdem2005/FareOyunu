@@ -1,6 +1,29 @@
 """Bounded offline numerical reference. No runtime/editor integration."""
 import math
 
+def _point_segment(p,a,b):
+    dx,dy=b[0]-a[0],b[1]-a[1]
+    t=max(0.,min(1.,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy)))
+    return math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy)
+
+def _segment_distance(a,b,c,d):
+    def cross(p,q,r): return (q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0])
+    if cross(a,b,c)*cross(a,b,d)<0 and cross(c,d,a)*cross(c,d,b)<0:
+        return 0.
+    return min(_point_segment(a,c,d),_point_segment(b,c,d),_point_segment(c,a,b),_point_segment(d,a,b))
+
+def _validate_path(points,radius):
+    # Conservative reference: reject nonadjacent overlapping influence
+    # and near reversals rather than assign conflicting longitudinal heights.
+    for a,b,c in zip(points,points[1:],points[2:]):
+        u=(b[0]-a[0],b[1]-a[1]); v=(c[0]-b[0],c[1]-b[1])
+        if (u[0]*v[0]+u[1]*v[1])/(math.hypot(*u)*math.hypot(*v)) < -0.7071067811865476:
+            raise ValueError("near reversal")
+    for i in range(len(points)-1):
+        for j in range(i+2,len(points)-1):
+            if _segment_distance(points[i],points[i+1],points[j],points[j+1]) < 2*radius:
+                raise ValueError("overlapping path")
+
 def plan(grid, width, height, spacing, points, radius, rise, profile=0):
     if width<1 or height<1 or len(grid)!=width*height or not math.isfinite(spacing) or spacing<=0:
         raise ValueError("grid")
@@ -13,6 +36,7 @@ def plan(grid, width, height, spacing, points, radius, rise, profile=0):
         if d<spacing: raise ValueError("segment")
         seg.append((a,dx,dy,d,length)); length+=d
     if length>256: raise ValueError("length")
+    _validate_path(points,radius)
     x0=max(0,math.floor((min(p[0] for p in points)-radius)/spacing)); x1=min(width-1,math.ceil((max(p[0] for p in points)+radius)/spacing))
     y0=max(0,math.floor((min(p[1] for p in points)-radius)/spacing)); y1=min(height-1,math.ceil((max(p[1] for p in points)+radius)/spacing))
     if (x1-x0+1)*(y1-y0+1)*len(seg)>2_000_000: raise ValueError("work")
