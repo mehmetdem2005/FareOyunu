@@ -456,19 +456,30 @@ func _ci_editor_brush_smoke() -> void:
         direct_times.sort()
         print("NATIVE_EDITOR_TINY_SMOOTH_OK mode=",follow_mode," worker_wall_us=",worker_times[1]," direct_wall_us=",direct_times[1]," exact=true")
     _smooth_mode.select(0)
-    # Measure medium exact Smooth crossover without promoting a bigger
-    # synchronous budget. Same fixture and native histories on both paths.
-    for response_radius: float in [2.0,4.0,6.0,8.0]:
-        for response_mode in range(3):
-            var response_pos:=Vector2(350,350)
-            var response_seed: Dictionary=data.call("tf_plan_brush",response_pos,0,minf(2.0,response_radius*0.5),3.0,0.0)
-            var response_seed_write: Dictionary=data.call("tf_write_brush",response_seed["changes"])
-            if not str(response_seed_write["error"]).is_empty():
-                push_error("NATIVE_EDITOR_BRUSH_FAIL: response fixture")
+    # Dense seam stress: four 512x512 regions meet at (384,384).
+    # Populate the entire maximum halo, not just a sparse center bump.
+    var response_pos:=Vector2(384,384)
+    var response_originals: Dictionary={}
+    var response_values: Dictionary={}
+    for dz in range(-104,105):
+        for dx in range(-104,105):
+            var response_key:=Vector2i(1536+dx,1536+dz)
+            var response_old:=float(data.call("get_height",Vector3(response_key.x*0.25,0,response_key.y*0.25)))
+            if not is_finite(response_old):
+                push_error("NATIVE_EDITOR_BRUSH_FAIL: dense fixture missing region")
                 get_tree().quit(1)
                 return
+            response_originals[response_key]=response_old
+            response_values[response_key]=float(posmod(dx*17+dz*29,19)-9)*0.125
+    var response_seed_write: Dictionary=data.call("tf_write_brush",response_values)
+    if not str(response_seed_write["error"]).is_empty():
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: dense fixture write")
+        get_tree().quit(1)
+        return
+    for response_radius: float in [4.0,8.0,12.0,16.0]:
+        for response_mode in range(3):
             var response_plan: Dictionary=data.call("tf_plan_brush",response_pos,2,response_radius,6.0,0.0,response_mode)
-            if not str(response_plan["error"]).is_empty() or response_plan["changes"].is_empty():
+            if not str(response_plan["error"]).is_empty() or response_plan["changes"].size()<int(PI*pow(response_radius/0.25,2)*0.5):
                 push_error("NATIVE_EDITOR_BRUSH_FAIL: response plan")
                 get_tree().quit(1)
                 return
@@ -517,15 +528,27 @@ func _ci_editor_brush_smoke() -> void:
                         push_error("NATIVE_EDITOR_BRUSH_FAIL: response undo")
                         get_tree().quit(1)
                         return
-            var response_restore: Dictionary=data.call("tf_write_brush",response_seed["originals"])
-            if not str(response_restore["error"]).is_empty():
-                push_error("NATIVE_EDITOR_BRUSH_FAIL: response restore")
-                get_tree().quit(1)
-                return
+            # Full undo must reproduce the dense starting patch before next trial.
+            for response_key: Vector2i in response_plan["changes"]:
+                if float(data.call("get_height",Vector3(response_key.x*0.25,0,response_key.y*0.25)))!=float(response_values[response_key]):
+                    push_error("NATIVE_EDITOR_BRUSH_FAIL: dense undo readback")
+                    get_tree().quit(1)
+                    return
             response_direct.sort()
             response_worker.sort()
             response_pumps.sort()
-            print("NATIVE_EDITOR_SMOOTH_RESPONSE_OK radius=",response_radius," mode=",response_mode," cells=",response_plan["changes"].size()," direct_median_us=",response_direct[1]," direct_max_us=",response_direct[2]," worker_wall_median_us=",response_worker[1]," worker_pump_max_us=",response_pumps[2]," exact=true")
+            print("NATIVE_EDITOR_SMOOTH_DENSE_OK radius=",response_radius," mode=",response_mode," cells=",response_plan["changes"].size()," direct_median_us=",response_direct[1]," direct_max_us=",response_direct[2]," worker_wall_median_us=",response_worker[1]," worker_pump_max_us=",response_pumps[2]," exact=true")
+    var response_restore: Dictionary=data.call("tf_write_brush",response_originals)
+    if not str(response_restore["error"]).is_empty():
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: dense fixture restore")
+        get_tree().quit(1)
+        return
+    for response_key: Vector2i in response_originals:
+        if float(data.call("get_height",Vector3(response_key.x*0.25,0,response_key.y*0.25)))!=float(response_originals[response_key]):
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: dense fixture exact restore")
+            get_tree().quit(1)
+            return
+    print("NATIVE_EDITOR_SMOOTH_DENSE_RESTORE_OK samples=",response_originals.size())
     _smooth_mode.select(0)
     for release_tool in [0,1,3]:
         _brush.begin()
