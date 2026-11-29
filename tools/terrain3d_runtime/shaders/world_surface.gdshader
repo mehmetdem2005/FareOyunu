@@ -54,6 +54,8 @@ uniform float _texture_roughness_mod_array[32];
 uniform float _texture_uv_scale_array[32];
 uniform vec4 _texture_color_array[32];
 uniform highp sampler2DArray _height_maps : filter_nearest, repeat_disable;
+// Experimental transport selector; native binding not enabled yet.
+uniform bool tf_height_tiled = false;
 uniform highp sampler2DArray _control_maps : filter_nearest, repeat_disable;
 uniform highp sampler2DArray _color_maps : source_color, filter_linear_mipmap, repeat_disable;
 uniform highp sampler2DArray _texture_array_albedo : source_color, filter_linear_mipmap, repeat_enable;
@@ -173,11 +175,29 @@ uint tf_unpack_word(vec4 rgba) {
 	return bytes.r | (bytes.g << 8u) | (bytes.b << 16u) | (bytes.a << 24u);
 }
 
+// TF_HEIGHT_TILE_ADDRESS_BEGIN
+// 512x512 authoritative region, 4x 256x256 GPU layers.
+// Legacy/non-512 mapping remains identical. Only valid local coordinates
+// are remapped; existing missing-region policies remain with the caller.
+ivec3 tf_height_coord(ivec3 coord, int region_size, bool tiled) {
+	if (!tiled || region_size != 512 || coord.z < 0 ||
+			coord.x < 0 || coord.y < 0 || coord.x >= 512 || coord.y >= 512) {
+		return coord;
+	}
+	ivec2 tile = coord.xy / 256;
+	return ivec3(coord.xy - tile * 256, coord.z * 4 + tile.y * 2 + tile.x);
+}
+// TF_HEIGHT_TILE_ADDRESS_END
+
+uint tf_height_word(ivec3 coord) {
+	return tf_unpack_word(texelFetch(_height_maps, tf_height_coord(coord, int(_region_size), tf_height_tiled), 0));
+}
+
 float sample_height(ivec3 coord) {
 	if (coord.z < 0 || coord.z >= MAX_REGIONS) {
 		return ground_level;
 	}
-	return uintBitsToFloat(tf_unpack_word(texelFetch(_height_maps, coord, 0)));
+	return uintBitsToFloat(tf_height_word(coord));
 }
 
 uint sample_control(ivec3 coord) {

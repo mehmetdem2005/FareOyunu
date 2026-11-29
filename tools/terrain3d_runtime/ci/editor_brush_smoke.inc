@@ -295,6 +295,52 @@ func _ci_editor_brush_smoke() -> void:
                 get_tree().quit(1)
                 return
         print("NATIVE_EDITOR_RELEASE_STOP_OK tool=",release_tool," pending=0 late_writes=0")
+    # R2b3b: actual native writes drive candidate tile masks. Compare to
+    # independently calculated mask from the exact changed sample dictionary.
+    # No live tiled texture activation in this phase.
+    var dt_cases := [Vector2(200,200),Vector2(192,192),Vector2(256,200),Vector2(256,256),Vector2(210,210),Vector2(200,200)]
+    for dt_case in range(dt_cases.size()):
+        var dt_plan: Dictionary=data.call("tf_plan_brush",dt_cases[dt_case],0,36.0 if dt_case==4 else 2.0,1.0,0.0)
+        if not str(dt_plan["error"]).is_empty() or dt_plan["changes"].is_empty():
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: dirty tile fixture")
+            get_tree().quit(1)
+            return
+        var dt_expected: Dictionary={}
+        for dt_key: Vector2i in dt_plan["changes"]:
+            var dt_loc := Vector2i(floori(float(dt_key.x)/512.0),floori(float(dt_key.y)/512.0))
+            var dt_pixel := Vector2i(posmod(dt_key.x,512),posmod(dt_key.y,512))
+            var dt_slot := floori(float(dt_pixel.y)/256.0)*2+floori(float(dt_pixel.x)/256.0)
+            dt_expected[dt_loc]=int(dt_expected.get(dt_loc,0))|(1<<dt_slot)
+        # Explicitly pre-mark an edited region to prove conservative fallback.
+        var dt_marked: Resource=null
+        if dt_case==0:
+            var dt_loc: Vector2i=dt_expected.keys()[0]
+            dt_marked=data.call("get_region",dt_loc)
+            dt_marked.call("set_edited",true)
+            dt_expected[dt_loc]=15
+        var dt_write: Dictionary=data.call("tf_write_brush",dt_plan["changes"],true,true,true,true,true)
+        var dt_profile: Dictionary=dt_write.get("profile",{})
+        var dt_count := 0
+        for dt_mask in dt_expected.values():
+            for dt_slot in range(4):
+                if int(dt_mask)&(1<<dt_slot):
+                    dt_count+=1
+        if not str(dt_write["error"]).is_empty() or dt_write["actual"]!=dt_plan["changes"] or dt_profile.get("tile_candidate_masks",{})!=dt_expected or int(dt_profile.get("tile_candidate_count",-1))!=dt_count or int(dt_profile.get("tile_candidate_bytes_est",0))!=dt_count*256*256*4:
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: dirty tile mask "+str(dt_profile)+" expected "+str(dt_expected))
+            get_tree().quit(1)
+            return
+        var dt_noop: Dictionary=data.call("tf_write_brush",dt_plan["changes"],true,true,true,true,true)
+        if not str(dt_noop["error"]).is_empty() or not dt_noop["actual"].is_empty() or int(dt_noop["profile"]["tile_candidate_count"])!=0:
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: dirty tile no-op")
+            get_tree().quit(1)
+            return
+        var dt_restore: Dictionary=data.call("tf_write_brush",dt_plan["originals"])
+        if not str(dt_restore["error"]).is_empty() or dt_restore["actual"]!=dt_plan["originals"]:
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: dirty tile restore")
+            get_tree().quit(1)
+            return
+        print("NATIVE_EDITOR_DIRTY_TILE_OK case=",dt_case," regions=",dt_expected.size()," tiles=",dt_count," full_bytes=",dt_profile["layer_bytes_est"]," candidate_bytes=",dt_profile["tile_candidate_bytes_est"])
+    print("NATIVE_EDITOR_DIRTY_TILE_NOOP_OK")
     # R4a: exact union-capacity decisions versus the old complete scan.
     # Synthetic dictionaries exercise both common O(1) and overflow paths.
     var hist_a: Dictionary={}

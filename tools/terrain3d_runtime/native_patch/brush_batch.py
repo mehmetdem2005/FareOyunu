@@ -577,6 +577,8 @@ Dictionary Terrain3DData::tf_write_brush(const Dictionary &values, bool cached, 
 	writes.reserve(values.size());
 	std::array<Terrain3DRegion*,1024> touched{};
 	std::array<Vector2,1024> bounds{};
+	std::array<uint8_t,1024> tile_masks{};
+	const bool tile_layout=_region_size==512;
 	// Transaction-local non-owning pointers: no mutation or thread transfer
 	// during validation. Same RF pixel read/write and exact rollback as before.
 	struct RegionRead {
@@ -664,6 +666,13 @@ Dictionary Terrain3DData::tf_write_brush(const Dictionary &values, bool cached, 
 		if (!touched[index]) {
 			touched[index]=reg;
 			bounds[index]=reg->get_height_range();
+			// Edited before this transaction: source of prior edits unknown.
+			if (reg->is_edited()) tile_masks[index]=15;
+		}
+		if (tile_layout) {
+			const int slot=(pixel.y/256)*2+pixel.x/256;
+			if (slot<0 || slot>=4 || pixel.x<0 || pixel.y<0 || pixel.x>=512 || pixel.y>=512) return out;
+			tile_masks[index]|=uint8_t(1<<slot);
 		}
 		bounds[index].x=std::min(bounds[index].x,real_t(actual));
 		bounds[index].y=std::max(bounds[index].y,real_t(actual));
@@ -705,6 +714,8 @@ Dictionary Terrain3DData::tf_write_brush(const Dictionary &values, bool cached, 
 	bool mesh_target_preserved=false;
 	bool coalesced_publish=false;
 	int uploaded_layers=0;
+	int candidate_tiles=0;
+	Dictionary candidate_masks;
 	if (dirty>0) {
 		// These counters describe expected CPU-side full-layer payload, not
 		// GPU completion. Dirty arrays may rebuild more than the edited layers.
@@ -712,7 +723,15 @@ Dictionary Terrain3DData::tf_write_brush(const Dictionary &values, bool cached, 
 			!_generated_control_maps.is_dirty() && !_generated_color_maps.is_dirty();
 		for (const Vector2i &loc : _region_locations) {
 			const Terrain3DRegion *reg = get_region_ptr(loc);
-			if (reg && reg->is_edited()) ++edited_regions_est;
+			if (reg && reg->is_edited()) {
+				++edited_regions_est;
+				if (tile_layout) {
+					const int index=get_region_map_index(loc);
+					const int mask=index>=0 && index<1024 && touched[index]==reg && tile_masks[index] ? int(tile_masks[index]) : 15;
+					candidate_masks[loc]=mask;
+					for (int slot=0;slot<4;++slot) if (mask & (1<<slot)) ++candidate_tiles;
+				}
+			}
 		}
 		if (incremental_expected)
 			layer_bytes_est = edited_regions_est * int64_t(_region_size) * _region_size * 4;
@@ -751,6 +770,10 @@ Dictionary Terrain3DData::tf_write_brush(const Dictionary &values, bool cached, 
 	profile["edited_regions_est"] = edited_regions_est;
 	profile["incremental_expected"] = incremental_expected;
 	profile["layer_bytes_est"] = layer_bytes_est;
+	// Candidate counters only. Live renderer still uses whole RF regions.
+	profile["tile_candidate_masks"] = candidate_masks;
+	profile["tile_candidate_count"] = candidate_tiles;
+	profile["tile_candidate_bytes_est"] = incremental_expected && tile_layout ? int64_t(candidate_tiles)*256*256*4 : int64_t(0);
 	profile["mesh_target_preserved"] = mesh_target_preserved;
 	profile["coalesced_publish"] = coalesced_publish;
 	profile["uploaded_layers"] = uploaded_layers;
