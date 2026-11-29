@@ -62,7 +62,7 @@ Mevcut 7 LOD teorik örnek aralıkları 25 cm, 50 cm, 1 m, 2 m, 4 m, 8 m, 16 m. 
 **Entegrasyon kapısı (kullanıcı önceliği):** Orijinal kompakt TerraForge paneli pakette bulunmalı ve etkin olmalı. Legacy araçların davranışı korunarak native backend'e bağlanması ve yeni kernel entegrasyonu tamamlanmadan yeni bağımsız UI/araç geliştirmeye geçilmez. Paket düzeltmesi native bağlantı değildir.
 - [x] 1.9.1 (paket ve temel deterministik doğruluk CI geçti; panel/cihaz entegrasyonu açık) Doğal sırt ve vadi şekillendirme.
 - [x] 1.9.2 (temel yerel Thermal/Flow paneli Linux CI geçti; tam hidrolik simülasyon ve cihaz doğrulaması açık) Su aşındırması, tortu birikimi ve bağlantılı vadiler.
-- [ ] 1.9.3–1.9.4 (P1.9.3 kompakt stamp çekirdeği doğruluk testi geçti; editör ve sınırlar açık) Mikro arazi: fare ölçeğinde tümsek, oyuk, hendek ve küçük aşınmalar.
+- [x] 1.9.3–1.9.4 Mikro arazi: native tepe, oyuk, döndürülebilir hendek, krater; CI 46251155543 ve 46252148241 PASS, üretime aktarıldı. Android gecikme doğrulaması açık.
 - [ ] 1.9.5–1.9.6 Bölgesel geçişler: ova, dağ, dik kıyı, yumuşak sahil, doğal biyom sınırları.
 - [ ] 1.9.7–1.9.8 Genel amaçlı arazi oluşturma: farklı harita boyutları ve biçimlerinde yeniden kullanılabilir üretim/şekillendirme iş akışı; dört ada yalnız isteğe bağlı doğrulama örneği.
 Geometri fazı yalnız tekrar kullanılabilir terrain araçları içindir; boya ayrı faz. Test dünyası veya dört ada nihai içerik üretimi değildir.

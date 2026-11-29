@@ -12,7 +12,7 @@ func _ci_editor_brush_smoke() -> void:
     if OS.get_environment("TF_EDITOR_REOPEN")=="1":
         await _ci_verify_reopened()
         return
-    if _tool_select.get_item_text(0)!="Yükselt" or _tool_select.get_item_text(8)!="Aşındır" or _weather_mode.get_item_text(1)!="Su Aşınması" or _tool_select.get_item_text(4)!="Dağ Sırtı" or _tool_help.text.is_empty() or not _tool_select.is_item_disabled(6) or _tool_select.is_item_disabled(7):
+    if _tool_select.get_item_text(0)!="Yükselt" or _tool_select.get_item_text(8)!="Aşındır" or _weather_mode.get_item_text(1)!="Su Aşınması" or _tool_select.get_item_text(4)!="Dağ Sırtı" or _tool_help.text.is_empty() or _tool_select.is_item_disabled(6) or _tool_select.is_item_disabled(7):
         push_error("NATIVE_EDITOR_BRUSH_FAIL: Turkish labels / tool IDs")
         get_tree().quit(1)
         return
@@ -107,6 +107,47 @@ func _ci_editor_brush_smoke() -> void:
         get_tree().quit(1)
         return
     print("NATIVE_EDITOR_STAMP_SHAPES_OK rotated90_exact=true crater_berm=true samples45=",h45["changes"].size())
+    # Ramp: centerline, shoulder, boundary, cross-region and release/undo.
+    var ramp_a:=Vector2(124,48)
+    var ramp_b:=Vector2(132,48)
+    var ramp_plan: Dictionary=data.call("tf_plan_ramp",ramp_a,ramp_b,2.0,4.0)
+    if not str(ramp_plan["error"]).is_empty():
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: ramp plan")
+        get_tree().quit(1)
+        return
+    var ramp_keys: Dictionary=ramp_plan["changes"]
+    if float(ramp_keys.get(Vector2i(512,192),0.0))!=2.0 or float(ramp_keys.get(Vector2i(528,192),0.0))!=4.0 or float(ramp_keys.get(Vector2i(512,196),0.0))!=1.0 or ramp_keys.has(Vector2i(512,200)):
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: ramp geometry")
+        get_tree().quit(1)
+        return
+    _brush.begin()
+    _corridor_tool=6
+    _corridor_radius=2.0
+    _ramp_rise_at_press=4.0
+    _corridor_points.assign([ramp_a,ramp_b])
+    _stroke_active=true
+    _finish_stroke(false)
+    if float(data.call("get_height",Vector3(128,0,48)))!=0.0:
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: ramp cancel")
+        get_tree().quit(1)
+        return
+    _brush.begin()
+    _corridor_tool=6
+    _corridor_radius=2.0
+    _ramp_rise_at_press=4.0
+    _corridor_points.assign([ramp_a,ramp_b])
+    _stroke_active=true
+    _finish_stroke(true)
+    if float(data.call("get_height",Vector3(128,0,48)))!=2.0 or float(data.call("get_height",Vector3(132,0,48)))!=4.0 or _brush.undo()!="Native undo applied." or float(data.call("get_height",Vector3(128,0,48)))!=0.0 or _brush.redo()!="Native redo applied." or _brush.undo()!="Native undo applied.":
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: ramp history")
+        get_tree().quit(1)
+        return
+    var ramp_bad: Dictionary=data.call("tf_plan_ramp",ramp_a,ramp_a+Vector2(30,0),2.0,4.0)
+    if str(ramp_bad["error"]).is_empty():
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: ramp bound")
+        get_tree().quit(1)
+        return
+    print("NATIVE_EDITOR_RAMP_OK samples=",ramp_keys.size()," center=2 shoulder=1 end=4")
     var center := Vector3(64,0,64)
     var hit: Vector3 = _active.call("get_intersection",center+Vector3.UP*20.0,Vector3.DOWN,false)
     if not hit.is_finite() or hit.distance_to(center)>0.01:

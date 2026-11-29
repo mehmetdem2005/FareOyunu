@@ -1,0 +1,3 @@
+P1.9.5a candidate from production cd6b5a7. Restore inactive Ramp tool, start/end drag, signed relative rise, compact smooth side/end caps, native sparse exact RF transactions, one release, no extra worker. Limits: 2–24m length, radius <=7m, 8192 bounding cells, >=2 samples per radius; reject invalid endpoints, skip missing/hole samples. Straight ramp, not coastline/biome solver. CI center/shoulder/boundary, cross seam, cancel, undo/redo, invalid length. Pending. 25/43 technical, 18 remaining. Device latency and GPU A/B pending.
+
+Independent CI 46253293789 passed. Integrated onto finger-follow 19a9eed, production CI 46266379606/618 passed. Combined ramp + sweep + tiny Smooth gate pending. No larger synchronous Smooth budget. Android latency unverified.
