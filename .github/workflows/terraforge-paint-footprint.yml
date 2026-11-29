@@ -1,0 +1,30 @@
+name: TerraForge paint footprint isolated
+on:
+  push:
+    branches: [experiment/terraforge-paint-footprint]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  footprint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.8-rc1
+          export-templates: false
+          name: godot
+      - name: Pure deterministic footprint and live input contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          project="$RUNNER_TEMP/paint-footprint"
+          mkdir -p "$project/addons/terraforge_native" "$project/ci"
+          printf '[application]\nconfig/name="Paint footprint test"\n' > "$project/project.godot"
+          cp tools/terrain3d_runtime/addons/terraforge_native/paint_footprint.gd tools/terrain3d_runtime/addons/terraforge_native/native_stroke_sampler.gd "$project/addons/terraforge_native/"
+          cp tools/terrain3d_runtime/ci/test_paint_footprint.gd "$project/ci/"
+          timeout 30s godot --headless --path "$project" --script res://ci/test_paint_footprint.gd 2>&1 | tee "$RUNNER_TEMP/footprint.log"
+          grep -q '^TF_PAINT_FOOTPRINT_OK' "$RUNNER_TEMP/footprint.log"
+          if grep -Eq 'SCRIPT ERROR:|Parse Error:|TF_PAINT_FOOTPRINT_FAIL' "$RUNNER_TEMP/footprint.log"; then exit 1; fi

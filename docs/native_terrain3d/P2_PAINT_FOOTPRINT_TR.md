@@ -1,0 +1,2 @@
+# Pure paint footprint
+Independent of pending GPU dirty candidate. Deterministic disk/capsule grid sampling, exact seam and negative coordinates, max4096 cells/16384 candidates, reject oversized atomically. Existing newest-only live sampler certifies straight sweeps; turn, ray break, release cannot bridge. Headless pure algorithm test, no actual touch UI or GPU performance. Provisional limits consistent with existing control transaction MAX_CELLS. UI must expose or partition large radii before integration. No production changes.
