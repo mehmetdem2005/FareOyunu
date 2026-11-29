@@ -1,0 +1,2 @@
+# 4.8 material browser integration candidate
+4.7.2 GL browser 46284206847 PASS 5/5, six categories, lazy selection. This is not Mobile evidence. Combine browser with isolated 4.8 candidate, preserve strict Vulkan renderer and previous gates. No production promotion until Mobile passes. No material assignment or GPU array acceptance yet. 20 source materials and Image .res chains already verified separately. Active 4.8 base CI not canceled. No Android FPS claim.
