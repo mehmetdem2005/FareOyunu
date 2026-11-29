@@ -1,7 +1,7 @@
 name: TerraForge Godot 4.8 packaged PBR library
 on:
   push:
-    branches: [experiment/terraforge-paint-dirty-regions]
+    branches: [experiment/terraforge-paint-live-ui]
     paths: ["tools/terrain3d_runtime/**", "addons/terra_forge/**", ".github/workflows/terrain3d-play-package.yml"]
   workflow_dispatch:
 permissions:
@@ -306,6 +306,7 @@ jobs:
           grep -q 'NATIVE_EDITOR_PBR_CHANNELS_OK' "$RUNNER_TEMP/native-editor-brush.log"
           grep -q 'NATIVE_EDITOR_CONTROL_PAINT_OK' "$RUNNER_TEMP/native-editor-brush.log"
           grep -q 'NATIVE_EDITOR_CONTROL_DIRTY_OK' "$RUNNER_TEMP/native-editor-brush.log"
+          grep -q 'NATIVE_EDITOR_PAINT_LIVE_OK' "$RUNNER_TEMP/native-editor-brush.log"
           grep -q 'NATIVE_EDITOR_CONTROL_SURFACE_OK' "$RUNNER_TEMP/native-editor-brush.log"
           grep -q 'NATIVE_EDITOR_CONTROL_PERSIST_READY' "$RUNNER_TEMP/native-editor-brush.log"
           grep -q 'NATIVE_EDITOR_SAFE_LIGHT_OK' "$RUNNER_TEMP/native-editor-brush.log"

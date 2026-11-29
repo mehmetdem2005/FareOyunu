@@ -5,6 +5,14 @@ extends EditorPlugin
 const Brush = preload("res://addons/terraforge_native/native_brush.gd")
 var _brush := Brush.new()
 const StrokeSampler = preload("res://addons/terraforge_native/native_stroke_sampler.gd")
+const PaintFootprint = preload("res://addons/terraforge_native/paint_footprint.gd")
+const PaintControl = preload("res://addons/terraforge_native/control_paint.gd")
+const PaintHistory = preload("res://addons/terraforge_native/paint_stroke_history.gd")
+var _paint_history:=PaintHistory.new()
+var _paint_slot: int=-1
+var _paint_slot_at_press: int=-1
+var _paint_dabs:=0
+var _paint_stopped:=false
 var _stroke_sampler := StrokeSampler.new()
 var _basic_accepting := false
 var _basic_dabs := 0
@@ -164,9 +172,9 @@ func _enter_tree() -> void:
     label.text = "Araç"
     tool_row.add_child(label)
     _tool_select = OptionButton.new()
-    for tool_name in ["Yükselt", "Alçalt", "Yumuşat", "Düzleştir", "Dağ Sırtı", "Vadi", "Rampa", "Şekil Bas", "Aşındır"]:
+    for tool_name in ["Yükselt", "Alçalt", "Yumuşat", "Düzleştir", "Dağ Sırtı", "Vadi", "Rampa", "Şekil Bas", "Aşındır", "Materyal Boya"]:
         _tool_select.add_item(tool_name)
-    var tool_tips := ["Yüzeyi yükselt.", "Yüzeyi alçalt.", "Yükseklik geçişlerini yumuşat.", "Başlangıç yüksekliğine doğru düzleştir.", "Hat çiz; bırakınca dağ sırtı oluşur.", "Hat çiz; bırakınca vadi açılır.", "Başlangıçtan bitişe düz eğim; bırakınca uygula. En fazla 24 m uzunluk, 7 m yarıçap.", "Tek dokunuşla tepe, oyuk veya hendek; yarıçap en fazla 7 m.", "Yamaç veya su aşınması; dokun ve bırak."]
+    var tool_tips := ["Yüzeyi yükselt.", "Yüzeyi alçalt.", "Yükseklik geçişlerini yumuşat.", "Başlangıç yüksekliğine doğru düzleştir.", "Hat çiz; bırakınca dağ sırtı oluşur.", "Hat çiz; bırakınca vadi açılır.", "Başlangıçtan bitişe düz eğim; bırakınca uygula. En fazla 24 m uzunluk, 7 m yarıçap.", "Tek dokunuşla tepe, oyuk veya hendek; yarıçap en fazla 7 m.", "Yamaç veya su aşınması; dokun ve bırak.", "Materyali önizle, sonra arazide boya. Yarıçap en fazla 4 m. Bu araçta geri al/yinele boyama geçmişini kullanır."]
     for i in range(tool_tips.size()):
         _tool_select.get_popup().set_item_tooltip(i,tool_tips[i])
     _tool_select.item_selected.connect(_on_tool_changed)
@@ -383,6 +391,7 @@ func _apply_material_preview(category: String,id: String,meters: float,depth: fl
         return
     var result: String=preload("res://addons/terraforge_native/material_slot.gd").apply(_active,category,id,meters,depth,rough)
     if result.is_empty():
+        _paint_slot=int(_active.get("material").call("get_shader_param","tf_pbr_preview_slot"))
         _set_material_preview_channel(_material_browser.channel_select.selected,_material_browser.relief_box.value)
     _material_browser.detail.text=result if not result.is_empty() else "Native PBR önizleme açık: "+id
 
@@ -533,6 +542,7 @@ func _process_body(_delta: float) -> void:
     # Never catch up by executing multiple expensive dabs in one frame.
     var pump_started := Time.get_ticks_usec() if _drop_active else 0
     _pump_basic()
+    _pump_paint()
     if _drop_active:
         _drop_pump_us+=Time.get_ticks_usec()-pump_started
     var now := Time.get_ticks_msec()
@@ -772,6 +782,8 @@ func _set_active(node: Node3D) -> void:
         return
     _finish_stroke()
     _active = node
+    _paint_history.reset()
+    _paint_slot=-1
     _brush.attach(node)
     if is_instance_valid(node) and str(node.get("data_directory")).is_empty():
         if not _ensure_data_directory(node):
@@ -1016,7 +1028,10 @@ func _undo() -> void:
         return
     _finish_stroke()
     if is_instance_valid(_active):
-        _set_status(_brush.undo())
+        if _tool_select.selected==9:
+            _paint_undo_redo(true)
+        else:
+            _set_status(_brush.undo())
 
 func _redo() -> void:
     if _brush.advanced_busy():
@@ -1027,7 +1042,10 @@ func _redo() -> void:
         return
     _finish_stroke()
     if is_instance_valid(_active):
-        _set_status(_brush.redo())
+        if _tool_select.selected==9:
+            _paint_undo_redo(false)
+        else:
+            _set_status(_brush.redo())
 
 func _run_self_test() -> void:
     if not is_instance_valid(_active):
@@ -1181,6 +1199,10 @@ func _pump_basic(chain_budget_us: int = BASIC_CHAIN_BUDGET_US) -> void:
     _set_status(_last_input_result)
 
 func _finish_stroke(apply_path: bool = false) -> void:
+    if _stroke_active and _corridor_tool==9:
+        _stroke_sampler.cancel()
+        var painted:=_paint_history.finish()
+        _set_status("Boyama durdu: %d hücre." % painted)
     if _stroke_active and _is_basic():
         var dropped := _stroke_sampler.pending_count()
         if _brush.smooth_busy():
@@ -1292,7 +1314,7 @@ func _paint_at(camera: Camera3D, position: Vector2) -> void:
     if not hit.is_finite() or absf(hit.x)>1e8 or absf(hit.y)>1e8 or absf(hit.z)>1e8:
         if _corridor_tool in [4,5,6,7,8]:
             _corridor_error = "Path left editable surface; action cancelled."
-        elif _is_basic():
+        elif _is_basic() or _corridor_tool==9:
             _stroke_sampler.break_path()
         _last_input_result = "Input received; terrain ray missed."
         _set_status(_last_input_result)
@@ -1319,7 +1341,9 @@ func _paint_at(camera: Camera3D, position: Vector2) -> void:
     if _corridor_tool in [4,5]:
         _collect_corridor(hit)
         return
-    if _is_basic():
+    if _corridor_tool==9:
+        _stroke_sampler.offer(Vector2(hit.x,hit.z))
+    elif _is_basic():
         _offer_basic(Vector2(hit.x,hit.z))
 
 # A bounded first small basic dab may run inside the press event itself.
@@ -1352,9 +1376,15 @@ func _start_stroke(camera: Camera3D, position: Vector2) -> void:
     _ramp_profile_at_press = _ramp_profile.selected
     _ramp_curve_at_press = _ramp_curve.button_pressed
     _stroke_active = true
-    if _is_basic():
+    if _corridor_tool==9:
+        if not _begin_paint():
+            _finish_stroke(false)
+            return
+    elif _is_basic():
         _begin_basic(true)
     _paint_at(camera,position)
+    if _corridor_tool==9:
+        _pump_paint()
     _pump_first_small_tap()
 
 func _trace_ray(origin: Vector3, direction: Vector3) -> Vector3:
@@ -1383,7 +1413,7 @@ func _forward_3d_gui_input(camera: Camera3D, event: InputEvent) -> int:
 
 # Release guard outside the viewport, for continuous brushes only.
 func _input(event: InputEvent) -> void:
-    if not _stroke_active or not _is_basic():
+    if not _stroke_active or (not _is_basic() and _corridor_tool!=9):
         return
     if event is InputEventScreenTouch and event.index==_touch_index and (not event.pressed or event.canceled):
         _finish_stroke(true)
@@ -1459,3 +1489,65 @@ func _input_body(camera: Camera3D, event: InputEvent) -> int:
         _paint_at(camera,event.position)
         return EditorPlugin.AFTER_GUI_INPUT_STOP
     return EditorPlugin.AFTER_GUI_INPUT_PASS
+
+# Paint uses the same newest-only sampler; at most one publication per process.
+func _begin_paint() -> bool:
+    if not is_instance_valid(_active) or _paint_slot<0 or _corridor_radius>4.0:
+        _set_status("Materyal seçip önizle; boyama yarıçapı en fazla 4 m.")
+        return false
+    var assets: Object=_active.get("assets")
+    var material: Object=_active.get("material")
+    if assets==null or material==null or _paint_slot>=int(assets.call("get_texture_count")):
+        return false
+    _paint_slot_at_press=_paint_slot
+    _paint_dabs=0
+    _paint_stopped=false
+    _clear_material_preview()
+    material.call("set_shader_param","tf_control_paint_enabled",true)
+    material.call("set_shader_param","tf_active_material_count",int(assets.call("get_texture_count")))
+    return _paint_history.begin() and _stroke_sampler.begin(maxf(float(_active.get("vertex_spacing")),_corridor_radius*0.2),true)
+
+func _pump_paint() -> void:
+    if not _stroke_active or _corridor_tool!=9 or _paint_stopped or not is_instance_valid(_active) or _stroke_sampler.pending_count()==0:
+        return
+    var start:=_stroke_sampler.live_sweep_start(_corridor_radius)
+    var point:=_stroke_sampler.take_next()
+    var spacing:=float(_active.get("vertex_spacing"))
+    var footprint: Dictionary=PaintFootprint.cells(point,_corridor_radius,spacing,start)
+    if not footprint["ok"]:
+        footprint=PaintFootprint.cells(point,_corridor_radius,spacing)
+    if not footprint["ok"]:
+        _paint_stopped=true
+        _stroke_sampler.cancel()
+        return
+    var cells: Array[Vector2i]=[]
+    cells.assign(footprint["cells"])
+    var delta: Dictionary=PaintControl.plan(_active,cells,_paint_slot_at_press)
+    if delta.is_empty():
+        return
+    if not _paint_history.can_record(delta) or not PaintControl.apply(_active,delta):
+        _paint_stopped=true
+        _stroke_sampler.cancel()
+        _set_status("Boyama sınırı veya veri çakışması; bırakıp tekrar başlat.")
+        return
+    if not _paint_history.record(delta):
+        push_error("TerraForge paint history invariant")
+        _paint_stopped=true
+        _stroke_sampler.cancel()
+        return
+    _paint_dabs+=1
+    _changed_count+=delta.size()
+
+func _paint_undo_redo(reverse: bool) -> void:
+    var delta: Dictionary=_paint_history.peek_undo() if reverse else _paint_history.peek_redo()
+    if delta.is_empty():
+        _set_status("Boyama geçmişi boş.")
+        return
+    if not PaintControl.apply(_active,delta,reverse):
+        _set_status("Boyama geçmişi değişmiş; veri korunuyor.")
+        return
+    if reverse:
+        _paint_history.confirm_undo(delta)
+    else:
+        _paint_history.confirm_redo(delta)
+    _set_status("Boyama geçmişi uygulandı.")

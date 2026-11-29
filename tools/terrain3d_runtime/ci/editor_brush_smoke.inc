@@ -346,6 +346,47 @@ func _ci_editor_brush_smoke() -> void:
     data.call("update_maps",1,true,false)
     tf_surface_material.call("set_shader_param","tf_control_paint_enabled",false)
     print("NATIVE_EDITOR_CONTROL_SURFACE_OK manual=true preview_off=true active_count=1 frames=8")
+    # Actual plugin paint pump/release path; no simulated physical touch hardware.
+    _paint_slot=0
+    _tool_select.select(9)
+    _corridor_tool=9
+    _corridor_radius=1.0
+    _stroke_active=true
+    var tf_live_position:=Vector3(64,0,64)
+    var tf_live_before:=int(data.call("get_control",tf_live_position))
+    if not _begin_paint():
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: live paint begin")
+        get_tree().quit(1)
+        return
+    _stroke_sampler.offer(Vector2(64,64))
+    _pump_paint()
+    _stroke_sampler.offer(Vector2(68,64))
+    _stroke_sampler.offer(Vector2(64,68))
+    _pump_paint()
+    var tf_late_point:=Vector3(80,0,80)
+    var tf_late_before:=int(data.call("get_control",tf_late_point))
+    _stroke_sampler.offer(Vector2(80,80))
+    _finish_stroke(true)
+    _pump_paint()
+    if bool(data.call("get_control_auto",tf_live_position)) or int(data.call("get_control",tf_late_point))!=tf_late_before or _stroke_sampler.pending_count()!=0 or _paint_dabs!=2:
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: live paint release or latest target")
+        get_tree().quit(1)
+        return
+    _paint_undo_redo(true)
+    if int(data.call("get_control",tf_live_position))!=tf_live_before:
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: live paint undo")
+        get_tree().quit(1)
+        return
+    _paint_undo_redo(false)
+    if bool(data.call("get_control_auto",tf_live_position)):
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: live paint redo")
+        get_tree().quit(1)
+        return
+    _paint_undo_redo(true)
+    tf_surface_material.call("set_shader_param","tf_control_paint_enabled",false)
+    _tool_select.select(0)
+    print("NATIVE_EDITOR_PAINT_LIVE_OK dabs=2 release=true undo=true redo=true latest=true")
+
 
 
 
