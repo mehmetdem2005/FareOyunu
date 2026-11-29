@@ -8,7 +8,7 @@ func _initialize() -> void:
 	var input:=args[0]
 	var output:=args[1]
 	var modes: Array[Dictionary]=[
-		{"name":"etc2","mode":Image.COMPRESS_ETC2,"profile":Image.COMPRESS_PROFILE_DEFAULT,"format":Image.FORMAT_ETC2_RGBA8},
+		{"name":"etc2","mode":Image.COMPRESS_ETC2,"profile":Image.COMPRESS_PROFILE_MAX_QUALITY,"format":Image.FORMAT_ETC2_RGBA8},
 		{"name":"astc4","mode":Image.COMPRESS_ASTC,"profile":Image.COMPRESS_PROFILE_MAX_QUALITY,"format":Image.FORMAT_ASTC_4x4},
 		{"name":"astc6","mode":Image.COMPRESS_ASTC,"profile":Image.COMPRESS_PROFILE_COMPRESSED,"format":Image.FORMAT_ASTC_6x6}
 	]
