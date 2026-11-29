@@ -1,0 +1,2 @@
+# Verified PBR package promotion
+46286816525 5/5 PASS, Mobile Vulkan, 20 materials 40 chains 440 levels, lazy preview present. Library 191133479 bytes, zip 266219259 bytes artifact 15321185726. Promote tested tree with production trigger only. Source artifact run pinned, retention dependency acknowledged; offline durable source archive still needed. No native assignment/painting yet, no default GPU residency. Device FPS unknown.
