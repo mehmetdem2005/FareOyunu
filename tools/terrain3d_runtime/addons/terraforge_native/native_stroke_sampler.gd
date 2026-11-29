@@ -127,11 +127,12 @@ func live_should_discard() -> bool:
 func live_sweep_start(radius: float) -> Vector2:
     if not _live or not _live_taken or _pending.is_empty() or _live_overflow or _live_taken_epoch!=_live_epoch or _live_taken_break_epoch!=_live_break_epoch:
         return Vector2(INF,INF)
-    var delta:=_pending.back()-_live_last_taken
-    var length:=delta.length()
+    var newest: Vector2=_pending.back()
+    var delta: Vector2=newest-_live_last_taken
+    var length: float=delta.length()
     if length<=radius or length>radius*4.0:
         return Vector2(INF,INF)
-    var direction:=delta/length
+    var direction: Vector2=delta/length
     var previous_t:=0.0
     for p in _live_observed:
         var offset:=p-_live_last_taken

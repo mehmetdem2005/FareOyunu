@@ -1,0 +1,1 @@
+CI46254010809: 4 native builds PASS; package import failed at native_stroke_sampler.gd lines130/131/134 because Array.back returns Variant and inference propagates. Explicit Vector2 and float types; no algorithm/test gate changes. Rerun. No performance conclusion from failed run.
