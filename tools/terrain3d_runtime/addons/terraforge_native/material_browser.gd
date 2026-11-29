@@ -9,6 +9,11 @@ var material_select: OptionButton
 var preview: TextureRect
 var detail: Label
 var _selected: Dictionary = {}
+signal apply_requested(category: String, id: String, meters: float, depth: float, rough: float)
+signal clear_requested
+var meters_box: SpinBox
+var depth_box: SpinBox
+var rough_box: SpinBox
 
 func _ready() -> void:
 	custom_minimum_size=Vector2(260,0)
@@ -29,8 +34,21 @@ func _ready() -> void:
 	detail=Label.new()
 	detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	add_child(detail)
+	meters_box=_number("Doku genişliği (m)",0.02,200.0,0.02,2.0)
+	depth_box=_number("Normal şiddeti",0.0,2.0,0.05,1.0)
+	rough_box=_number("Pürüzlülük farkı",-1.0,1.0,0.05,0.0)
+	var apply_button:=Button.new()
+	apply_button.text="Arazi üzerinde önizle"
+	apply_button.pressed.connect(func():
+		if not _selected.is_empty() and category_select.selected>=0:
+			apply_requested.emit(str(categories[category_select.selected]["id"]),selected_id(),meters_box.value,depth_box.value,rough_box.value))
+	add_child(apply_button)
+	var clear_button:=Button.new()
+	clear_button.text="Önizlemeyi kapat"
+	clear_button.pressed.connect(func(): clear_requested.emit())
+	add_child(clear_button)
 	var note:=Label.new()
-	note.text="Yerel materyal kütüphanesi. Boyama ve GPU slotu henüz bağlanmadı."
+	note.text="En fazla 6 aktif slot. Önizleme bütün araziyi gösterir; henüz boyama değildir."
 	note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	add_child(note)
 	for cat: Dictionary in categories:
@@ -41,6 +59,21 @@ func _ready() -> void:
 		select_category(0)
 	else:
 		detail.text="Materyal kataloğu bulunamadı."
+
+func _number(label_text: String, low: float, high: float, increment: float, initial: float) -> SpinBox:
+	var row:=HBoxContainer.new()
+	add_child(row)
+	var title:=Label.new()
+	title.text=label_text
+	title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	row.add_child(title)
+	var value:=SpinBox.new()
+	value.min_value=low
+	value.max_value=high
+	value.step=increment
+	value.value=initial
+	row.add_child(value)
+	return value
 
 func select_category(index: int) -> void:
 	if index<0 or index>=categories.size():
@@ -73,6 +106,7 @@ func select_material(index: int) -> void:
 				image.resize(128,128,Image.INTERPOLATE_LANCZOS)
 			preview.texture=ImageTexture.create_from_image(image)
 	var scale: Variant=_selected.get("scale_m")
+	meters_box.value=float(scale) if scale!=null else 2.0
 	var scale_text: String="Fiziksel ölçek doğrulanacak" if scale==null else str(scale)+" m"
 	detail.text="%s\n1K PBR · 11 mip seviyesi\n%s\n%s"%[str(_selected["name_tr"]),scale_text,"Yerel önizleme hazır" if preview.texture!=null else "Yerel arşiv kurulmamış"]
 	

@@ -1,7 +1,7 @@
 name: TerraForge Godot 4.8 packaged PBR library
 on:
   push:
-    branches: [fix/terraforge-rf-mobile-packed, experiment/terraforge-pbr-library-package]
+    branches: [experiment/terraforge-native-pbr-preview]
     paths: ["tools/terrain3d_runtime/**", "addons/terra_forge/**", ".github/workflows/terrain3d-play-package.yml"]
   workflow_dispatch:
 permissions:
@@ -281,6 +281,7 @@ jobs:
           grep -q 'NATIVE_EDITOR_CURVED_OK' "$RUNNER_TEMP/native-editor-brush.log"
           grep -q 'NATIVE_EDITOR_CURVED_UI_OK' "$RUNNER_TEMP/native-editor-brush.log"
           grep -q 'NATIVE_EDITOR_MATERIAL_BROWSER_OK' "$RUNNER_TEMP/native-editor-brush.log"
+          grep -q 'NATIVE_EDITOR_PBR_SLOT_OK' "$RUNNER_TEMP/native-editor-brush.log"
           test "$(grep -c 'NATIVE_EDITOR_REGIONAL_PROFILE_OK mode=' "$RUNNER_TEMP/native-editor-brush.log")" -eq 6
           grep -q "NATIVE_EDITOR_WORKER_CHAIN_OK case=0 chained=0" "$RUNNER_TEMP/native-editor-brush.log"
           grep -q "NATIVE_EDITOR_WORKER_CHAIN_OK case=1 chained=2" "$RUNNER_TEMP/native-editor-brush.log"

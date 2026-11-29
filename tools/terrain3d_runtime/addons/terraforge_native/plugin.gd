@@ -149,7 +149,12 @@ func _enter_tree() -> void:
     _material_popup.name="TerraForgeMaterialLibrary"
     _toolbar.add_child(_material_popup)
     _material_browser=preload("res://addons/terraforge_native/material_browser.gd").new()
-    _material_popup.add_child(_material_browser)
+    var material_scroll:=ScrollContainer.new()
+    material_scroll.custom_minimum_size=Vector2(280,260)
+    _material_popup.add_child(material_scroll)
+    material_scroll.add_child(_material_browser)
+    _material_browser.apply_requested.connect(_apply_material_preview)
+    _material_browser.clear_requested.connect(_clear_material_preview)
     _material_popup.popup_hide.connect(_material_browser.clear_preview)
 
     var tool_row: HBoxContainer = HBoxContainer.new()
@@ -371,10 +376,25 @@ func _exit_tree() -> void:
         _toolbar.queue_free()
     _active = null
 
+func _apply_material_preview(category: String,id: String,meters: float,depth: float,rough: float) -> void:
+    if not is_instance_valid(_active) or _brush.advanced_busy() or _stroke_active:
+        _material_browser.detail.text="Önce araziyi seç ve fırça işlemini bitir."
+        return
+    var result: String=preload("res://addons/terraforge_native/material_slot.gd").apply(_active,category,id,meters,depth,rough)
+    _material_browser.detail.text=result if not result.is_empty() else "Native PBR önizleme açık: "+id
+
+func _clear_material_preview() -> void:
+    if is_instance_valid(_active):
+        var material: Object=_active.get("material")
+        if material!=null:
+            material.call("set_shader_param","tf_pbr_preview_slot",-1)
+    _material_browser.detail.text="Önizleme kapalı; arazi boyaması değişmedi."
+
 func _show_material_browser() -> void:
     _popup.hide()
     _material_browser.select_category(maxi(0,_material_browser.category_select.selected))
-    _material_popup.popup_centered(Vector2i(280,300))
+    var screen_size: Vector2i=get_editor_interface().get_base_control().get_window().size
+    _material_popup.popup_centered(Vector2i(mini(300,maxi(260,screen_size.x-16)),mini(510,maxi(180,screen_size.y-16))))
 
 func _toggle_popup() -> void:
     if _popup.visible:

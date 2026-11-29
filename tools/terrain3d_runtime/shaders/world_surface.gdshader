@@ -66,6 +66,7 @@ uniform float ground_level : hint_range(-1000., 1000.) = 0.0;
 uniform float region_blend : hint_range(.001, 1., 0.001) = 0.25;
 uniform bool flat_terrain_normals = false;
 uniform bool textures_enabled = false;
+uniform int tf_pbr_preview_slot = -1;
 uniform float blend_sharpness : hint_range(0, 1) = 0.5;
 group_uniforms;
 
@@ -564,4 +565,19 @@ void fragment() {
 	NORMAL_MAP_DEPTH = 0.0;
 	AO = 1.0;
 	AO_LIGHT_AFFECT = 0.0;
+	// Explicit preview only; existing control maps and procedural mode remain intact.
+	vec2 tf_uv = v_vertex.xz;
+	vec2 tf_dx = dFdx(tf_uv);
+	vec2 tf_dy = dFdy(tf_uv);
+	if (tf_pbr_preview_slot >= 0 && tf_pbr_preview_slot < 32) {
+		int id = tf_pbr_preview_slot;
+		float uv_scale = _texture_uv_scale_array[id]*0.5;
+		vec4 ah = textureGrad(_texture_array_albedo, vec3(tf_uv*uv_scale,float(id)),tf_dx*uv_scale,tf_dy*uv_scale);
+		vec4 nr = textureGrad(_texture_array_normal, vec3(tf_uv*uv_scale,float(id)),tf_dx*uv_scale,tf_dy*uv_scale);
+		ALBEDO = ah.rgb;
+		ROUGHNESS = clamp(nr.a+_texture_roughness_mod_array[id],0.0,1.0);
+		SPECULAR = 0.5;
+		NORMAL_MAP = nr.rgb;
+		NORMAL_MAP_DEPTH = _texture_normal_depth_array[id];
+	}
 }

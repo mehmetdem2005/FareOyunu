@@ -236,6 +236,24 @@ func _ci_editor_brush_smoke() -> void:
         get_tree().quit(1)
         return
     print("NATIVE_EDITOR_MATERIAL_BROWSER_OK categories=6 selection=true lazy_preview=true packaged_preview=true")
+    var slot_result: String=preload("res://addons/terraforge_native/material_slot.gd").apply(_active,"coast","damp_beach_sand",2.0,0.8,-0.1)
+    var native_assets: Object=_active.get("assets")
+    var native_material: Object=_active.get("material")
+    if not slot_result.is_empty() or int(native_assets.call("get_texture_count"))!=1 or int(native_material.call("get_shader_param","tf_pbr_preview_slot"))!=0:
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: material slot "+slot_result)
+        get_tree().quit(1)
+        return
+    var slot_asset: Object=native_assets.call("get_texture_asset",0)
+    if not is_equal_approx(float(slot_asset.call("get_uv_scale")),1.0) or not is_equal_approx(float(slot_asset.call("get_normal_depth")),0.8):
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: material settings")
+        get_tree().quit(1)
+        return
+    _clear_material_preview()
+    if int(native_material.call("get_shader_param","tf_pbr_preview_slot"))!=-1:
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: material preview clear")
+        get_tree().quit(1)
+        return
+    print("NATIVE_EDITOR_PBR_SLOT_OK native=true settings=true clear=true")
     var invalid_profile: Dictionary=data.call("tf_plan_ramp",ramp_a,ramp_b,2.0,4.0,4)
     if str(invalid_profile["error"]).is_empty():
         push_error("NATIVE_EDITOR_BRUSH_FAIL: regional invalid profile")
