@@ -1,7 +1,7 @@
 name: TerraForge packed RF mobile candidate
 on:
   push:
-    branches: [fix/terraforge-rf-mobile-packed, experiment/terraforge-stroke-resampler, experiment/terraforge-async-weather, experiment/terraforge-smooth-native, experiment/terraforge-async-corridor, experiment/terraforge-async-smooth, experiment/terraforge-smooth-bulk-rf, experiment/terraforge-native-write-cache, experiment/terraforge-ray-broadphase, experiment/terraforge-publish-coalesce, experiment/terraforge-history-fastpath, experiment/terraforge-basic-bulk-plan, experiment/terraforge-editor-mesh-snap, experiment/terraforge-exact-history-reuse, experiment/terraforge-basic-snapshot-worker, experiment/terraforge-basic-live-worker, experiment/terraforge-small-tap-response, experiment/terraforge-rf-validation-bulk, experiment/terraforge-drop-phase-trace, experiment/terraforge-budgeted-worker-chain]
+    branches: [fix/terraforge-rf-mobile-packed, experiment/terraforge-stroke-resampler, experiment/terraforge-async-weather, experiment/terraforge-smooth-native, experiment/terraforge-async-corridor, experiment/terraforge-async-smooth, experiment/terraforge-smooth-bulk-rf, experiment/terraforge-native-write-cache, experiment/terraforge-ray-broadphase, experiment/terraforge-publish-coalesce, experiment/terraforge-history-fastpath, experiment/terraforge-basic-bulk-plan, experiment/terraforge-editor-mesh-snap, experiment/terraforge-exact-history-reuse, experiment/terraforge-basic-snapshot-worker, experiment/terraforge-basic-live-worker, experiment/terraforge-small-tap-response, experiment/terraforge-rf-validation-bulk, experiment/terraforge-drop-phase-trace, experiment/terraforge-budgeted-worker-chain, experiment/terraforge-gpu-height-tiles]
     paths: ["tools/terrain3d_runtime/**", "addons/terra_forge/**", ".github/workflows/terrain3d-play-package.yml"]
   workflow_dispatch:
 permissions:
@@ -126,6 +126,17 @@ jobs:
           grep -q 'TERRAFORGE_PACKED_RF_OK cpu_rf=true gpu_bytes_exact=true' "$RUNNER_TEMP/native-brush.log"
           grep -q "NATIVE_BRUSH_SMOKE_OK regions=2 raise_lower_undo_redo=true" "$RUNNER_TEMP/native-brush.log"
           ! grep -Eq "SCRIPT ERROR:|Parse Error:|NATIVE_BRUSH_SMOKE_FAIL|Shader compilation failed" "$RUNNER_TEMP/native-brush.log"
+      - name: Compatibility tiled height transport proof
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          project="$GITHUB_WORKSPACE/tools/terrain3d_runtime"
+          timeout 90s xvfb-run -a godot --path "$project" --rendering-method gl_compatibility --rendering-driver opengl3 --audio-driver Dummy --script res://ci/gpu_height_tile_probe.gd 2>&1 | tee "$RUNNER_TEMP/gpu-height-tiles.log"
+          grep -q 'TF_GPU_TILE_CAPACITY_OK layers=256 exact=true' "$RUNNER_TEMP/gpu-height-tiles.log"
+          test "$(grep -c 'TF_GPU_TILE_CASE_OK case=' "$RUNNER_TEMP/gpu-height-tiles.log")" -eq 4
+          ! grep -Eq 'SCRIPT ERROR:|Parse Error:|TF_GPU_TILE_FAIL' "$RUNNER_TEMP/gpu-height-tiles.log"
       - name: Package Godot project (no benchmark or regression suite)
         shell: bash
         run: |
