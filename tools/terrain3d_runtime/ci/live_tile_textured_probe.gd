@@ -138,8 +138,27 @@ func _run() -> void:
 		material.call("set_shader_param","auto_overlay_texture",1)
 		material.call("set_shader_param","macro_variation_enabled",false)
 		data.call("update_maps",3,true,false)
-		var untextured:=await _capture()
-		material.call("set_shader_param","textures_enabled",true)
+		var untextured: Image
+		if path.ends_with("world_surface.gdshader"):
+			# World surface always overrides the generic array shading with
+			# its own four material samplers. Test the production contract.
+			var solid:=Image.create_empty(64,64,false,Image.FORMAT_RGBA8)
+			solid.fill(Color(0.95,0.08,0.70,1.0))
+			solid.generate_mipmaps()
+			var flat_tex:=ImageTexture.create_from_image(solid)
+			for kind in ["soil","rock","sand","grass"]:
+				material.call("set_shader_param",kind+"_tex",flat_tex)
+			untextured=await _capture()
+			for kind in ["soil","rock","sand","grass"]:
+				var source:=load("res://world/"+kind+"_mips.res") as Image
+				if source==null or source.is_empty() or not source.has_mipmaps():
+					_check(false,"missing production texture "+kind)
+					quit(1)
+					return
+				material.call("set_shader_param",kind+"_tex",ImageTexture.create_from_image(source))
+		else:
+			untextured=await _capture()
+			material.call("set_shader_param","textures_enabled",true)
 		var before:=await _capture()
 		var texture_effect:=_diff(untextured,before)
 		_check(int(texture_effect["pixels"])>100,"texture branch must visibly affect render "+path+" "+str(texture_effect))
