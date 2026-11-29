@@ -264,6 +264,11 @@ func _ci_editor_brush_smoke() -> void:
         for tf_frame in range(3):
             await get_tree().process_frame
     print("NATIVE_EDITOR_PBR_CHANNELS_OK modes=5 frames=15 relief=true")
+    if not await _ci_pbr_pixels(_active, native_material, slot_asset):
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: rendered PBR pixel proof")
+        get_tree().quit(1)
+        return
+
     # Exercise real frames with the native arrays visible before clearing.
     for frame in range(8):
         await get_tree().process_frame
@@ -1722,3 +1727,100 @@ func _ci_verify_reopened() -> void:
             return
     print("NATIVE_EDITOR_REOPEN_OK regions=16 exact_height_samples=4194304 maps_match=true")
     get_tree().quit(0)
+
+# Test the actual Terrain3D shader and arrays, not a substitute plane shader.
+func _ci_pbr_pixels(terrain: Node3D, material: Object, asset: Object) -> bool:
+    var viewport:=SubViewport.new()
+    viewport.size=Vector2i(256,256)
+    viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+    viewport.world_3d=terrain.get_world_3d()
+    add_child(viewport)
+    var camera:=Camera3D.new()
+    camera.position=Vector3(67,8,69)
+    camera.near=0.05
+    camera.far=100.0
+    camera.projection=Camera3D.PROJECTION_ORTHOGONAL
+    camera.size=6.0
+    viewport.add_child(camera)
+    camera.look_at(Vector3(64,0,64),Vector3.UP)
+    camera.current=true
+    terrain.call("set_camera",camera)
+    var captures: Dictionary={}
+    var output:=OS.get_environment("TF_PBR_PIXEL_DIR")
+    if not output.is_empty():
+        DirAccess.make_dir_recursive_absolute(output)
+    var scenarios: Array[Dictionary]=[
+        {"name":"albedo","mode":1,"depth":1.0,"rough":0.0,"relief":0.0},
+        {"name":"normal","mode":2,"depth":1.0,"rough":0.0,"relief":0.0},
+        {"name":"roughness","mode":3,"depth":1.0,"rough":0.0,"relief":0.0},
+        {"name":"height","mode":4,"depth":1.0,"rough":0.0,"relief":0.0},
+        {"name":"lit_flat","mode":0,"depth":0.0,"rough":0.0,"relief":0.0},
+        {"name":"lit_normal","mode":0,"depth":2.0,"rough":0.0,"relief":0.0},
+        {"name":"lit_smooth","mode":0,"depth":2.0,"rough":-1.0,"relief":0.0},
+        {"name":"lit_rough","mode":0,"depth":2.0,"rough":1.0,"relief":0.0},
+        {"name":"lit_relief","mode":0,"depth":2.0,"rough":0.0,"relief":0.05},
+    ]
+    for scenario: Dictionary in scenarios:
+        material.call("set_shader_param","tf_pbr_debug_channel",scenario["mode"])
+        material.call("set_shader_param","tf_pbr_relief",scenario["relief"])
+        asset.call("set_normal_depth",scenario["depth"])
+        asset.call("set_roughness",scenario["rough"])
+        for i in range(6):
+            await RenderingServer.frame_post_draw
+        var im:=viewport.get_texture().get_image()
+        if im==null or im.get_size()!=Vector2i(256,256):
+            viewport.queue_free()
+            return false
+        im.convert(Image.FORMAT_RGBA8)
+        captures[scenario["name"]]=im
+        if not output.is_empty():
+            im.save_png(output.path_join(str(scenario["name"])+".png"))
+    var editor_view:=get_editor_interface().get_editor_viewport_3d(0)
+    if editor_view!=null and editor_view.get_camera_3d()!=null:
+        terrain.call("set_camera",editor_view.get_camera_3d())
+    viewport.queue_free()
+    asset.call("set_normal_depth",0.8)
+    asset.call("set_roughness",-0.1)
+    material.call("set_shader_param","tf_pbr_debug_channel",0)
+    material.call("set_shader_param","tf_pbr_relief",0.015)
+    # Central crop must be real colored normal-map pixels, not sky/UI.
+    var normal: Image=captures["normal"]
+    var rough: Image=captures["roughness"]
+    var height: Image=captures["height"]
+    var blue_count:=0
+    var gray_count:=0
+    var height_min:=1.0
+    var height_max:=0.0
+    var rough_min:=1.0
+    var rough_max:=0.0
+    for y in range(64,192):
+        for x in range(64,192):
+            var n:=normal.get_pixel(x,y)
+            var r:=rough.get_pixel(x,y)
+            var h:=height.get_pixel(x,y)
+            if n.b>n.r+0.04 and n.b>n.g+0.04:
+                blue_count+=1
+            if absf(r.r-r.g)<0.025 and absf(r.g-r.b)<0.025 and absf(h.r-h.g)<0.025 and absf(h.g-h.b)<0.025:
+                gray_count+=1
+            height_min=minf(height_min,h.r)
+            height_max=maxf(height_max,h.r)
+            rough_min=minf(rough_min,r.r)
+            rough_max=maxf(rough_max,r.r)
+    var normal_diff:=_ci_pbr_pixel_delta(captures["lit_flat"],captures["lit_normal"])
+    var rough_diff:=_ci_pbr_pixel_delta(captures["lit_smooth"],captures["lit_rough"])
+    var relief_diff:=_ci_pbr_pixel_delta(captures["lit_normal"],captures["lit_relief"])
+    var albedo_diff:=_ci_pbr_pixel_delta(captures["albedo"],captures["normal"])
+    print("TF_PBR_PIXEL_METRICS blue=",blue_count," gray=",gray_count," height_range=",height_max-height_min," rough_range=",rough_max-rough_min," normal_delta=",normal_diff," rough_delta=",rough_diff," relief_delta=",relief_diff," albedo_normal_delta=",albedo_diff)
+    if blue_count<8192 or gray_count<15000 or height_max-height_min<0.02 or rough_max-rough_min<0.02 or normal_diff<0.001 or rough_diff<0.001 or relief_diff<0.001 or albedo_diff<0.03:
+        return false
+    print("NATIVE_EDITOR_PBR_PIXELS_OK captures=9 normal=true roughness=true height=true relief=true")
+    return true
+
+func _ci_pbr_pixel_delta(a: Image,b: Image) -> float:
+    var total:=0.0
+    for y in range(64,192):
+        for x in range(64,192):
+            var ca:=a.get_pixel(x,y)
+            var cb:=b.get_pixel(x,y)
+            total+=absf(ca.r-cb.r)+absf(ca.g-cb.g)+absf(ca.b-cb.b)
+    return total/(128.0*128.0*3.0)

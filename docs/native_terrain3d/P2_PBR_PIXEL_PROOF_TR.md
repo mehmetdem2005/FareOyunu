@@ -1,0 +1,2 @@
+# Actual shader pixel gate
+Based on safe production 2cd46aa. Shared-world 256x256 subviewport, fixed orthographic camera looking at native terrain, 9 actual rendered captures. Channel colors, spatial variation, normal strength A/B, roughness A/B, relief A/B with same albedo. Central 128x128 crop, provisional nonzero pixel difference gates, not a calibrated visual quality score. Captures uploaded separately even on failure. Restore settings and camera. Device software Vulkan; phone result still required. No production code changes in this test branch.
