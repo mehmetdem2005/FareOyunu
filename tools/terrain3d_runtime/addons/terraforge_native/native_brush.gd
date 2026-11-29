@@ -238,6 +238,19 @@ func _commit_dab_plan(planned: Dictionary, regions: Dictionary, size: int) -> St
 			trace_history_us+=Time.get_ticks_usec()-history_started
 	return ""
 
+func dab_live_sweep(start: Vector2, finish: Vector2, tool: int, radius: float, power: float) -> Dictionary:
+	var regions:=_regions()
+	if regions.is_empty():
+		return {"used":false,"error":""}
+	var data: Object=terrain.get("data")
+	if not data.has_method("tf_plan_live_sweep"):
+		return {"used":false,"error":""}
+	var planned: Dictionary=data.call("tf_plan_live_sweep",start,finish,tool,radius,power,flatten_height)
+	if not str(planned["error"]).is_empty():
+		return {"used":false,"error":""}
+	last_changed_cells=0
+	return {"used":true,"error":_commit_dab_plan(planned,regions,int(terrain.call("get_region_size")))}
+
 func apply_stamp(center: Vector2, radius: float, power: float, preset: int, angle_deg: float = 0.0) -> String:
 	last_changed_cells=0
 	if advanced_busy():

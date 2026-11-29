@@ -397,6 +397,43 @@ func _ci_editor_brush_smoke() -> void:
         get_tree().quit(1)
         return
     print("NATIVE_EDITOR_FINGER_WORKER_OK discarded=1 committed=1")
+    # Straight fast motion uses one sweep, no obsolete dab replay. Test
+    # previous center unchanged, midpoint filled, newest endpoint exact.
+    _brush.begin()
+    _corridor_tool=0
+    _corridor_radius=1.0
+    _corridor_power=1.0
+    _stroke_active=true
+    _begin_basic(true)
+    _offer_basic(Vector2(280,280))
+    _pump_basic()
+    _offer_basic(Vector2(281,280))
+    _offer_basic(Vector2(282,280))
+    _offer_basic(Vector2(283,280))
+    _pump_basic()
+    _finish_stroke(true)
+    if _basic_live_sweeps!=1 or _basic_dabs!=2 or float(data.call("get_height",Vector3(280,0,280)))!=1.0 or float(data.call("get_height",Vector3(282,0,280)))!=1.0 or float(data.call("get_height",Vector3(283,0,280)))!=1.0 or _brush.undo()!="Native undo applied.":
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: fast straight sweep")
+        get_tree().quit(1)
+        return
+    var follow_sampler = preload("res://addons/terraforge_native/native_stroke_sampler.gd").new()
+    follow_sampler.begin(0.25,true)
+    follow_sampler.offer(Vector2(0,0))
+    follow_sampler.take_next()
+    follow_sampler.offer(Vector2(2,0))
+    follow_sampler.offer(Vector2(2,2))
+    if follow_sampler.live_sweep_start(1.0).is_finite():
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: sweep corner shortcut")
+        get_tree().quit(1)
+        return
+    follow_sampler.take_next()
+    follow_sampler.break_path()
+    follow_sampler.offer(Vector2(2.1,2))
+    if not follow_sampler.live_should_discard() or follow_sampler.live_sweep_start(1.0).is_finite():
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: sweep ray break")
+        get_tree().quit(1)
+        return
+    print("NATIVE_EDITOR_FINGER_SWEEP_OK straight_gap_filled=true corner_bridge=false ray_break=true")
     for release_tool in [0,1,3]:
         _brush.begin()
         _corridor_tool=release_tool

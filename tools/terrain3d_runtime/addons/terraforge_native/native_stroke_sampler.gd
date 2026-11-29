@@ -22,6 +22,10 @@ var _live_direction_anchor := Vector2.ZERO
 var _live_epoch := 0
 var _live_taken_epoch := 0
 var live_replaced := 0
+var _live_observed: Array[Vector2]=[]
+var _live_overflow := false
+var _live_break_epoch := 0
+var _live_taken_break_epoch := 0
 
 func begin(step_m: float, live: bool = false) -> bool:
     _live=live
@@ -30,6 +34,10 @@ func begin(step_m: float, live: bool = false) -> bool:
     _live_epoch=0
     _live_taken_epoch=0
     live_replaced=0
+    _live_observed.clear()
+    _live_overflow=false
+    _live_break_epoch=0
+    _live_taken_break_epoch=0
     _pending.clear()
     _pending_at.clear()
     last_taken_age_us=0
@@ -94,6 +102,11 @@ func _offer_live(point: Vector2) -> bool:
             _live_direction_anchor=point
     _previous=point
     _has_previous=true
+    if _live_taken:
+        if _live_observed.size()<8:
+            _live_observed.append(point)
+        else:
+            _live_overflow=true
     if not _pending.is_empty():
         live_replaced+=1
         _pending.clear()
@@ -106,7 +119,27 @@ func _offer_live(point: Vector2) -> bool:
 func live_should_discard() -> bool:
     # A ray miss or a material turn makes an unfinished old-direction
     # transaction obsolete. Straight-line movement does not starve writes.
-    return _live and _live_taken_epoch!=_live_epoch and (not _has_previous or _previous.distance_to(_live_last_taken)>=_step*0.5)
+    return _live and (_live_taken_break_epoch!=_live_break_epoch or (_live_taken_epoch!=_live_epoch and (not _has_previous or _previous.distance_to(_live_last_taken)>=_step*0.5)))
+
+# Called before taking the newest pending point. Require every retained
+# observed point to lie close to the chord and progress monotonically.
+# Overflow, turns or a ray break mean no bridge, not a guessed shortcut.
+func live_sweep_start(radius: float) -> Vector2:
+    if not _live or not _live_taken or _pending.is_empty() or _live_overflow or _live_taken_epoch!=_live_epoch or _live_taken_break_epoch!=_live_break_epoch:
+        return Vector2(INF,INF)
+    var delta:=_pending.back()-_live_last_taken
+    var length:=delta.length()
+    if length<=radius or length>radius*4.0:
+        return Vector2(INF,INF)
+    var direction:=delta/length
+    var previous_t:=0.0
+    for p in _live_observed:
+        var offset:=p-_live_last_taken
+        var t:=offset.dot(direction)
+        if t<previous_t-0.001 or t>length+0.001 or absf(direction.cross(offset))>minf(0.25,radius*0.1):
+            return Vector2(INF,INF)
+        previous_t=t
+    return _live_last_taken
 
 func live_requeue_latest() -> void:
     if not _live or not _has_previous:
@@ -121,6 +154,9 @@ func break_path() -> void:
         _pending.clear()
         _pending_at.clear()
         _live_epoch+=1
+        _live_break_epoch+=1
+        _live_observed.clear()
+        _live_overflow=false
         _live_taken=false
         _live_direction=Vector2.ZERO
     # Ray miss / multi-touch: do not draw a bridge over an unobserved surface.
@@ -153,6 +189,9 @@ func take_next() -> Vector2:
         _live_taken=true
         _live_last_taken=point
         _live_taken_epoch=_live_epoch
+        _live_taken_break_epoch=_live_break_epoch
+        _live_observed.clear()
+        _live_overflow=false
     return point
 
 func oldest_age_us() -> int:

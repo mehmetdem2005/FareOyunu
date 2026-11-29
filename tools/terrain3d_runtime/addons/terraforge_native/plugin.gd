@@ -11,6 +11,7 @@ var _basic_dabs := 0
 var _basic_max_us := 0
 var _basic_chained_dispatches := 0
 var _basic_live_discarded := 0
+var _basic_live_sweeps := 0
 const BASIC_CHAIN_BUDGET_US := 2500
 var _basic_error := ""
 
@@ -971,6 +972,7 @@ func _begin_basic(live: bool = false) -> void:
     _basic_max_us = 0
     _basic_chained_dispatches=0
     _basic_live_discarded=0
+    _basic_live_sweeps=0
     _smooth_mode_at_press = _smooth_mode.get_selected_id() if _corridor_tool==2 else 0
     _basic_accepting = _stroke_sampler.begin(maxf(float(_active.get("vertex_spacing")),_corridor_radius*0.2),live)
 
@@ -1044,6 +1046,7 @@ func _pump_basic(chain_budget_us: int = BASIC_CHAIN_BUDGET_US) -> void:
                 _drop_dispatch_us+=chain_elapsed
         return
     if _stroke_sampler.pending_count()>0:
+        var sweep_start:=_stroke_sampler.live_sweep_start(_corridor_radius)
         var point: Vector2 = _stroke_sampler.take_next()
         if _drop_active:
             _drop_taken_age_us=maxi(_drop_taken_age_us,_stroke_sampler.last_taken_age_us)
@@ -1056,7 +1059,15 @@ func _pump_basic(chain_budget_us: int = BASIC_CHAIN_BUDGET_US) -> void:
             if _drop_active:
                 _drop_dispatch_us+=dispatch_elapsed
             return
-        var error := _brush.dab(Vector3(point.x,0.0,point.y),_corridor_tool,_corridor_radius,_corridor_power,true,_smooth_mode_at_press)
+        var sweep: Dictionary={}
+        if sweep_start.is_finite():
+            sweep=_brush.dab_live_sweep(sweep_start,point,_corridor_tool,_corridor_radius,_corridor_power)
+        var error: String
+        if bool(sweep.get("used",false)):
+            _basic_live_sweeps+=1
+            error=str(sweep["error"])
+        else:
+            error=_brush.dab(Vector3(point.x,0.0,point.y),_corridor_tool,_corridor_radius,_corridor_power,true,_smooth_mode_at_press)
         var sync_elapsed := Time.get_ticks_usec()-started
         _basic_max_us=maxi(_basic_max_us,sync_elapsed)
         if _drop_active:
