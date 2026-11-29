@@ -70,6 +70,8 @@ uniform int tf_pbr_preview_slot = -1;
 uniform bool tf_control_paint_enabled = false;
 uniform int tf_active_material_count = 0;
 uniform int tf_pbr_debug_channel = 0;
+uniform bool tf_height_blend_enabled = false;
+uniform float tf_height_blend_strength : hint_range(0.0, 2.0, 0.05) = 1.0;
 uniform float tf_pbr_relief : hint_range(0.0, 0.05, 0.001) = 0.015;
 uniform float blend_sharpness : hint_range(0, 1) = 0.5;
 group_uniforms;
@@ -574,6 +576,8 @@ void fragment() {
 	vec2 tf_dx = dFdx(tf_uv);
 	vec2 tf_dy = dFdy(tf_uv);
 	int tf_slot = tf_pbr_preview_slot;
+	int tf_overlay = -1;
+	float tf_blend = 0.0;
 	// Only explicit manual cells switch from the original procedural surface.
 	if (tf_slot < 0 && tf_control_paint_enabled && tf_active_material_count > 0) {
 		ivec3 tf_coord = get_index_coord(v_vertex.xz * _vertex_density);
@@ -583,9 +587,17 @@ void fragment() {
 				int tf_id = DECODE_BASE(tf_control);
 				if (tf_id >= 0 && tf_id < tf_active_material_count) {
 					tf_slot = tf_id;
+					if (tf_height_blend_enabled) {
+						tf_overlay = int((tf_control >> 22u) & 31u);
+						tf_blend = DECODE_BLEND(tf_control);
+					}
 				}
 			}
 		}
+	}
+	if (tf_blend >= 1.0 && tf_overlay >= 0 && tf_overlay < tf_active_material_count) {
+		tf_slot = tf_overlay;
+		tf_overlay = -1;
 	}
 	if (tf_slot >= 0 && tf_slot < tf_active_material_count && tf_slot < 32) {
 		int id = tf_slot;
@@ -604,15 +616,28 @@ void fragment() {
 			ah = textureGrad(_texture_array_albedo, vec3(material_uv,float(id)),grad_x,grad_y);
 		}
 		vec4 nr = textureGrad(_texture_array_normal, vec3(material_uv,float(id)),grad_x,grad_y);
+		float material_depth = _texture_normal_depth_array[id];
+		float material_roughness = clamp(nr.a+_texture_roughness_mod_array[id],0.0,1.0);
+		// Preserve exact endpoints; do not sample the second layer for an opaque base.
+		if (tf_overlay >= 0 && tf_overlay < tf_active_material_count && tf_overlay != id && tf_blend > 0.0) {
+			float overlay_scale = _texture_uv_scale_array[tf_overlay]*0.5;
+			vec4 overlay_ah = textureGrad(_texture_array_albedo,vec3(tf_uv*overlay_scale,float(tf_overlay)),tf_dx*overlay_scale,tf_dy*overlay_scale);
+			vec4 overlay_nr = textureGrad(_texture_array_normal,vec3(tf_uv*overlay_scale,float(tf_overlay)),tf_dx*overlay_scale,tf_dy*overlay_scale);
+			float weight = clamp(tf_blend + (overlay_ah.a-ah.a)*tf_height_blend_strength*tf_blend*(1.0-tf_blend),0.0,1.0);
+			ah = mix(ah,overlay_ah,weight);
+			nr = mix(nr,overlay_nr,weight);
+			material_roughness = mix(material_roughness,clamp(overlay_nr.a+_texture_roughness_mod_array[tf_overlay],0.0,1.0),weight);
+			material_depth = mix(material_depth,_texture_normal_depth_array[tf_overlay],weight);
+		}
 		ALBEDO = ah.rgb;
-		ROUGHNESS = clamp(nr.a+_texture_roughness_mod_array[id],0.0,1.0);
+		ROUGHNESS = material_roughness;
 		SPECULAR = 0.5;
 		// Decode XY explicitly, reconstruct positive Z as Godot normal maps expect.
 		vec2 xy = nr.rg*2.0-1.0;
 		xy *= inversesqrt(max(1.0,dot(xy,xy)));
 		vec3 n = vec3(xy,sqrt(max(0.0,1.0-dot(xy,xy))));
 		NORMAL_MAP = n*0.5+0.5;
-		NORMAL_MAP_DEPTH = _texture_normal_depth_array[id];
+		NORMAL_MAP_DEPTH = material_depth;
 		// Diagnostic views use emission and zero albedo: independent of editor lighting.
 		if (tf_pbr_debug_channel > 0) {
 			vec3 debug_value = ah.rgb;

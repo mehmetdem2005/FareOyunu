@@ -1790,6 +1790,10 @@ func _ci_editor_brush_smoke() -> void:
         push_error("NATIVE_EDITOR_BRUSH_FAIL: persistent slot1 paint")
         get_tree().quit(1)
         return
+    if not await _ci_height_blend_pixels(_active,tf_persistent_material):
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: height blend pixels")
+        get_tree().quit(1)
+        return
     print("NATIVE_EDITOR_CONTROL_PERSIST_READY slots=2 seam=true")
     _save_active()
     if not _raw_status.begins_with("Terrain and scene saved;") or _brush.last_snapshot_path.is_empty() or str(_active.get("data_directory"))!=previous_directory or _active.get("data").get_instance_id()!=previous_data_id:
@@ -1868,3 +1872,79 @@ func _ci_verify_reopened() -> void:
     print("NATIVE_EDITOR_CONTROL_PERSIST_OK slots=2 seam=true preview_off=true")
     print("NATIVE_EDITOR_REOPEN_OK regions=16 exact_height_samples=4194304 maps_match=true")
     get_tree().quit(0)
+
+func _ci_height_blend_pixels(terrain: Node3D, material: Object) -> bool:
+    var data: Object=terrain.get("data")
+    var cells: Array[Vector2i]=[]
+    var original: Dictionary={}
+    # Flat bounded patch away from edited landmarks.
+    for z in range(388,413):
+        for x in range(388,413):
+            var key:=Vector2i(x,z)
+            cells.append(key)
+            original[key]=int(data.call("get_control",Vector3(x*.25,0,z*.25)))
+    var vp:=SubViewport.new()
+    vp.size=Vector2i(256,256)
+    vp.world_3d=terrain.get_world_3d()
+    vp.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+    add_child(vp)
+    var cam:=Camera3D.new()
+    cam.projection=Camera3D.PROJECTION_ORTHOGONAL
+    cam.size=1.5
+    cam.position=Vector3(100,20,100)
+    vp.add_child(cam)
+    cam.look_at(Vector3(100,0,100),Vector3.FORWARD)
+    cam.current=true
+    terrain.call("set_camera",cam)
+    material.call("set_shader_param","tf_height_blend_enabled",true)
+    material.call("set_shader_param","tf_pbr_debug_channel",1)
+    var images: Array[Image]=[]
+    var valid:=true
+    for amount: int in [0,128,255]:
+        var delta:=PaintControl.plan_blend(terrain,cells,0,1,amount)
+        if delta.is_empty() or not PaintControl.apply(terrain,delta):
+            valid=false
+            break
+        var sample:=int(data.call("get_control",Vector3(100,0,100)))
+        if ((sample>>14)&255)!=amount or ((sample>>22)&31)!=1:
+            valid=false
+            break
+        for frame in range(6):
+            await RenderingServer.frame_post_draw
+        var im:=vp.get_texture().get_image()
+        if im==null:
+            valid=false
+            break
+        images.append(im)
+        var output:=OS.get_environment("TF_BLEND_DIR")
+        if not output.is_empty():
+            DirAccess.make_dir_recursive_absolute(output)
+            im.save_png(output.path_join("blend_%d.png"%amount))
+    for key: Vector2i in original:
+        data.call("set_control",Vector3(key.x*.25,0,key.y*.25),original[key])
+    data.call("update_maps",1,true,false)
+    material.call("set_shader_param","tf_pbr_debug_channel",0)
+    material.call("set_shader_param","tf_height_blend_enabled",false)
+    var view:=get_editor_interface().get_editor_viewport_3d(0)
+    if view!=null and view.get_camera_3d()!=null:
+        terrain.call("set_camera",view.get_camera_3d())
+    vp.queue_free()
+    if not valid or images.size()!=3:
+        return false
+    var a:=_ci_blend_delta(images[0],images[1])
+    var b:=_ci_blend_delta(images[1],images[2])
+    var endpoints:=_ci_blend_delta(images[0],images[2])
+    print("TF_HEIGHT_BLEND_PIXELS base_mid=",a," mid_overlay=",b," endpoints=",endpoints)
+    if a<0.005 or b<0.005 or endpoints<0.01:
+        return false
+    print("NATIVE_EDITOR_HEIGHT_BLEND_OK control_exact=true pixels=true restored=true")
+    return true
+
+func _ci_blend_delta(a: Image,b: Image) -> float:
+    var total:=0.0
+    for y in range(64,192):
+        for x in range(64,192):
+            var ca:=a.get_pixel(x,y)
+            var cb:=b.get_pixel(x,y)
+            total+=absf(ca.r-cb.r)+absf(ca.g-cb.g)+absf(ca.b-cb.b)
+    return total/(128.0*128.0*3.0)

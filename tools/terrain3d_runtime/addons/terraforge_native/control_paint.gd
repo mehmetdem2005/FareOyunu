@@ -27,6 +27,31 @@ static func plan(node: Node3D, points: Array[Vector2i], slot: int) -> Dictionary
 			changes[key]=[before,after]
 	return changes
 
+# Explicit material pair and 8-bit blend; does not change ordinary solid painting.
+static func plan_blend(node: Node3D, points: Array[Vector2i], base_slot: int, overlay_slot: int, blend: int) -> Dictionary:
+	if not is_instance_valid(node) or points.size()>MAX_CELLS or blend<0 or blend>255 or base_slot==overlay_slot:
+		return {}
+	var assets: Object=node.get("assets")
+	var data: Object=node.get("data")
+	var spacing:=float(node.get("vertex_spacing"))
+	if assets==null or data==null or spacing<=0.0:
+		return {}
+	var count:=mini(6,int(assets.call("get_texture_count")))
+	if base_slot<0 or overlay_slot<0 or base_slot>=count or overlay_slot>=count:
+		return {}
+	var changes: Dictionary={}
+	for key: Vector2i in points:
+		var pos:=Vector3(key.x*spacing,0,key.y*spacing)
+		if int(data.call("get_region_idp",pos))<0:
+			continue
+		var before:=int(data.call("get_control",pos))
+		if before==UINT32_MAX or (before&4)!=0:
+			continue
+		var after: int=(before & ~PAINT_MASK)|(base_slot<<27)|(overlay_slot<<22)|(blend<<14)
+		if after!=before:
+			changes[key]=[before,after]
+	return changes
+
 static func apply(node: Node3D, changes: Dictionary, reverse: bool=false) -> bool:
 	if not is_instance_valid(node) or changes.is_empty() or changes.size()>MAX_CELLS:
 		return false
