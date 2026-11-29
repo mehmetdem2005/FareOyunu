@@ -34,6 +34,22 @@ jobs:
       - run: python -m pip install Pillow pypng numpy
       - working-directory: tools/terrain3d_runtime/experiments/pbr-intake
         run: python build_library.py ${{ matrix.category }} "$RUNNER_TEMP/pbr"
+      - uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.7.2-stable
+          export-templates: false
+          name: godot
+      - name: Verify and serialize actual Godot mip chains
+        shell: bash
+        run: |
+          set -euo pipefail
+          project="$RUNNER_TEMP/mip-project"
+          mkdir -p "$project"
+          printf '[application]\nconfig/name="Mip validation"\n' > "$project/project.godot"
+          cp tools/terrain3d_runtime/experiments/pbr-intake/verify_godot_mips.gd "$project/"
+          godot --headless --path "$project" --script res://verify_godot_mips.gd -- "$RUNNER_TEMP/pbr" 2>&1 | tee "$RUNNER_TEMP/mip-godot.log"
+          grep -q TF_MIPS_GODOT_OK "$RUNNER_TEMP/mip-godot.log"
+          ! grep -Eq 'SCRIPT ERROR:|Parse Error:|TF_MIPS_GODOT_FAIL' "$RUNNER_TEMP/mip-godot.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -1,0 +1,2 @@
+# Godot mip gate
+CI46280461669: 19/20 real materials and all Python mip tests passed; grass_01 absent, candidate replacement grass_path_1 (actual catalog availability checked by CI, not assumed). Per-category Godot 4.7.2 Image RGBA8 construction with mipmaps, 11 levels/offsets, byte-identical Image .res round trip. Not GPU upload or compression, and no runtime integration. Previous artifacts preserved.

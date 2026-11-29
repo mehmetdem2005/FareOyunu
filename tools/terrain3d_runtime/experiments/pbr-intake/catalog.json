@@ -167,9 +167,9 @@
         "scale_m": null
       },
       {
-        "id": "grass_01",
-        "name_tr": "Çimen 01",
-        "source": "https://polyhaven.com/a/grass_01",
+        "id": "grass_path_1",
+        "name_tr": "Çimenli patika",
+        "source": "https://polyhaven.com/a/grass_path_1",
         "license": "CC0-1.0",
         "scale_m": null
       }
