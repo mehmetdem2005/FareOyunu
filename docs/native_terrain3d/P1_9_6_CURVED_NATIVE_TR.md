@@ -1,0 +1,2 @@
+# Curved native candidate
+Python topology CI46270854408 PASS (4 tests). Native sparse planner candidate; 64 points/256m path upper bound, tighter 32768 bbox/262144 segment-cell work bound, conservative overlap rejection, no live tool or writes yet. CI seam center/end, straight exact parity, rejection, prior regression suite. Adjacent corner gradient and device time still open. No production promotion before native CI and UI/history gate.

@@ -18,6 +18,7 @@ edit("src/terrain_3d_data.h",
 	Vector3 tf_pick_brush(const Vector3 &origin, const Vector3 &direction) const;
 	Dictionary tf_plan_live_sweep(const Vector2 &start,const Vector2 &end,int tool,double radius,double power,double flatten) const;
 	Dictionary tf_plan_ramp(const Vector2 &start,const Vector2 &end,double radius,double rise,int profile=0) const;
+	Dictionary tf_plan_curved(const PackedVector2Array &points,double radius,double rise,int profile) const;
 	Dictionary tf_plan_stamp(const Vector2 &center,double radius,double power,int preset,double angle_deg) const;
 	Dictionary tf_plan_brush(const Vector2 &center, int tool, double radius, double power, double flatten, int smooth_mode = 0, bool bulk_basic = true) const;
 	Dictionary tf_capture_smooth(const Vector2 &center, double radius, double power, int smooth_mode, bool bulk = true) const;
@@ -141,6 +142,68 @@ Dictionary Terrain3DData::tf_plan_live_sweep(const Vector2 &start,const Vector2 
 }
 
 // P1.9.5a: bounded two-point ramp and smooth shoulders.
+// Bounded curved corridor, no edit until the complete sparse plan is validated.
+Dictionary Terrain3DData::tf_plan_curved(const PackedVector2Array &points,double radius,double rise,int profile) const {
+	Dictionary out;
+	out["error"]="Gecersiz kavisli gecis.";
+	const double sp=_vertex_spacing;
+	const int n=points.size();
+	if (!_terrain || _region_size<=0 || !std::isfinite(sp) || sp<0.25 || n<2 || n>64 || !std::isfinite(radius) || radius<2*sp || radius>24 || !std::isfinite(rise) || std::abs(rise)>40 || profile<0 || profile>3) return out;
+	double offset[64]={},len[64]={};
+	double xmin=1e8,xmax=-1e8,ymin=1e8,ymax=-1e8;
+	for (int i=0;i<n;++i) {
+		const Vector2 p=points[i];
+		if (!std::isfinite(p.x)||!std::isfinite(p.y)||std::abs(p.x)>1e7||std::abs(p.y)>1e7) return out;
+		xmin=std::min(xmin,double(p.x));xmax=std::max(xmax,double(p.x));
+		ymin=std::min(ymin,double(p.y));ymax=std::max(ymax,double(p.y));
+		if(i>0){len[i-1]=points[i-1].distance_to(p);if(len[i-1]<sp)return out;offset[i]=offset[i-1]+len[i-1];}
+	}
+	if(offset[n-1]>256 || offset[n-1]<2) return out;
+	auto cross=[](Vector2 a,Vector2 b,Vector2 c)->double{return double(b.x-a.x)*(c.y-a.y)-double(b.y-a.y)*(c.x-a.x);};
+	auto dist=[](Vector2 p,Vector2 a,Vector2 b)->double{const Vector2 d=b-a; const double u=std::clamp(double((p-a).dot(d))/double(d.length_squared()),0.0,1.0);return p.distance_to(a+d*u);};
+	for(int i=0;i<n-2;++i){
+		const Vector2 u=points[i+1]-points[i],v=points[i+2]-points[i+1];
+		if(double(u.dot(v))/(len[i]*len[i+1]) < -0.7071067811865476)return out;
+		for(int j=i+2;j<n-1;++j){
+			const Vector2 a=points[i],b=points[i+1],c=points[j],d=points[j+1];
+			if(cross(a,b,c)*cross(a,b,d)<0&&cross(c,d,a)*cross(c,d,b)<0)return out;
+			if(std::min(std::min(dist(a,c,d),dist(b,c,d)),std::min(dist(c,a,b),dist(d,a,b)))<2*radius)return out;
+		}
+	}
+	const int x0=int(std::floor((xmin-radius)/sp)),x1=int(std::ceil((xmax+radius)/sp));
+	const int y0=int(std::floor((ymin-radius)/sp)),y1=int(std::ceil((ymax+radius)/sp));
+	const int64_t cells=int64_t(x1-x0+1)*(y1-y0+1);
+	// Keep this first native synchronous candidate below existing bounded work.
+	if(cells>32768 || cells*(n-1)>262144)return out;
+	const Vector2 a=points[0],z=points[n-1];
+	const double base=tf_sample(Vector2i(int(std::round(a.x/sp)),int(std::round(a.y/sp))));
+	const double end_old=tf_sample(Vector2i(int(std::round(z.x/sp)),int(std::round(z.y/sp))));
+	if(!std::isfinite(base)||!std::isfinite(end_old))return out;
+	Dictionary changes,originals;
+	auto smooth=[](double t){return t*t*(3.0-2.0*t);};
+	for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x){
+		double best=radius*radius,t=0;
+		for(int i=0;i<n-1;++i){
+			const double dx=points[i+1].x-points[i].x,dy=points[i+1].y-points[i].y;
+			const double px=x*sp-points[i].x,py=y*sp-points[i].y;
+			const double u=std::clamp((px*dx+py*dy)/(dx*dx+dy*dy),0.0,1.0);
+			const double ox=px-u*dx,oy=py-u*dy,ds=ox*ox+oy*oy;
+			if(ds<best){best=ds;t=(offset[i]+u*len[i])/offset[n-1];}
+		}
+		if(best>=radius*radius)continue;
+		const Vector2i key(x,y);const double old=tf_sample(key);
+		if(!std::isfinite(old))continue;
+		double p=t;
+		if(profile==1)p=smooth(t);
+		if(profile==2||profile==3)p=smooth(std::clamp(profile==2?(t-.375)*4:t*2,0.0,1.0));
+		const double value=old+(base+rise*p-old)*(1-smooth(std::sqrt(best)/radius));
+		if(!std::isfinite(value)||std::abs(value)>1e6)return out;
+		const float rounded=float(value);if(rounded==float(old))continue;
+		changes[key]=double(rounded);originals[key]=old;
+	}
+	out["error"]="";out["changes"]=changes;out["originals"]=originals;return out;
+}
+
 Dictionary Terrain3DData::tf_plan_ramp(const Vector2 &start,const Vector2 &end,double radius,double rise,int profile) const {
 	Dictionary out;
 	out["error"]="Rampa: gecersiz uzunluk, genislik veya yukseklik.";
@@ -912,6 +975,7 @@ edit("src/terrain_3d_data.cpp",
 	ClassDB::bind_method(D_METHOD("tf_pick_brush","origin","direction"), &Terrain3DData::tf_pick_brush);
 	ClassDB::bind_method(D_METHOD("tf_plan_live_sweep","start","end","tool","radius","power","flatten"), &Terrain3DData::tf_plan_live_sweep);
 	ClassDB::bind_method(D_METHOD("tf_plan_ramp","start","end","radius","rise","profile"), &Terrain3DData::tf_plan_ramp, DEFVAL(0));
+	ClassDB::bind_method(D_METHOD("tf_plan_curved","points","radius","rise","profile"), &Terrain3DData::tf_plan_curved);
 	ClassDB::bind_method(D_METHOD("tf_plan_stamp","center","radius","power","preset","angle_deg"), &Terrain3DData::tf_plan_stamp, DEFVAL(0.0));
 	ClassDB::bind_method(D_METHOD("tf_plan_brush","center","tool","radius","power","flatten","smooth_mode","bulk_basic"), &Terrain3DData::tf_plan_brush, DEFVAL(0), DEFVAL(true));
 	ClassDB::bind_method(D_METHOD("tf_write_brush","values","cached","coalesce","keep_mesh_target","reuse_exact","raw_validate"), &Terrain3DData::tf_write_brush, DEFVAL(true), DEFVAL(true), DEFVAL(true), DEFVAL(false), DEFVAL(false));

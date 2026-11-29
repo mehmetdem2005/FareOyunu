@@ -179,6 +179,20 @@ func _ci_editor_brush_smoke() -> void:
                 return
             print("NATIVE_EDITOR_REGIONAL_PROFILE_OK mode=",regional_mode," sign=",regional_sign," cells=",regional_keys.size())
     _ramp_profile_at_press=0
+    var curved_path:=PackedVector2Array([Vector2(124,48),Vector2(132,48),Vector2(132,56)])
+    var curved_plan: Dictionary=data.call("tf_plan_curved",curved_path,2.0,8.0,0)
+    var curved_keys: Dictionary=curved_plan.get("changes",{})
+    var bad_curve: Dictionary=data.call("tf_plan_curved",PackedVector2Array([Vector2(124,48),Vector2(132,56),Vector2(124,56),Vector2(132,48)]),2.0,8.0,0)
+    if not str(curved_plan["error"]).is_empty() or float(curved_keys.get(Vector2i(528,192),0.0))!=4.0 or float(curved_keys.get(Vector2i(528,224),0.0))!=8.0 or curved_keys.has(Vector2i(512,208)) or str(bad_curve["error"]).is_empty():
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: curved topology")
+        get_tree().quit(1)
+        return
+    var straight_curve: Dictionary=data.call("tf_plan_curved",PackedVector2Array([ramp_a,ramp_b]),2.0,4.0,0)
+    if straight_curve["changes"]!=ramp_keys:
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: curved straight parity")
+        get_tree().quit(1)
+        return
+    print("NATIVE_EDITOR_CURVED_OK cells=",curved_keys.size()," straight_exact=true crossing_rejected=true")
     var invalid_profile: Dictionary=data.call("tf_plan_ramp",ramp_a,ramp_b,2.0,4.0,4)
     if str(invalid_profile["error"]).is_empty():
         push_error("NATIVE_EDITOR_BRUSH_FAIL: regional invalid profile")
