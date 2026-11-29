@@ -238,7 +238,7 @@ func _commit_dab_plan(planned: Dictionary, regions: Dictionary, size: int) -> St
 			trace_history_us+=Time.get_ticks_usec()-history_started
 	return ""
 
-func apply_stamp(center: Vector2, radius: float, power: float, preset: int) -> String:
+func apply_stamp(center: Vector2, radius: float, power: float, preset: int, angle_deg: float = 0.0) -> String:
 	last_changed_cells=0
 	if advanced_busy():
 		return "Arazi işlemi hesaplanıyor."
@@ -249,7 +249,7 @@ func apply_stamp(center: Vector2, radius: float, power: float, preset: int) -> S
 	if not data.has_method("tf_plan_stamp"):
 		return "Damga için eşleşen native paket gerekli."
 	var started:=Time.get_ticks_usec()
-	var planned: Dictionary=data.call("tf_plan_stamp",center,radius,power,preset)
+	var planned: Dictionary=data.call("tf_plan_stamp",center,radius,power,preset,angle_deg)
 	last_plan_us=Time.get_ticks_usec()-started
 	if not str(planned["error"]).is_empty():
 		return str(planned["error"])

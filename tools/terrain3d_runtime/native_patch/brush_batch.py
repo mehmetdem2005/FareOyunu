@@ -16,7 +16,7 @@ edit("src/terrain_3d_data.h",
     """// TerraForge: bounded main-thread brush transaction on the authoritative RF maps.
 	double tf_sample(const Vector2i &p) const;
 	Vector3 tf_pick_brush(const Vector3 &origin, const Vector3 &direction) const;
-	Dictionary tf_plan_stamp(const Vector2 &center,double radius,double power,int preset) const;
+	Dictionary tf_plan_stamp(const Vector2 &center,double radius,double power,int preset,double angle_deg) const;
 	Dictionary tf_plan_brush(const Vector2 &center, int tool, double radius, double power, double flatten, int smooth_mode = 0, bool bulk_basic = true) const;
 	Dictionary tf_capture_smooth(const Vector2 &center, double radius, double power, int smooth_mode, bool bulk = true) const;
 	void tf_read_rf_rect(const Vector2i &origin, int width, int height, float *dst, bool bulk) const;
@@ -96,30 +96,40 @@ double Terrain3DData::tf_sample(const Vector2i &p) const {
 }
 
 // P1.9.3 compact quartic stamp, sparse authoritative RF grid.
-Dictionary Terrain3DData::tf_plan_stamp(const Vector2 &center,double radius,double power,int preset) const {
+Dictionary Terrain3DData::tf_plan_stamp(const Vector2 &center,double radius,double power,int preset,double angle_deg) const {
 	Dictionary out;
 	out["error"]="Damga: gecersiz boyut veya bicim.";
 	if (!_terrain || _region_size<=0 || !std::isfinite(_vertex_spacing) || _vertex_spacing<0.25 ||
 			!std::isfinite(center.x) || !std::isfinite(center.y) ||
 			std::abs(center.x)>10000000.0 || std::abs(center.y)>10000000.0 ||
 			!std::isfinite(radius) || radius<=0 || radius>7.0 ||
-			!std::isfinite(power) || power<=0 || power>12.0 || preset<0 || preset>2) return out;
+			!std::isfinite(power) || power<=0 || power>12.0 || preset<0 || preset>3 || !std::isfinite(angle_deg) || std::abs(angle_deg)>360.0) return out;
 	const double ry=radius*(preset==2?0.35:1.0);
 	if (ry<2*_vertex_spacing) { out["error"]="Damga cok kucuk; yaricapi artir."; return out; }
 	const double gx=center.x/_vertex_spacing,gy=center.y/_vertex_spacing;
 	const double rxg=radius/_vertex_spacing,ryg=ry/_vertex_spacing;
-	const int x0=int(std::floor(gx-rxg)),x1=int(std::ceil(gx+rxg));
-	const int y0=int(std::floor(gy-ryg)),y1=int(std::ceil(gy+ryg));
+	const double a=preset==2?angle_deg*3.14159265358979323846/180.0:0.0;
+	// Snap exact cardinal directions to avoid floating-point footprint drift.
+	double c=std::cos(a),s=std::sin(a);
+	if (std::abs(c)<1e-15) c=0.0;
+	if (std::abs(s)<1e-15) s=0.0;
+	const double ex=std::hypot(rxg*c,ryg*s),ey=std::hypot(rxg*s,ryg*c);
+	const int x0=int(std::floor(gx-ex)),x1=int(std::ceil(gx+ex));
+	const int y0=int(std::floor(gy-ey)),y1=int(std::ceil(gy+ey));
 	if (int64_t(x1-x0+1)*(y1-y0+1)>4096) return out;
 	Dictionary changes,originals;
 	for (int y=y0;y<=y1;++y) for (int x=x0;x<=x1;++x) {
-		const double u=(x-gx)/rxg,v=(y-gy)/ryg,r2=u*u+v*v;
+		const double dx=x-gx,dy=y-gy;
+		const double u=(dx*c+dy*s)/rxg,v=(-dx*s+dy*c)/ryg,r2=u*u+v*v;
 		if (r2>=1.0) continue;
 		const Vector2i key(x,y);
 		const double old=tf_sample(key);
 		if (!std::isfinite(old)) continue;
 		const double t=1.0-r2;
-		const double value=old+(preset==0?power:-power)*t*t;
+		// Crater: smooth central depression and positive outer berm,
+		// with zero derivative and zero height at the footprint edge.
+		const double shape=preset==3 ? t*t*(6.0*r2-1.0) : (preset==0?1.0:-1.0)*t*t;
+		const double value=old+power*shape;
 		if (!std::isfinite(value) || std::abs(value)>1000000.0) return out;
 		const float rounded=float(value);
 		if (rounded==float(old)) continue;
@@ -805,7 +815,7 @@ edit("src/terrain_3d_data.cpp",
     'ClassDB::bind_method(D_METHOD("get_region_count"), &Terrain3DData::get_region_count);',
     '''ClassDB::bind_method(D_METHOD("get_region_count"), &Terrain3DData::get_region_count);
 	ClassDB::bind_method(D_METHOD("tf_pick_brush","origin","direction"), &Terrain3DData::tf_pick_brush);
-	ClassDB::bind_method(D_METHOD("tf_plan_stamp","center","radius","power","preset"), &Terrain3DData::tf_plan_stamp);
+	ClassDB::bind_method(D_METHOD("tf_plan_stamp","center","radius","power","preset","angle_deg"), &Terrain3DData::tf_plan_stamp, DEFVAL(0.0));
 	ClassDB::bind_method(D_METHOD("tf_plan_brush","center","tool","radius","power","flatten","smooth_mode","bulk_basic"), &Terrain3DData::tf_plan_brush, DEFVAL(0), DEFVAL(true));
 	ClassDB::bind_method(D_METHOD("tf_write_brush","values","cached","coalesce","keep_mesh_target","reuse_exact","raw_validate"), &Terrain3DData::tf_write_brush, DEFVAL(true), DEFVAL(true), DEFVAL(true), DEFVAL(false), DEFVAL(false));
 	ClassDB::bind_method(D_METHOD("tf_capture_smooth","center","radius","power","smooth_mode","bulk"), &Terrain3DData::tf_capture_smooth, DEFVAL(true));

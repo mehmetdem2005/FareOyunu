@@ -34,6 +34,8 @@ var _advanced_row: HBoxContainer
 var _advanced_label: Label
 var _stamp_preset: OptionButton
 var _stamp_at_press := 0
+var _stamp_angle: SpinBox
+var _stamp_angle_at_press := 0.0
 var _smooth_mode: OptionButton
 var _smooth_mode_at_press := 0
 var _weather_mode: OptionButton
@@ -209,10 +211,19 @@ func _enter_tree() -> void:
     _advanced_label.custom_minimum_size.x = 58
     _advanced_row.add_child(_advanced_label)
     _stamp_preset = OptionButton.new()
-    for preset_name in ["Tepe", "Oyuk", "Hendek"]:
+    for preset_name in ["Tepe", "Oyuk", "Hendek", "Krater"]:
         _stamp_preset.add_item(preset_name)
     _stamp_preset.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     _advanced_row.add_child(_stamp_preset)
+    _stamp_angle=SpinBox.new()
+    _stamp_angle.min_value=-180.0
+    _stamp_angle.max_value=180.0
+    _stamp_angle.step=15.0
+    _stamp_angle.suffix="°"
+    _stamp_angle.tooltip_text="Hendek yönü (dünya X eksenine göre)"
+    _stamp_angle.visible=false
+    _advanced_row.add_child(_stamp_angle)
+    _stamp_preset.item_selected.connect(func(_index: int): _sync_stamp_angle())
     _ramp_rise = SpinBox.new()
     _ramp_rise.min_value = -40.0
     _ramp_rise.max_value = 40.0
@@ -532,6 +543,7 @@ func _on_tool_changed(tool: int) -> void:
     _advanced_row.visible = tool in [2,7,8]
     _advanced_label.text = "Yöntem" if tool in [2,8] else "Şekil"
     _stamp_preset.visible = tool==7
+    _sync_stamp_angle()
     _ramp_rise.visible = false
     _weather_mode.visible = tool==8
     _smooth_mode.visible = tool==2
@@ -542,6 +554,10 @@ func _on_tool_changed(tool: int) -> void:
         _set_status("Weather: touch area, release to apply one pass.")
     else:
         _set_status("Ridge/Valley: draw a path, release to apply." if tool in [4,5] else "Brush ON: drag to edit native heights.")
+
+func _sync_stamp_angle() -> void:
+    if is_instance_valid(_stamp_angle):
+        _stamp_angle.visible=_current_tool==7 and _stamp_preset.selected==2
 
 func _refresh_tool_help() -> void:
     if not is_instance_valid(_tool_help):
@@ -1077,7 +1093,7 @@ func _finish_stroke(apply_path: bool = false) -> void:
             _set_status(_last_input_result)
         elif _corridor_tool==7:
             if apply_path and _corridor_error.is_empty() and not _corridor_points.is_empty():
-                var result := _brush.apply_stamp(_corridor_points[0],_corridor_radius,_corridor_power,_stamp_at_press)
+                var result := _brush.apply_stamp(_corridor_points[0],_corridor_radius,_corridor_power,_stamp_at_press,_stamp_angle_at_press)
                 _last_input_result=result if not result.is_empty() else "Damga uygulandı."
             else:
                 _last_input_result="Damga iptal edildi."
@@ -1173,6 +1189,7 @@ func _start_stroke(camera: Camera3D, position: Vector2) -> void:
     _corridor_power = float(_strength.value)
     _weather_mode_at_press = _weather_mode.selected
     _stamp_at_press = _stamp_preset.selected
+    _stamp_angle_at_press = float(_stamp_angle.value)
     _stroke_active = true
     if _is_basic():
         _begin_basic()

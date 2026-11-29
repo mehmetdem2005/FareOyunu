@@ -73,6 +73,40 @@ func _ci_editor_brush_smoke() -> void:
         get_tree().quit(1)
         return
     print("NATIVE_EDITOR_STAMP_BOUND_OK")
+    var h0: Dictionary=data.call("tf_plan_stamp",Vector2(128,48),3.0,2.0,2,0.0)
+    var h90: Dictionary=data.call("tf_plan_stamp",Vector2(128,48),3.0,2.0,2,90.0)
+    var h45: Dictionary=data.call("tf_plan_stamp",Vector2(128,48),3.0,2.0,2,45.0)
+    var origin:=Vector2i(512,192)
+    if not str(h0["error"]).is_empty() or not str(h90["error"]).is_empty() or not str(h45["error"]).is_empty() or h0["changes"].size()!=h90["changes"].size() or h45["changes"].is_empty():
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: rotation plan")
+        get_tree().quit(1)
+        return
+    for k: Vector2i in h0["changes"]:
+        var delta:=k-origin
+        var rotated:=origin+Vector2i(-delta.y,delta.x)
+        if not h90["changes"].has(rotated) or h90["changes"][rotated]!=h0["changes"][k]:
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: 90 degree exact rotation")
+            get_tree().quit(1)
+            return
+    var crater: Dictionary=data.call("tf_plan_stamp",Vector2(128,48),3.0,2.0,3)
+    if not str(crater["error"]).is_empty() or float(crater["changes"].get(origin,0.0))!=-2.0 or float(crater["changes"].get(origin+Vector2i(9,0),0.0))<=0.0 or crater["changes"].has(origin+Vector2i(12,0)):
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: crater center/berm/perimeter")
+        get_tree().quit(1)
+        return
+    _brush.begin()
+    _corridor_tool=7
+    _corridor_radius=3.0
+    _corridor_power=2.0
+    _stamp_at_press=2
+    _stamp_angle_at_press=90.0
+    _corridor_points.assign([Vector2(128,48)])
+    _stroke_active=true
+    _finish_stroke(true)
+    if float(data.call("get_height",Vector3(128,0,50)))>=0.0 or float(data.call("get_height",Vector3(130,0,48)))!=0.0 or _brush.undo()!="Native undo applied.":
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: rotated release/undo")
+        get_tree().quit(1)
+        return
+    print("NATIVE_EDITOR_STAMP_SHAPES_OK rotated90_exact=true crater_berm=true samples45=",h45["changes"].size())
     var center := Vector3(64,0,64)
     var hit: Vector3 = _active.call("get_intersection",center+Vector3.UP*20.0,Vector3.DOWN,false)
     if not hit.is_finite() or hit.distance_to(center)>0.01:
