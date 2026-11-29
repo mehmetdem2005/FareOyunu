@@ -1,0 +1,2 @@
+# Source format fix
+CI46277281526 passed API map resolution but failed strict RGB input contract. Preserve original PNG and hash; decode actual samples with PyPNG, discard non-material alpha, require grayscale scalar values, explicit 16-to-8 rounded quantization for color/normal/roughness only; actual 16-bit height required (no promotion). Canonical outputs are still strictly validated. CI tests RGBA, scalar RGB and 16-bit height. Real source format logged; actual success still pending.

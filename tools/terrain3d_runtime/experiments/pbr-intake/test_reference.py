@@ -35,4 +35,16 @@ class Tests(unittest.TestCase):
             self.assertEqual(select_map(info,kind),entry["1k"]["png"])
         with self.assertRaises(ValueError): select_map({"nor_dx":entry},"normal")
         with self.assertRaises(ValueError): select_map({"Diffuse":{"2k":entry["1k"]}},"albedo")
+    def test_real_png_normalization(self):
+        from fetch_polyhaven import normalize_source
+        import io
+        with tempfile.TemporaryDirectory() as tmp:
+            root=pathlib.Path(tmp)
+            for kind,mode,value,wanted in (("albedo","RGBA",(21,22,23,255),(21,22,23)),("roughness","RGB",(77,77,77),77),("height","I;16",32768,32768)):
+                buf=io.BytesIO();Image.new(mode,(1024,1024),value).save(buf,format="PNG")
+                dst=root/(kind+".png")
+                normalize_source(buf.getvalue(),kind,dst)
+                with Image.open(dst) as im:self.assertEqual(im.getpixel((0,0)),wanted)
+            buf=io.BytesIO();Image.new("L",(1024,1024),128).save(buf,format="PNG")
+            with self.assertRaises(ValueError):normalize_source(buf.getvalue(),"height",root/"bad.png")
 if __name__=="__main__": unittest.main()

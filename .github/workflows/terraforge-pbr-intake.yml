@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install Pillow
+      - run: python -m pip install Pillow pypng
       - name: Isolated correctness (not Android benchmark)
         working-directory: tools/terrain3d_runtime/experiments/pbr-intake
         run: python -m unittest -v test_reference.py
