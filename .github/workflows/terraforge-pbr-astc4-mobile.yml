@@ -1,0 +1,48 @@
+name: TerraForge ASTC4 Mobile GPU feasibility
+on:
+  push:
+    branches: [experiment/terraforge-pbr-astc4-mobile]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46291021011
+          name: pbr-compression-quality
+          path: ${{ runner.temp }}/compressed-input
+      - uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.8-rc1
+          export-templates: false
+          name: godot
+      - run: sudo apt-get update && sudo apt-get install -y xvfb mesa-vulkan-drivers vulkan-tools
+      - name: Probe compressed texture arrays without GL fallback
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --version | tee "$RUNNER_TEMP/version.log"
+          grep -E '^4[.]8([.]0)?[.]rc1' "$RUNNER_TEMP/version.log"
+          icd="$(find /usr/share/vulkan/icd.d -maxdepth 1 -name 'lvp_icd*.json' -print -quit)"
+          test -n "$icd" && test -s "$icd"
+          export VK_DRIVER_FILES="$icd"
+          mkdir -p "$RUNNER_TEMP/astc-project"
+          printf '[application]\nconfig/name="Compressed PBR GPU probe"\n[rendering]\nrenderer/rendering_method="mobile"\nrenderer/rendering_method.mobile="mobile"\n' > "$RUNNER_TEMP/astc-project/project.godot"
+          cp tools/terrain3d_runtime/experiments/pbr-intake/astc_mobile_probe.gd "$RUNNER_TEMP/astc-project/"
+          input="$(find "$RUNNER_TEMP/compressed-input" -name 'forrest_ground_01__albedo_height__astc4.res' -printf '%h\n' -quit)"
+          test -n "$input"
+          xvfb-run -a godot --path "$RUNNER_TEMP/astc-project" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --script res://astc_mobile_probe.gd -- "$input" 2>&1 | tee "$RUNNER_TEMP/astc-gpu.log"
+          test "$(grep -Ec '^TF_ASTC_GPU_(RESULT|REJECT)' "$RUNNER_TEMP/astc-gpu.log")" -eq 4
+          ! grep -Eqi 'TF_ASTC_GPU_FAIL|SCRIPT ERROR:|Parse Error:|switching to OpenGL' "$RUNNER_TEMP/astc-gpu.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: astc4-gpu-probe
+          path: ${{ runner.temp }}/astc-gpu.log
