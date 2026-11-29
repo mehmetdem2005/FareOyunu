@@ -54,6 +54,8 @@ var _changed_count := 0
 var _last_input_result := "Brush OFF"
 var _raw_status := ""
 var _drop_button: Button
+var _tile_test_button: Button
+var _last_drop_json := ""
 var _drop_active := false
 var _drop_started := 0
 var _drop_previous_frame := 0
@@ -73,7 +75,7 @@ var _drop_canceled := 0
 var _drop_advanced_us := 0
 var _drop_status_us := 0
 const DROP_LIMIT := 3600
-const DROP_COLUMNS := ["t_us","frame_interval_us","plugin_process_us","input_count","input_us","ray_count","ray_us","ray_max_us","pump_us","advanced_poll_us","status_us","native_write_count","native_write_us","publish_cpu_us","layer_bytes_est","changed_samples","history_merge_us","tool","radius_m","stroke_active","worker_busy","brush_enabled","pending_dabs","draw_calls","render_objects","physics_process_s","dispatch_us","poll_us","sync_dab_us","queue_oldest_age_us","queue_taken_age_us","canceled_dabs","native_validate_us","native_pixel_us","worker_poll_join_us","snapshot_verify_us","commit_us","worker_compute_us"]
+const DROP_COLUMNS := ["t_us","frame_interval_us","plugin_process_us","input_count","input_us","ray_count","ray_us","ray_max_us","pump_us","advanced_poll_us","status_us","native_write_count","native_write_us","publish_cpu_us","layer_bytes_est","changed_samples","history_merge_us","tool","radius_m","stroke_active","worker_busy","brush_enabled","pending_dabs","draw_calls","render_objects","physics_process_s","dispatch_us","poll_us","sync_dab_us","queue_oldest_age_us","queue_taken_age_us","canceled_dabs","native_validate_us","native_pixel_us","worker_poll_join_us","snapshot_verify_us","commit_us","worker_compute_us","height_tiled"]
 var _touch_index := -1
 var _multi_touch := false
 var _corridor_points: Array[Vector2] = []
@@ -267,6 +269,20 @@ func _enter_tree() -> void:
     diagnostics_button.tooltip_text = "30 saniyelik kare/fırça ölçümü başlat; yeniden dokunarak bitir. JSON kullanıcı klasörüne kaydedilir."
     _drop_button=diagnostics_button
     profile_row.add_child(diagnostics_button)
+    # Compact explicit A/B controls, never enable experimental mode on load.
+    var gpu_test_row := HBoxContainer.new()
+    content.add_child(gpu_test_row)
+    _tile_test_button=Button.new()
+    _tile_test_button.text="GPU: Eski"
+    _tile_test_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+    _tile_test_button.tooltip_text="Deneysel GPU parçalaması. Yalnızca boşta iken değiştir."
+    _tile_test_button.pressed.connect(_toggle_tile_test)
+    gpu_test_row.add_child(_tile_test_button)
+    var copy_drop := Button.new()
+    copy_drop.text="JSON kopyala"
+    copy_drop.tooltip_text="Son biten Drop kaydını panoya kopyala."
+    copy_drop.pressed.connect(_copy_last_drop)
+    gpu_test_row.add_child(copy_drop)
 
     # One small contextual row instead of another tall mobile dock.
     _layer_row = HBoxContainer.new()
@@ -335,7 +351,7 @@ func _toggle_popup() -> void:
     var window_size: Vector2i = get_editor_interface().get_base_control().get_window().size
     var button_position: Vector2i = Vector2i(_menu_button.get_screen_position())
     var width: int = mini(300, maxi(240, window_size.x - 16))
-    var required_height: int = 390 if _advanced_row.visible else 355
+    var required_height: int = 425 if _advanced_row.visible else 390
     var height: int = mini(required_height, maxi(180, window_size.y - 16))
     var x: int = clampi(button_position.x, 0, maxi(0, window_size.x - width))
     var y: int = clampi(
@@ -348,6 +364,7 @@ func _toggle_popup() -> void:
     _touch_index = -1
     _multi_touch = false
     _sync_view_profile()
+    _sync_tile_test()
     _popup.popup(Rect2i(Vector2i(x, y), Vector2i(width, height)))
 
 func _radius_changed(value: float) -> void:
@@ -366,7 +383,7 @@ func _process(delta: float) -> void:
     _drop_previous_frame=started
     _process_body(delta)
     var process_us := Time.get_ticks_usec()-started
-    _drop_rows.append([started-_drop_started,interval,process_us,_drop_input_count,_drop_input_us,_drop_ray_count,_drop_ray_us,_drop_ray_max_us,_drop_pump_us,_drop_advanced_us,_drop_status_us,_brush.trace_write_count,_brush.trace_write_us,_brush.trace_publish_us,_brush.trace_payload_bytes,_brush.trace_samples,_brush.trace_history_us,_corridor_tool,_corridor_radius,int(_stroke_active),int(_brush.advanced_busy()),int(_brush_button.button_pressed),_stroke_sampler.pending_count(),int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS),_drop_dispatch_us,_drop_poll_us,_drop_sync_us,_stroke_sampler.oldest_age_us(),_drop_taken_age_us,_drop_canceled,_brush.trace_validate_us,_brush.trace_pixel_us,_brush.trace_join_us,_brush.trace_verify_us,_brush.trace_commit_us,_brush.trace_worker_us])
+    _drop_rows.append([started-_drop_started,interval,process_us,_drop_input_count,_drop_input_us,_drop_ray_count,_drop_ray_us,_drop_ray_max_us,_drop_pump_us,_drop_advanced_us,_drop_status_us,_brush.trace_write_count,_brush.trace_write_us,_brush.trace_publish_us,_brush.trace_payload_bytes,_brush.trace_samples,_brush.trace_history_us,_corridor_tool,_corridor_radius,int(_stroke_active),int(_brush.advanced_busy()),int(_brush_button.button_pressed),_stroke_sampler.pending_count(),int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS),_drop_dispatch_us,_drop_poll_us,_drop_sync_us,_stroke_sampler.oldest_age_us(),_drop_taken_age_us,_drop_canceled,_brush.trace_validate_us,_brush.trace_pixel_us,_brush.trace_join_us,_brush.trace_verify_us,_brush.trace_commit_us,_brush.trace_worker_us,int(_tile_test_actual())])
     _reset_drop_counters()
     if _drop_rows.size()>=DROP_LIMIT or started-_drop_started>=30000000:
         _stop_drop_trace()
@@ -394,12 +411,46 @@ func _toggle_drop_trace() -> void:
         _start_drop_trace()
     _popup.hide()
 
+func _tile_test_actual() -> bool:
+    if not is_instance_valid(_active):
+        return false
+    var data: Object=_active.get("data")
+    return is_instance_valid(data) and data.has_method("tf_height_is_tiled") and bool(data.call("tf_height_is_tiled"))
+
+func _sync_tile_test() -> void:
+    if not is_instance_valid(_tile_test_button):
+        return
+    var data: Object=_active.get("data") if is_instance_valid(_active) else null
+    _tile_test_button.disabled=not is_instance_valid(data) or not data.has_method("tf_set_height_tiled")
+    _tile_test_button.text="GPU: Parçalı" if _tile_test_actual() else "GPU: Eski"
+
+func _toggle_tile_test() -> void:
+    if _drop_active or _stroke_active or _brush.advanced_busy():
+        _set_status("GPU modunu değiştirmeden önce fırçayı ve kaydı bitir.")
+        return
+    if not is_instance_valid(_active):
+        return
+    var data: Object=_active.get("data")
+    if not is_instance_valid(data) or not data.has_method("tf_set_height_tiled"):
+        return
+    var want:=not _tile_test_actual()
+    var ok:=bool(data.call("tf_set_height_tiled",want))
+    _sync_tile_test()
+    _set_status("GPU test modu: "+("parçalı" if _tile_test_actual() else "eski") if ok else "GPU parçalama açılamadı; eski düzeni kontrol et.")
+
+func _copy_last_drop() -> void:
+    if _last_drop_json.is_empty():
+        _set_status("Önce bir Drop kaydı tamamla.")
+        return
+    DisplayServer.clipboard_set(_last_drop_json)
+    _set_status("Son Drop JSON panoya gönderildi.")
+
 func _start_drop_trace() -> void:
     _drop_rows=[]
     _drop_started=Time.get_ticks_usec()
     _drop_previous_frame=0
     _reset_drop_counters()
-    _drop_meta={"schema":2,"device":OS.get_model_name(),"os":OS.get_name(),"godot":Engine.get_version_info(),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":str(get_editor_interface().get_editor_viewport_3d(0).size),"scene":str(get_editor_interface().get_edited_scene_root().scene_file_path) if get_editor_interface().get_edited_scene_root()!=null else ""}
+    _drop_meta={"schema":3,"height_tiled_at_start":_tile_test_actual(),"device":OS.get_model_name(),"os":OS.get_name(),"godot":Engine.get_version_info(),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":str(get_editor_interface().get_editor_viewport_3d(0).size),"scene":str(get_editor_interface().get_edited_scene_root().scene_file_path) if get_editor_interface().get_edited_scene_root()!=null else ""}
     if is_instance_valid(_active):
         _drop_meta["spacing"]=_active.get("vertex_spacing")
         _drop_meta["region_size"]=_active.call("get_region_size")
@@ -420,7 +471,9 @@ func _stop_drop_trace() -> String:
     if file==null:
         push_warning("TerraForge drop trace write failed: "+error_string(FileAccess.get_open_error()))
         return ""
-    file.store_string(JSON.stringify({"meta":_drop_meta,"columns":DROP_COLUMNS,"rows":_drop_rows,"notes":"Frame callback intervals, not GPU timings; event counters may precede frame, render/physics monitors editor-wide and may lag. Native upload bytes estimated. Trace overhead nonzero."}))
+    _drop_meta["height_tiled_at_end"]=_tile_test_actual()
+    _last_drop_json=JSON.stringify({"meta":_drop_meta,"columns":DROP_COLUMNS,"rows":_drop_rows,"notes":"Frame callback intervals, not GPU timings; event counters may precede frame, render/physics monitors editor-wide and may lag. Native upload bytes estimated. Trace overhead nonzero. height_tiled is actual mode per row; mixed traces are not A/B comparable."})
+    file.store_string(_last_drop_json)
     file.close()
     print("TerraForge drop trace: "+ProjectSettings.globalize_path(path))
     _set_status("Drop kaydı kaydedildi: "+path.get_file())
@@ -677,8 +730,11 @@ func _set_active(node: Node3D) -> void:
     if _active == node:
         return
     _finish_stroke()
+    if _drop_active:
+        _stop_drop_trace()
     _active = node
     _brush.attach(node)
+    _sync_tile_test()
     if is_instance_valid(node) and str(node.get("data_directory")).is_empty():
         if not _ensure_data_directory(node):
             push_warning("TerraForge: cannot assign native data directory; use panel Save before closing.")

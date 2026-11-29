@@ -1291,12 +1291,48 @@ func _ci_editor_brush_smoke() -> void:
         total_commit+=int(trace_row[36])
         total_rays+=int(trace_row[5])
         total_writes+=int(trace_row[11])
-    if total_rays!=15 or total_writes<4 or total_dispatch<=0 or total_commit<=0 or total_cancel<=0 or int(trace_data["meta"]["schema"])!=2:
+    if total_rays!=15 or total_writes<4 or total_dispatch<=0 or total_commit<=0 or total_cancel<=0 or int(trace_data["meta"]["schema"])!=3:
         push_error("NATIVE_EDITOR_BRUSH_FAIL: drop trace counters")
         get_tree().quit(1)
         return
     print("NATIVE_EDITOR_DROP_PHASE_OK dispatch_us=",total_dispatch," commit_us=",total_commit," canceled=",total_cancel)
     print("NATIVE_EDITOR_DROP_TRACE_OK rays=",total_rays," writes=",total_writes," ray_median_us=",ray_probe)
+    # Real editor A/B control: mode toggles only while idle, trace labels
+    # are actual state, exact terrain bytes remain untouched.
+    if _tile_test_actual():
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: tiled default must be off")
+        get_tree().quit(1)
+        return
+    _toggle_tile_test()
+    if not _tile_test_actual():
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: editor tile mode activate")
+        get_tree().quit(1)
+        return
+    _start_drop_trace()
+    _toggle_tile_test()
+    if not _tile_test_actual():
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: mode switched during trace")
+        get_tree().quit(1)
+        return
+    for frame in range(3):
+        await get_tree().process_frame
+    var ab_path:=_stop_drop_trace()
+    var ab: Variant=JSON.parse_string(FileAccess.get_file_as_string(ab_path))
+    if not ab is Dictionary or not bool(ab["meta"]["height_tiled_at_start"]) or not bool(ab["meta"]["height_tiled_at_end"]) or ab["rows"].size()<1:
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: tile trace metadata")
+        get_tree().quit(1)
+        return
+    for ab_row in ab["rows"]:
+        if ab_row.size()!=DROP_COLUMNS.size() or int(ab_row[38])!=1:
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: actual tile trace mode")
+            get_tree().quit(1)
+            return
+    _toggle_tile_test()
+    if _tile_test_actual():
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: editor tile mode deactivate")
+        get_tree().quit(1)
+        return
+    print("NATIVE_EDITOR_TILE_AB_OK default_off=true trace_mode=true")
     var previous_data_id: int = data.get_instance_id()
     var previous_directory := str(_active.get("data_directory"))
     _save_active()
