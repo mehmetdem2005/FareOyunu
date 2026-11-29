@@ -15,13 +15,20 @@ def fetch(url,limit):
         raw=r.read(limit+1)
     if len(raw)>limit: raise ValueError("download bound")
     return raw
+def select_map(info,kind):
+    keys={"albedo":("Diffuse","diff"),"normal":("nor_gl",),"roughness":("Rough","rough"),"height":("Displacement","disp")}[kind]
+    for key in keys:
+        item=info.get(key,{}).get("1k",{}).get("png")
+        if isinstance(item,dict) and isinstance(item.get("url"),str): return item
+    raise ValueError(f"missing 1k PNG for {kind}; available channels={sorted(info)}")
+
 def acquire(asset,root):
     if asset not in ASSETS: raise ValueError("asset")
     root=pathlib.Path(root)/asset;root.mkdir(parents=True,exist_ok=False)
     info=json.loads(fetch("https://api.polyhaven.com/files/"+asset,4*1024*1024))
     m={"source_id":asset,"source_url":"https://polyhaven.com/a/"+asset,"license":"CC0-1.0","normal_convention":"OpenGL","maps":{},"credit":"Powered by Poly Haven"}
-    for kind,api in (("albedo","diff"),("normal","nor_gl"),("roughness","rough"),("height","disp")):
-        item=info[api]["1k"]["png"]
+    for kind in ("albedo","normal","roughness","height"):
+        item=select_map(info,kind)
         raw=fetch(item["url"],32*1024*1024)
         if "md5" in item and hashlib.md5(raw).hexdigest()!=item["md5"]: raise ValueError("source md5")
         if "size" in item and len(raw)!=item["size"]: raise ValueError("source size")

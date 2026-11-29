@@ -27,4 +27,12 @@ class Tests(unittest.TestCase):
             with self.assertRaises(ValueError): validate(root,bad)
             bad=copy.deepcopy(m); bad["maps"]["height"]["sha256"]="bad"
             with self.assertRaises(ValueError): validate(root,bad)
+    def test_api_map_selection(self):
+        from fetch_polyhaven import select_map
+        entry={"1k":{"png":{"url":"https://dl.polyhaven.org/test.png"}}}
+        info={k:entry for k in ("Diffuse","nor_gl","Rough","Displacement")}
+        for kind in ("albedo","normal","roughness","height"):
+            self.assertEqual(select_map(info,kind),entry["1k"]["png"])
+        with self.assertRaises(ValueError): select_map({"nor_dx":entry},"normal")
+        with self.assertRaises(ValueError): select_map({"Diffuse":{"2k":entry["1k"]}},"albedo")
 if __name__=="__main__": unittest.main()
