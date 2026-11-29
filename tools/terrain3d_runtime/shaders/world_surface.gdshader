@@ -68,6 +68,7 @@ uniform bool flat_terrain_normals = false;
 uniform bool textures_enabled = false;
 uniform int tf_pbr_preview_slot = -1;
 uniform int tf_pbr_debug_channel = 0;
+uniform bool tf_relief_reference = false;
 uniform float tf_pbr_relief : hint_range(0.0, 0.05, 0.001) = 0.015;
 uniform float blend_sharpness : hint_range(0, 1) = 0.5;
 group_uniforms;
@@ -589,7 +590,10 @@ void fragment() {
 			float footprint = max(length(grad_x),length(grad_y))*1024.0;
 			float relief_fade = 1.0-smoothstep(4.0,16.0,footprint);
 			vec2 full_offset = clamp(shift*tf_pbr_relief*relief_fade,vec2(-0.12),vec2(0.12));
-			if (relief_fade > 0.0) {
+			if (tf_relief_reference) {
+				material_uv += clamp(shift*(ah.a-0.5)*tf_pbr_relief,vec2(-0.05),vec2(0.05));
+				ah = textureGrad(_texture_array_albedo, vec3(material_uv,float(id)),grad_x,grad_y);
+			} else if (relief_fade > 0.0) {
 				vec2 step_uv = full_offset*0.25;
 				vec2 ray_uv = material_uv + full_offset*0.5;
 				float ray_depth = 0.0;

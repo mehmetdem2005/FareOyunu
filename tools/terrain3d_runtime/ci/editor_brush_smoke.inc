@@ -1765,8 +1765,10 @@ func _ci_pbr_pixels(terrain: Node3D, material: Object, asset: Object) -> bool:
         {"name":"lit_smooth","mode":0,"depth":2.0,"rough":-1.0,"relief":0.0},
         {"name":"lit_rough","mode":0,"depth":2.0,"rough":1.0,"relief":0.0},
         {"name":"lit_relief","mode":0,"depth":2.0,"rough":0.0,"relief":0.05},
+        {"name":"lit_reference","mode":0,"depth":2.0,"rough":0.0,"relief":0.05},
     ]
     for scenario: Dictionary in scenarios:
+        material.call("set_shader_param","tf_relief_reference",scenario["name"]=="lit_reference")
         material.call("set_shader_param","tf_pbr_debug_channel",scenario["mode"])
         material.call("set_shader_param","tf_pbr_relief",scenario["relief"])
         asset.call("set_normal_depth",scenario["depth"])
@@ -1781,6 +1783,7 @@ func _ci_pbr_pixels(terrain: Node3D, material: Object, asset: Object) -> bool:
         captures[scenario["name"]]=im
         if not output.is_empty():
             im.save_png(output.path_join(str(scenario["name"])+".png"))
+    material.call("set_shader_param","tf_relief_reference",false)
     var editor_view:=get_editor_interface().get_editor_viewport_3d(0)
     if editor_view!=null and editor_view.get_camera_3d()!=null:
         terrain.call("set_camera",editor_view.get_camera_3d())
@@ -1816,13 +1819,16 @@ func _ci_pbr_pixels(terrain: Node3D, material: Object, asset: Object) -> bool:
     var rough_diff:=_ci_pbr_pixel_delta(captures["lit_smooth"],captures["lit_rough"])
     var relief_diff:=_ci_pbr_pixel_delta(captures["lit_normal"],captures["lit_relief"])
     var albedo_diff:=_ci_pbr_pixel_delta(captures["albedo"],captures["normal"])
+    var reference_diff:=_ci_pbr_pixel_delta(captures["lit_normal"],captures["lit_reference"])
+    var algorithm_diff:=_ci_pbr_pixel_delta(captures["lit_reference"],captures["lit_relief"])
+    print("TF_RELIEF_AB same_camera=true same_texture=true reference_delta=",reference_diff," stepped_delta=",relief_diff," algorithm_delta=",algorithm_diff)
     print("TF_PBR_PIXEL_METRICS blue=",blue_count," gray=",gray_count," height_range=",height_max-height_min," rough_range=",rough_max-rough_min," normal_delta=",normal_diff," rough_delta=",rough_diff," relief_delta=",relief_diff," albedo_normal_delta=",albedo_diff)
     # Rock roughness is intentionally almost uniform. Prove the texture channel
     # independently using a controlled alpha sentinel, not a reduced contrast gate.
     var sentinel_ok:=await _ci_roughness_alpha_sentinel(terrain,material,asset)
     if not sentinel_ok or blue_count<8192 or gray_count<15000 or height_max-height_min<0.02 or normal_diff<0.001 or rough_diff<0.001 or relief_diff<0.001 or albedo_diff<0.03:
         return false
-    print("NATIVE_EDITOR_PBR_PIXELS_OK captures=9 normal=true roughness=true height=true relief=true")
+    print("NATIVE_EDITOR_PBR_PIXELS_OK captures=10 normal=true roughness=true height=true relief=true")
     return true
 
 func _ci_pbr_pixel_delta(a: Image,b: Image) -> float:

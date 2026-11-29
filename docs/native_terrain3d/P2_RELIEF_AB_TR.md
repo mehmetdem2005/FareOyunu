@@ -1,0 +1,2 @@
+# Matched relief A/B
+Previous sand versus rock not comparable. Same actual rock texture, camera, light, UV scale, strength .05. Compare no relief, one-step reference with corrected VIEW vector (not byte-identical old production camera math), four-step ray. Ten captures, mean RGB differences, no claim larger difference means higher visual quality. Strict engine mip gate retained; pixel metrics can be reported even if separate engine error fails package. No FPS measurement or production promotion.
