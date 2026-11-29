@@ -1,0 +1,45 @@
+name: TerraForge RC1 render buffer isolation
+on:
+  push:
+    branches: [experiment/terraforge-rc1-render-buffer-probe]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  repro:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.8-rc1
+          export-templates: false
+          name: godot
+      - run: sudo apt-get update && sudo apt-get install -y xvfb mesa-vulkan-drivers vulkan-tools
+      - name: Isolate engine post-processing and viewport size, no terrain or plugin
+        shell: bash
+        run: |
+          set -euo pipefail
+          icd="$(find /usr/share/vulkan/icd.d -maxdepth 1 -name 'lvp_icd*.json' -print -quit)"
+          test -n "$icd" && test -s "$icd"
+          export VK_DRIVER_FILES="$icd"
+          mkdir -p "$RUNNER_TEMP/buffer-probe"
+          printf '[application]\nconfig/name="RC1 render buffer isolation"\n[rendering]\nrenderer/rendering_method="mobile"\nrenderer/rendering_method.mobile="mobile"\n' > "$RUNNER_TEMP/buffer-probe/project.godot"
+          cp tools/terrain3d_runtime/ci/render_buffer_probe.gd "$RUNNER_TEMP/buffer-probe/"
+          for effect in off glow dof; do
+            for size in 8 32 256; do
+              for scale in 0.25 1.0; do
+                log="$RUNNER_TEMP/buffer-probe/$effect-$size-$scale.log"
+                timeout 25s xvfb-run -a godot --path "$RUNNER_TEMP/buffer-probe" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --script res://render_buffer_probe.gd -- "$effect" "$size" "$scale" 2>&1 | tee "$log"
+                grep -q 'TF_RENDER_BUFFER_DONE' "$log"
+                ! grep -Eqi 'SCRIPT ERROR:|Parse Error:|switching to OpenGL|TF_RENDER_BUFFER_PROBE_FAIL' "$log"
+                echo "TF_BUFFER_RESULT effect=$effect size=$size scale=$scale mip_error=$(grep -c 'Index p_mipmap.*out of bounds' "$log" || true)"
+              done
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rc1-render-buffer-logs
+          path: ${{ runner.temp }}/buffer-probe/*.log
