@@ -31,4 +31,14 @@ class Tests(unittest.TestCase):
             with self.assertRaises(FileExistsError): export_world(c,a)
             with self.assertRaises(ValueError): export_world(c,pathlib.Path(tmp)/"bad",0)
             self.assertFalse((pathlib.Path(tmp)/"bad").exists())
+    def test_native_contract(self):
+        from native_contract import adapt
+        c=self.config();c["width"]=512;c["height"]=512
+        with tempfile.TemporaryDirectory() as tmp:
+            a=pathlib.Path(tmp)/"aligned"; export_world(c,a)
+            m=adapt(a);self.assertEqual(m["regions"],1);self.assertEqual(m["samples"],512)
+            with (a/"height.r32").open("ab") as f: f.write(b"x")
+            with self.assertRaises(ValueError): adapt(a)
+            c["width"]=513;b=pathlib.Path(tmp)/"unaligned";export_world(c,b)
+            with self.assertRaises(ValueError): adapt(b)
 if __name__=="__main__": unittest.main()
