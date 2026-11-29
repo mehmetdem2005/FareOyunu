@@ -1,5 +1,5 @@
 """Configurable deterministic Float32 tile reference, no project integration."""
-import hashlib, math, numpy as np
+import hashlib, math, json, os, pathlib, tempfile, shutil, numpy as np
 def validate(c):
     w,h,sp,seed=c["width"],c["height"],c["spacing"],c["seed"]
     if type(w) is not int or type(h) is not int or not 2<=w<=8192 or not 2<=h<=8192 or w*h>16_777_216 or not math.isfinite(sp) or not .25<=sp<=4 or type(seed) is not int or not 0<=seed<2**32: raise ValueError("dimensions")
@@ -26,3 +26,27 @@ def manifest(c):
     for z in range(c["height"]):
         digest.update(tile(c,0,z,c["width"],1).tobytes())
     return {"width":c["width"],"height":c["height"],"spacing_m":c["spacing"],"format":"float32_le_meters","seed":c["seed"],"sha256":digest.hexdigest()}
+
+def export_world(c,destination,rows=64):
+    validate(c)
+    if type(rows) is not int or rows<1 or rows*c["width"]>1_048_576: raise ValueError("rows")
+    dst=pathlib.Path(destination)
+    if dst.exists(): raise FileExistsError(dst)
+    dst.parent.mkdir(parents=True,exist_ok=True)
+    tmp=pathlib.Path(tempfile.mkdtemp(prefix=".terraforge-",dir=dst.parent))
+    try:
+        digest=hashlib.sha256(); lo=math.inf; hi=-math.inf
+        with (tmp/"height.r32").open("wb") as out:
+            for z in range(0,c["height"],rows):
+                arr=tile(c,0,z,c["width"],min(rows,c["height"]-z))
+                if not np.isfinite(arr).all(): raise ValueError("nonfinite")
+                raw=arr.tobytes(); out.write(raw); digest.update(raw)
+                lo=min(lo,float(arr.min())); hi=max(hi,float(arr.max()))
+            out.flush(); os.fsync(out.fileno())
+        m={"schema":1,"width":c["width"],"height":c["height"],"spacing_m":c["spacing"],"format":"float32_le_meters","sha256":digest.hexdigest(),"bytes":4*c["width"]*c["height"],"height_min_m":lo,"height_max_m":hi,"config":c}
+        (tmp/"world.json").write_text(json.dumps(m,sort_keys=True,indent=2,allow_nan=False))
+        if dst.exists(): raise FileExistsError(dst)
+        tmp.rename(dst)
+        return m
+    finally:
+        if tmp.exists(): shutil.rmtree(tmp)
