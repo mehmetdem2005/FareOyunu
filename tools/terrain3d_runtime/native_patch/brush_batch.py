@@ -16,6 +16,7 @@ edit("src/terrain_3d_data.h",
     """// TerraForge: bounded main-thread brush transaction on the authoritative RF maps.
 	double tf_sample(const Vector2i &p) const;
 	Vector3 tf_pick_brush(const Vector3 &origin, const Vector3 &direction) const;
+	Dictionary tf_plan_live_sweep(const Vector2 &start,const Vector2 &end,int tool,double radius,double power,double flatten) const;
 	Dictionary tf_plan_stamp(const Vector2 &center,double radius,double power,int preset,double angle_deg) const;
 	Dictionary tf_plan_brush(const Vector2 &center, int tool, double radius, double power, double flatten, int smooth_mode = 0, bool bulk_basic = true) const;
 	Dictionary tf_capture_smooth(const Vector2 &center, double radius, double power, int smooth_mode, bool bulk = true) const;
@@ -96,6 +97,48 @@ double Terrain3DData::tf_sample(const Vector2i &p) const {
 }
 
 // P1.9.3 compact quartic stamp, sparse authoritative RF grid.
+// Short straight live sweep: one sparse transaction, no queued dabs.
+// Only invoked for the small synchronous basic tools and observed straight paths.
+Dictionary Terrain3DData::tf_plan_live_sweep(const Vector2 &start,const Vector2 &end,int tool,double radius,double power,double flatten) const {
+	Dictionary out;
+	out["error"]="Live sweep outside bounded footprint.";
+	if (!_terrain || _region_size<=0 || !std::isfinite(_vertex_spacing) || _vertex_spacing<0.25 ||
+			!std::isfinite(start.x) || !std::isfinite(start.y) || !std::isfinite(end.x) || !std::isfinite(end.y) ||
+			std::abs(start.x)>10000000.0 || std::abs(start.y)>10000000.0 ||
+			std::abs(end.x)>10000000.0 || std::abs(end.y)>10000000.0 ||
+			(tool!=0 && tool!=1 && tool!=3) || !std::isfinite(radius) || radius<=0 || radius>36 ||
+			!std::isfinite(power) || power<=0 || power>12 || (tool==3&&!std::isfinite(flatten))) return out;
+	const double dx=end.x-start.x,dy=end.y-start.y,len2=dx*dx+dy*dy;
+	if (len2<=radius*radius || len2>16*radius*radius) return out;
+	const double sp=_vertex_spacing;
+	const int x0=int(std::floor((std::min(start.x,end.x)-radius)/sp)),x1=int(std::ceil((std::max(start.x,end.x)+radius)/sp));
+	const int y0=int(std::floor((std::min(start.y,end.y)-radius)/sp)),y1=int(std::ceil((std::max(start.y,end.y)+radius)/sp));
+	const int w=x1-x0+1,h=y1-y0+1;
+	if (int64_t(w)*h>8192) return out;
+	auto weight=[](double u) { return u>=1.0?0.0:1.0-u*u*(3.0-2.0*u); };
+	Dictionary changes,originals;
+	for (int y=y0;y<=y1;++y) for (int x=x0;x<=x1;++x) {
+		const double px=x*sp-start.x,py=y*sp-start.y;
+		const double t=std::clamp((px*dx+py*dy)/len2,0.0,1.0);
+		const double ox=px-t*dx,oy=py-t*dy;
+		// Remove the previous endpoint's influence so its already committed
+		// center is not stamped twice simply because the finger moved fast.
+		const double ink=std::max(0.0,weight(std::hypot(ox,oy)/radius)-weight(std::hypot(px,py)/radius));
+		if (ink<=0) continue;
+		const Vector2i key(x,y);
+		const double old=tf_sample(key);
+		if (!std::isfinite(old)) continue;
+		const double value=tool==3?old+(flatten-old)*std::min(1.0,power/12.0*ink):old+(tool==0?1.0:-1.0)*power*ink;
+		if (!std::isfinite(value) || std::abs(value)>1000000.0) return out;
+		const float rounded=float(value);
+		if (rounded!=float(old)) { changes[key]=rounded; originals[key]=float(old); }
+	}
+	out["error"]="";
+	out["changes"]=changes;
+	out["originals"]=originals;
+	return out;
+}
+
 Dictionary Terrain3DData::tf_plan_stamp(const Vector2 &center,double radius,double power,int preset,double angle_deg) const {
 	Dictionary out;
 	out["error"]="Damga: gecersiz boyut veya bicim.";
@@ -815,6 +858,7 @@ edit("src/terrain_3d_data.cpp",
     'ClassDB::bind_method(D_METHOD("get_region_count"), &Terrain3DData::get_region_count);',
     '''ClassDB::bind_method(D_METHOD("get_region_count"), &Terrain3DData::get_region_count);
 	ClassDB::bind_method(D_METHOD("tf_pick_brush","origin","direction"), &Terrain3DData::tf_pick_brush);
+	ClassDB::bind_method(D_METHOD("tf_plan_live_sweep","start","end","tool","radius","power","flatten"), &Terrain3DData::tf_plan_live_sweep);
 	ClassDB::bind_method(D_METHOD("tf_plan_stamp","center","radius","power","preset","angle_deg"), &Terrain3DData::tf_plan_stamp, DEFVAL(0.0));
 	ClassDB::bind_method(D_METHOD("tf_plan_brush","center","tool","radius","power","flatten","smooth_mode","bulk_basic"), &Terrain3DData::tf_plan_brush, DEFVAL(0), DEFVAL(true));
 	ClassDB::bind_method(D_METHOD("tf_write_brush","values","cached","coalesce","keep_mesh_target","reuse_exact","raw_validate"), &Terrain3DData::tf_write_brush, DEFVAL(true), DEFVAL(true), DEFVAL(true), DEFVAL(false), DEFVAL(false));
