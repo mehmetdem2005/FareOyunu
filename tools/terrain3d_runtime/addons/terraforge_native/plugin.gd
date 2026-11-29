@@ -19,6 +19,8 @@ var _toolbar: HBoxContainer
 var _menu_button: Button
 var _brush_button: CheckButton
 var _popup: PopupPanel
+var _material_popup: PopupPanel
+var _material_browser: VBoxContainer
 var _status: Label
 var _stats_label: Label
 var _tool_select: OptionButton
@@ -139,6 +141,16 @@ func _enter_tree() -> void:
     save_button.text = "Kaydet"
     save_button.pressed.connect(_save_active)
     header.add_child(save_button)
+    var materials_button:=Button.new()
+    materials_button.text="Materyal"
+    materials_button.pressed.connect(_show_material_browser)
+    header.add_child(materials_button)
+    _material_popup=PopupPanel.new()
+    _material_popup.name="TerraForgeMaterialLibrary"
+    _toolbar.add_child(_material_popup)
+    _material_browser=preload("res://addons/terraforge_native/material_browser.gd").new()
+    _material_popup.add_child(_material_browser)
+    _material_popup.popup_hide.connect(_material_browser.clear_preview)
 
     var tool_row: HBoxContainer = HBoxContainer.new()
     content.add_child(tool_row)
@@ -358,6 +370,11 @@ func _exit_tree() -> void:
         remove_control_from_container(EditorPlugin.CONTAINER_SPATIAL_EDITOR_MENU, _toolbar)
         _toolbar.queue_free()
     _active = null
+
+func _show_material_browser() -> void:
+    _popup.hide()
+    _material_browser.select_category(maxi(0,_material_browser.category_select.selected))
+    _material_popup.popup_centered(Vector2i(280,300))
 
 func _toggle_popup() -> void:
     if _popup.visible:

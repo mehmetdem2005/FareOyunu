@@ -1,0 +1,2 @@
+# Material browser candidate
+20 materials / 6 categories verified CI46282810038. Separate dismissible catalog browser on mobile editor, Turkish names, lazy 128px preview from optional local category archives at res://materials/library/<category>/<asset>/albedo.png. Catalog included, material binaries not included. No actual native material assignment, painting, runtime GPU upload or scale edit yet. Existing tools preserved. CI checks categories, isolated selection, missing local preview safe. GPU readback diagnosis separate. No FPS claims.
