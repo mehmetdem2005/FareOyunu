@@ -110,6 +110,11 @@ jobs:
           for side in 512 1024; do
             mkdir "$project/world"
             python "$project/ci/variable_bake_fixture.py" "$RUNNER_TEMP/tf-full-world" "$project/world" "$side"
+            xvfb-run -a godot --path "$project" --editor --import --quit --rendering-method gl_compatibility --rendering-driver opengl3 --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/native-import-$side.log"
+            if grep -Eq 'SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/native-import-$side.log"; then
+              echo "Variable fixture import failed."
+              exit 1
+            fi
             timeout 120s xvfb-run -a godot --path "$project" --rendering-method gl_compatibility --rendering-driver opengl3 --audio-driver Dummy --resolution 640x480 res://bake_native.tscn 2>&1 | tee "$RUNNER_TEMP/native-bake-$side.log"
             regions=$((side*side/512/512))
             grep -q "NATIVE_BAKE_OK regions=$regions exact_height_samples=$((side*side))" "$RUNNER_TEMP/native-bake-$side.log"
