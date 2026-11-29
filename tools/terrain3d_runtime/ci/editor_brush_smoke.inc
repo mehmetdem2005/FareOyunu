@@ -1817,7 +1817,10 @@ func _ci_pbr_pixels(terrain: Node3D, material: Object, asset: Object) -> bool:
     var relief_diff:=_ci_pbr_pixel_delta(captures["lit_normal"],captures["lit_relief"])
     var albedo_diff:=_ci_pbr_pixel_delta(captures["albedo"],captures["normal"])
     print("TF_PBR_PIXEL_METRICS blue=",blue_count," gray=",gray_count," height_range=",height_max-height_min," rough_range=",rough_max-rough_min," normal_delta=",normal_diff," rough_delta=",rough_diff," relief_delta=",relief_diff," albedo_normal_delta=",albedo_diff)
-    if blue_count<8192 or gray_count<15000 or height_max-height_min<0.02 or rough_max-rough_min<0.02 or normal_diff<0.001 or rough_diff<0.001 or relief_diff<0.001 or albedo_diff<0.03:
+    # Rock roughness is intentionally almost uniform. Prove the texture channel
+    # independently using a controlled alpha sentinel, not a reduced contrast gate.
+    var sentinel_ok:=await _ci_roughness_alpha_sentinel(terrain,material,asset)
+    if not sentinel_ok or blue_count<8192 or gray_count<15000 or height_max-height_min<0.02 or normal_diff<0.001 or rough_diff<0.001 or relief_diff<0.001 or albedo_diff<0.03:
         return false
     print("NATIVE_EDITOR_PBR_PIXELS_OK captures=9 normal=true roughness=true height=true relief=true")
     return true
@@ -1830,3 +1833,53 @@ func _ci_pbr_pixel_delta(a: Image,b: Image) -> float:
             var cb:=b.get_pixel(x,y)
             total+=absf(ca.r-cb.r)+absf(ca.g-cb.g)+absf(ca.b-cb.b)
     return total/(128.0*128.0*3.0)
+
+func _ci_roughness_alpha_sentinel(terrain: Node3D, material: Object, asset: Object) -> bool:
+    var original: Texture2D=asset.call("get_normal_texture")
+    if original==null:
+        return false
+    var source:=original.get_image()
+    if source==null or source.get_format()!=Image.FORMAT_RGBA8:
+        return false
+    var vp:=SubViewport.new()
+    vp.size=Vector2i(256,256)
+    vp.world_3d=terrain.get_world_3d()
+    vp.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+    add_child(vp)
+    var cam:=Camera3D.new()
+    cam.position=Vector3(64,1,64)
+    cam.projection=Camera3D.PROJECTION_ORTHOGONAL
+    cam.size=0.5
+    vp.add_child(cam)
+    cam.look_at(Vector3(64,0,64),Vector3.FORWARD)
+    cam.current=true
+    terrain.call("set_camera",cam)
+    asset.call("set_roughness",0.0)
+    material.call("set_shader_param","tf_pbr_debug_channel",3)
+    var means: Array[float]=[]
+    for alpha: int in [32,224]:
+        var bytes:=source.get_data()
+        for i in range(3,bytes.size(),4):
+            bytes[i]=alpha
+        var sentinel:=Image.create_from_data(source.get_width(),source.get_height(),source.has_mipmaps(),Image.FORMAT_RGBA8,bytes)
+        asset.call("set_normal_texture",ImageTexture.create_from_image(sentinel))
+        for frame in range(6):
+            await RenderingServer.frame_post_draw
+        var im:=vp.get_texture().get_image()
+        if im==null:
+            break
+        var sum:=0.0
+        for y in range(64,192):
+            for x in range(64,192):
+                sum+=im.get_pixel(x,y).r
+        means.append(sum/16384.0)
+    asset.call("set_normal_texture",original)
+    asset.call("set_roughness",-0.1)
+    material.call("set_shader_param","tf_pbr_debug_channel",0)
+    var view:=get_editor_interface().get_editor_viewport_3d(0)
+    if view!=null and view.get_camera_3d()!=null:
+        terrain.call("set_camera",view.get_camera_3d())
+    vp.queue_free()
+    var ok:=means.size()==2 and means[1]-means[0]>0.25
+    print("TF_PBR_ROUGH_ALPHA_SENTINEL means=",means," ok=",ok)
+    return ok
