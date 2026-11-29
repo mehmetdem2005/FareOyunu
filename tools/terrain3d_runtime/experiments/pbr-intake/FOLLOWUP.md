@@ -1,0 +1,2 @@
+# Follow-up
+Prior CI passed. Terrain3D docs https://terrain3d.readthedocs.io/en/1.1/docs/texture_prep.html ; height alpha quantized to 8-bit only for material blending, original 16-bit source retained. Poly Haven CC0 source candidate https://polyhaven.com/license ; no real scans downloaded. Powered by Poly Haven credit required when live API used. No GPU compression or Godot import validation yet.

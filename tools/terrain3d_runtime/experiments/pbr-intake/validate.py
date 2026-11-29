@@ -21,3 +21,26 @@ def validate(root, manifest):
             if kind=="height" and im.mode not in ("I;16","I;16L","I;16B"): raise ValueError("16-bit height")
             if item.get("color_space")!=("srgb" if kind=="albedo" else "linear"): raise ValueError("color space")
     return True
+
+def pack(root,manifest,destination):
+    """Terrain3D RGBA channel layout. Preserve 16-bit source separately."""
+    validate(root,manifest)
+    import tempfile,shutil
+    root=pathlib.Path(root); dst=pathlib.Path(destination)
+    if dst.exists(): raise FileExistsError(dst)
+    dst.parent.mkdir(parents=True,exist_ok=True)
+    tmp=pathlib.Path(tempfile.mkdtemp(prefix=".pbr-",dir=dst.parent))
+    try:
+        def read(kind):
+            with Image.open(root/manifest["maps"][kind]["file"]) as im: return im.copy()
+        a,n,r,h=(read(k) for k in ("albedo","normal","roughness","height"))
+        # Linear rounded 16->8 alpha quantization, not a terrain heightmap.
+        alpha=Image.new("L",h.size)
+        alpha.putdata([(int(v)*255+32767)//65535 for v in h.getdata()])
+        for name,rgb,channel in (("albedo_height",a,alpha),("normal_roughness",n,r)):
+            rgb.putalpha(channel); rgb.save(tmp/(name+".png"))
+        if dst.exists(): raise FileExistsError(dst)
+        tmp.rename(dst)
+        return {p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(dst.glob("*.png"))}
+    finally:
+        if tmp.exists(): shutil.rmtree(tmp)

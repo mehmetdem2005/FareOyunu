@@ -1,6 +1,6 @@
 import hashlib,tempfile,unittest,pathlib,copy
 from PIL import Image
-from validate import validate
+from validate import validate,pack
 class Tests(unittest.TestCase):
     def test_fixture_and_rejections(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -10,6 +10,16 @@ class Tests(unittest.TestCase):
                 p=root/(k+".png"); Image.new(mode,(1024,1024)).save(p)
                 m["maps"][k]={"file":p.name,"sha256":hashlib.sha256(p.read_bytes()).hexdigest(),"color_space":"srgb" if k=="albedo" else "linear"}
             self.assertTrue(validate(root,m))
+            for k,mode,val in (("albedo","RGB",(11,22,33)),("normal","RGB",(128,129,255)),("roughness","L",77),("height","I;16",32768)):
+                p=root/(k+".png"); Image.new(mode,(1024,1024),val).save(p)
+                m["maps"][k]["sha256"]=hashlib.sha256(p.read_bytes()).hexdigest()
+            packed=pack(root,m,root/"packed")
+            self.assertEqual(len(packed),2)
+            with Image.open(root/"packed/albedo_height.png") as im:
+                self.assertEqual(im.getpixel((500,500)),(11,22,33,128))
+            with Image.open(root/"packed/normal_roughness.png") as im:
+                self.assertEqual(im.getpixel((500,500)),(128,129,255,77))
+            with self.assertRaises(FileExistsError): pack(root,m,root/"packed")
             for key,val in (("license","unknown"),("normal_convention","DirectX")):
                 bad=copy.deepcopy(m); bad[key]=val
                 with self.assertRaises(ValueError): validate(root,bad)
