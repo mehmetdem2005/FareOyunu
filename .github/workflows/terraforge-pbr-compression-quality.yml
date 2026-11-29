@@ -1,0 +1,45 @@
+name: TerraForge PBR compression quality
+on:
+  push:
+    branches: [experiment/terraforge-pbr-compression-quality]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow pypng numpy
+      - working-directory: tools/terrain3d_runtime/experiments/pbr-intake
+        run: python build_gpu_fixture.py "$RUNNER_TEMP/pbr"
+      - uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.8-rc1
+          export-templates: false
+          name: godot
+      - name: Offline compression on official editor build
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --version | tee "$RUNNER_TEMP/version.log"
+          grep -E '^4[.]8([.]0)?[.]rc1' "$RUNNER_TEMP/version.log"
+          mkdir -p "$RUNNER_TEMP/quality-project" "$RUNNER_TEMP/quality"
+          printf '[application]\nconfig/name="PBR compression quality"\n[rendering]\nrenderer/rendering_method="mobile"\nrenderer/rendering_method.mobile="mobile"\n' > "$RUNNER_TEMP/quality-project/project.godot"
+          cp tools/terrain3d_runtime/experiments/pbr-intake/compress_quality.gd "$RUNNER_TEMP/quality-project/"
+          godot --headless --path "$RUNNER_TEMP/quality-project" --script res://compress_quality.gd -- "$RUNNER_TEMP/pbr" "$RUNNER_TEMP/quality" 2>&1 | tee "$RUNNER_TEMP/quality.log"
+          test "$(grep -c '^TF_COMPRESS_OK' "$RUNNER_TEMP/quality.log")" -eq 12
+          ! grep -Eq 'SCRIPT ERROR:|Parse Error:|TF_COMPRESS_FAIL' "$RUNNER_TEMP/quality.log"
+          python tools/terrain3d_runtime/experiments/pbr-intake/compare_quality.py "$RUNNER_TEMP/pbr" "$RUNNER_TEMP/quality"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pbr-compression-quality
+          path: |
+            ${{ runner.temp }}/quality/quality.json
+            ${{ runner.temp }}/quality/*.res
+            ${{ runner.temp }}/quality.log
