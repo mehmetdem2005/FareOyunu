@@ -126,6 +126,47 @@ func _run() -> void:
 	check(not bool(material.call("get_shader_param","_tf_height_tiled")),"live tile legacy flag")
 	var restored_gpu := RenderingServer.texture_2d_layer_get(data.call("get_height_maps_rid"),layer)
 	check(restored_gpu!=null and restored_gpu.get_data()==final_h.get_data(),"live tile legacy readback")
+	# R2b4c: keep current layer IDs correct across bulk topology edits.
+	check(bool(data.call("tf_set_height_tiled",true)),"lifecycle enable")
+	var new_region: Resource=data.call("add_region_blank",Vector2i(-1,0),false)
+	check(new_region!=null,"lifecycle bulk add")
+	data.call("update_maps",3,false,false)
+	await process_frame
+	check(bool(data.call("tf_height_is_tiled")) and int(data.call("get_region_count"))==3,"lifecycle bulk add layout")
+	_check_tile_maps(data)
+	var added_plan: Dictionary=data.call("tf_plan_brush",Vector2(-32,48),0,2.0,1.0,0.0)
+	var added_write: Dictionary=data.call("tf_write_brush",added_plan["changes"])
+	check(str(added_write.get("error","invalid")).is_empty() and not added_write["actual"].is_empty(),"new region edit")
+	_check_tile_maps(data)
+	# Remove an earlier layer so another region is remapped.
+	var original_first: Resource=data.call("get_region",Vector2i.ZERO)
+	data.call("remove_regionl",Vector2i.ZERO,false)
+	data.call("update_maps",3,false,false)
+	await process_frame
+	check(bool(data.call("tf_height_is_tiled")) and int(data.call("get_region_count"))==2,"lifecycle bulk remove layout")
+	_check_tile_maps(data)
+	check(int(data.call("add_region",original_first,false))==OK,"restore removed original")
+	data.call("remove_regionl",Vector2i(-1,0),false)
+	data.call("update_maps",3,false,false)
+	await process_frame
+	_check_tile_maps(data)
+	print("TF_TILE_TOPOLOGY_OK")
+	# Swapping to the other compatible shader must disable tile mode and
+	# bind the rebuilt whole-region texture. No implicit reactivation.
+	material.set("shader_override",load("res://shaders/terrain3d_lightweight.gdshader"))
+	await process_frame
+	check(not bool(data.call("tf_height_is_tiled")) and not bool(material.call("get_shader_param","_tf_height_tiled")),"shader transition opt-out")
+	var legacy_layer := int(data.call("get_region_id",Vector2i.ZERO))
+	var legacy_gpu := RenderingServer.texture_2d_layer_get(data.call("get_height_maps_rid"),legacy_layer)
+	check(legacy_gpu!=null and legacy_gpu.get_data()==final_h.get_data(),"shader transition legacy GPU bytes")
+	material.set("shader_override",load("res://shaders/world_surface.gdshader"))
+	data.call("update_maps",3,true,false)
+	await process_frame
+	check(not bool(data.call("tf_height_is_tiled")),"no implicit reactivation")
+	check(bool(data.call("tf_set_height_tiled",true)),"explicit reactivation")
+	_check_tile_maps(data)
+	check(bool(data.call("tf_set_height_tiled",false)),"final legacy switch")
+	print("TF_TILE_SHADER_TRANSITION_OK")
 	if failures==0:
 		print("TF_LIVE_TILE_SWITCH_OK exact=true")
 		print("TERRAFORGE_PACKED_RF_OK cpu_rf=true gpu_bytes_exact=true")
