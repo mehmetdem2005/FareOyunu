@@ -1,7 +1,7 @@
 name: TerraForge packed RF mobile candidate
 on:
   push:
-    branches: [fix/terraforge-rf-mobile-packed, experiment/terraforge-stroke-resampler, experiment/terraforge-async-weather, experiment/terraforge-smooth-native, experiment/terraforge-async-corridor, experiment/terraforge-async-smooth, experiment/terraforge-smooth-bulk-rf, experiment/terraforge-native-write-cache, experiment/terraforge-ray-broadphase, experiment/terraforge-publish-coalesce, experiment/terraforge-history-fastpath, experiment/terraforge-basic-bulk-plan, experiment/terraforge-editor-mesh-snap, experiment/terraforge-exact-history-reuse, experiment/terraforge-basic-snapshot-worker, experiment/terraforge-basic-live-worker, experiment/terraforge-small-tap-response, experiment/terraforge-rf-validation-bulk, experiment/terraforge-drop-phase-trace, experiment/terraforge-budgeted-worker-chain, experiment/terraforge-micro-stamp, experiment/terraforge-micro-stamp-shapes, experiment/terraforge-live-finger-follow, experiment/terraforge-small-smooth-follow, experiment/terraforge-finger-sweep, experiment/terraforge-finger-integrated, experiment/terraforge-smooth-response-budget, experiment/terraforge-regional-ramp, experiment/terraforge-ramp-integrated, experiment/terraforge-regional-profiles, experiment/terraforge-curved-native]
+    branches: [fix/terraforge-rf-mobile-packed, experiment/terraforge-stroke-resampler, experiment/terraforge-async-weather, experiment/terraforge-smooth-native, experiment/terraforge-async-corridor, experiment/terraforge-async-smooth, experiment/terraforge-smooth-bulk-rf, experiment/terraforge-native-write-cache, experiment/terraforge-ray-broadphase, experiment/terraforge-publish-coalesce, experiment/terraforge-history-fastpath, experiment/terraforge-basic-bulk-plan, experiment/terraforge-editor-mesh-snap, experiment/terraforge-exact-history-reuse, experiment/terraforge-basic-snapshot-worker, experiment/terraforge-basic-live-worker, experiment/terraforge-small-tap-response, experiment/terraforge-rf-validation-bulk, experiment/terraforge-drop-phase-trace, experiment/terraforge-budgeted-worker-chain, experiment/terraforge-micro-stamp, experiment/terraforge-micro-stamp-shapes, experiment/terraforge-live-finger-follow, experiment/terraforge-small-smooth-follow, experiment/terraforge-finger-sweep, experiment/terraforge-finger-integrated, experiment/terraforge-smooth-response-budget, experiment/terraforge-regional-ramp, experiment/terraforge-ramp-integrated, experiment/terraforge-regional-profiles, experiment/terraforge-curved-native, experiment/terraforge-variable-native-bake, experiment/terraforge-regional-bake-integrated]
     paths: ["tools/terrain3d_runtime/**", "addons/terra_forge/**", ".github/workflows/terrain3d-play-package.yml"]
   workflow_dispatch:
 permissions:
@@ -97,6 +97,30 @@ jobs:
           name: godot
       - name: Install offline conversion graphics dependencies
         run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri
+      - name: Verify variable native bake against real region serialization
+        if: github.ref_name == 'experiment/terraforge-regional-bake-integrated' || github.ref_name == 'fix/terraforge-rf-mobile-packed'
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          project="$GITHUB_WORKSPACE/tools/terrain3d_runtime"
+          mv "$project/world" "$RUNNER_TEMP/tf-full-world"
+          trap 'rm -rf "$project/world"; mv "$RUNNER_TEMP/tf-full-world" "$project/world"' EXIT
+          for side in 512 1024; do
+            mkdir "$project/world"
+            python "$project/ci/variable_bake_fixture.py" "$RUNNER_TEMP/tf-full-world" "$project/world" "$side"
+            xvfb-run -a godot --path "$project" --editor --import --quit --rendering-method gl_compatibility --rendering-driver opengl3 --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/native-import-$side.log"
+            if grep -Eq 'SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/native-import-$side.log"; then
+              echo "Variable fixture import failed."
+              exit 1
+            fi
+            timeout 120s xvfb-run -a godot --path "$project" --rendering-method gl_compatibility --rendering-driver opengl3 --audio-driver Dummy --resolution 640x480 res://bake_native.tscn 2>&1 | tee "$RUNNER_TEMP/native-bake-$side.log"
+            regions=$((side*side/512/512))
+            grep -q "NATIVE_BAKE_OK regions=$regions exact_height_samples=$((side*side))" "$RUNNER_TEMP/native-bake-$side.log"
+            ! grep -Eq 'SCRIPT ERROR:|Parse Error:|NATIVE_BAKE_FAIL|Shader compilation failed' "$RUNNER_TEMP/native-bake-$side.log"
+            rm -rf "$project/world"
+          done
       - name: Serialize native regions (package production, not FPS test)
         shell: bash
         env:

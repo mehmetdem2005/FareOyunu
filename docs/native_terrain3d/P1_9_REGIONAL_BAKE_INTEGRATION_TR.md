@@ -1,0 +1,2 @@
+# Integrated candidate
+Curve panel 46279788898 5/5 PASS; 1041 cells, cancel/undo/redo, 4194304 reopen. Variable native bake 46279712427 5/5 PASS: 512 262144 samples 131ms, 1024 1048576 samples 195ms, 4096 16777216 samples 1718ms (CI offline times, not FPS). Combine disjoint files, preserve both workflow gates, no production promotion before combined run. Curved coarse sampling, device latency, native generator/editor integration and runtime variable world remain open. PBR 19/20 real materials in separate branch, not included. Progress 25/43 unchanged pending full tasks.
