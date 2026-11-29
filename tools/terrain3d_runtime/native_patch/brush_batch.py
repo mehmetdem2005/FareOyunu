@@ -17,7 +17,7 @@ edit("src/terrain_3d_data.h",
 	double tf_sample(const Vector2i &p) const;
 	Vector3 tf_pick_brush(const Vector3 &origin, const Vector3 &direction) const;
 	Dictionary tf_plan_live_sweep(const Vector2 &start,const Vector2 &end,int tool,double radius,double power,double flatten) const;
-	Dictionary tf_plan_ramp(const Vector2 &start,const Vector2 &end,double radius,double rise) const;
+	Dictionary tf_plan_ramp(const Vector2 &start,const Vector2 &end,double radius,double rise,int profile=0) const;
 	Dictionary tf_plan_stamp(const Vector2 &center,double radius,double power,int preset,double angle_deg) const;
 	Dictionary tf_plan_brush(const Vector2 &center, int tool, double radius, double power, double flatten, int smooth_mode = 0, bool bulk_basic = true) const;
 	Dictionary tf_capture_smooth(const Vector2 &center, double radius, double power, int smooth_mode, bool bulk = true) const;
@@ -141,7 +141,7 @@ Dictionary Terrain3DData::tf_plan_live_sweep(const Vector2 &start,const Vector2 
 }
 
 // P1.9.5a: bounded two-point ramp and smooth shoulders.
-Dictionary Terrain3DData::tf_plan_ramp(const Vector2 &start,const Vector2 &end,double radius,double rise) const {
+Dictionary Terrain3DData::tf_plan_ramp(const Vector2 &start,const Vector2 &end,double radius,double rise,int profile) const {
 	Dictionary out;
 	out["error"]="Rampa: gecersiz uzunluk, genislik veya yukseklik.";
 	if (!_terrain || _region_size<=0 || !std::isfinite(_vertex_spacing) || _vertex_spacing<0.25 ||
@@ -149,7 +149,7 @@ Dictionary Terrain3DData::tf_plan_ramp(const Vector2 &start,const Vector2 &end,d
 			std::abs(start.x)>10000000.0 || std::abs(start.y)>10000000.0 ||
 			std::abs(end.x)>10000000.0 || std::abs(end.y)>10000000.0 ||
 			!std::isfinite(radius) || radius<2*_vertex_spacing || radius>7.0 ||
-			!std::isfinite(rise) || std::abs(rise)>40.0) return out;
+			!std::isfinite(rise) || std::abs(rise)>40.0 || profile<0 || profile>3) return out;
 	const double dx=end.x-start.x,dy=end.y-start.y,len2=dx*dx+dy*dy,len=std::sqrt(len2);
 	if (len<2.0 || len>24.0) return out;
 	const double sp=_vertex_spacing;
@@ -171,7 +171,14 @@ Dictionary Terrain3DData::tf_plan_ramp(const Vector2 &start,const Vector2 &end,d
 		if (!std::isfinite(old)) continue;
 		// Full centerline blend; compact C1 shoulders and endpoint caps.
 		const double w=1.0-u*u*(3.0-2.0*u);
-		const double value=old+(base+rise*t-old)*w;
+		double p=t;
+		// Profile 0 is bit-for-bit legacy linear. Others are bounded C1 blends.
+		if (profile==1) p=t*t*(3.0-2.0*t);
+		if (profile==2 || profile==3) {
+			const double q=std::clamp(profile==2?(t-0.375)*4.0:t*2.0,0.0,1.0);
+			p=q*q*(3.0-2.0*q);
+		}
+		const double value=old+(base+rise*p-old)*w;
 		if (!std::isfinite(value) || std::abs(value)>1000000.0) return out;
 		const float rounded=float(value);
 		if (rounded==float(old)) continue;
@@ -904,7 +911,7 @@ edit("src/terrain_3d_data.cpp",
     '''ClassDB::bind_method(D_METHOD("get_region_count"), &Terrain3DData::get_region_count);
 	ClassDB::bind_method(D_METHOD("tf_pick_brush","origin","direction"), &Terrain3DData::tf_pick_brush);
 	ClassDB::bind_method(D_METHOD("tf_plan_live_sweep","start","end","tool","radius","power","flatten"), &Terrain3DData::tf_plan_live_sweep);
-	ClassDB::bind_method(D_METHOD("tf_plan_ramp","start","end","radius","rise"), &Terrain3DData::tf_plan_ramp);
+	ClassDB::bind_method(D_METHOD("tf_plan_ramp","start","end","radius","rise","profile"), &Terrain3DData::tf_plan_ramp, DEFVAL(0));
 	ClassDB::bind_method(D_METHOD("tf_plan_stamp","center","radius","power","preset","angle_deg"), &Terrain3DData::tf_plan_stamp, DEFVAL(0.0));
 	ClassDB::bind_method(D_METHOD("tf_plan_brush","center","tool","radius","power","flatten","smooth_mode","bulk_basic"), &Terrain3DData::tf_plan_brush, DEFVAL(0), DEFVAL(true));
 	ClassDB::bind_method(D_METHOD("tf_write_brush","values","cached","coalesce","keep_mesh_target","reuse_exact","raw_validate"), &Terrain3DData::tf_write_brush, DEFVAL(true), DEFVAL(true), DEFVAL(true), DEFVAL(false), DEFVAL(false));

@@ -251,7 +251,7 @@ func dab_live_sweep(start: Vector2, finish: Vector2, tool: int, radius: float, p
 	last_changed_cells=0
 	return {"used":true,"error":_commit_dab_plan(planned,regions,int(terrain.call("get_region_size")))}
 
-func apply_ramp(start: Vector2, finish: Vector2, radius: float, rise: float) -> String:
+func apply_ramp(start: Vector2, finish: Vector2, radius: float, rise: float, profile: int = 0) -> String:
 	last_changed_cells=0
 	if advanced_busy():
 		return "Arazi işlemi hesaplanıyor."
@@ -261,7 +261,7 @@ func apply_ramp(start: Vector2, finish: Vector2, radius: float, rise: float) -> 
 	var data: Object=terrain.get("data")
 	if not data.has_method("tf_plan_ramp"):
 		return "Rampa için eşleşen native paket gerekli."
-	var planned: Dictionary=data.call("tf_plan_ramp",start,finish,radius,rise)
+	var planned: Dictionary=data.call("tf_plan_ramp",start,finish,radius,rise,profile)
 	if not str(planned["error"]).is_empty():
 		return str(planned["error"])
 	if planned["changes"].is_empty():

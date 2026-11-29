@@ -148,6 +148,42 @@ func _ci_editor_brush_smoke() -> void:
         get_tree().quit(1)
         return
     print("NATIVE_EDITOR_RAMP_OK samples=",ramp_keys.size()," center=2 shoulder=1 end=4")
+    # Signed profiles across the same seam: exact Float32 quarter/center/end,
+    # shoulder mask, default parity, one release and undo/redo per profile.
+    var explicit_linear: Dictionary=data.call("tf_plan_ramp",ramp_a,ramp_b,2.0,4.0,0)
+    if explicit_linear["changes"]!=ramp_keys or _ramp_profile.item_count!=4:
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: regional linear parity / UI")
+        get_tree().quit(1)
+        return
+    var quarter_values: Array[float]=[0.625,0.0,2.0]
+    var center_values: Array[float]=[2.0,2.0,4.0]
+    for regional_mode in range(1,4):
+        for regional_sign: float in [1.0,-1.0]:
+            var regional_plan: Dictionary=data.call("tf_plan_ramp",ramp_a,ramp_b,2.0,4.0*regional_sign,regional_mode)
+            var regional_keys: Dictionary=regional_plan.get("changes",{})
+            if not str(regional_plan["error"]).is_empty() or float(regional_keys.get(Vector2i(504,192),0.0))!=quarter_values[regional_mode-1]*regional_sign or float(regional_keys.get(Vector2i(512,192),0.0))!=center_values[regional_mode-1]*regional_sign or float(regional_keys.get(Vector2i(528,192),0.0))!=4.0*regional_sign or regional_keys.has(Vector2i(512,200)):
+                push_error("NATIVE_EDITOR_BRUSH_FAIL: regional geometry")
+                get_tree().quit(1)
+                return
+            _brush.begin()
+            _corridor_tool=6
+            _corridor_radius=2.0
+            _ramp_rise_at_press=4.0*regional_sign
+            _ramp_profile_at_press=regional_mode
+            _corridor_points.assign([ramp_a,ramp_b])
+            _stroke_active=true
+            _finish_stroke(true)
+            if float(data.call("get_height",Vector3(128,0,48)))!=center_values[regional_mode-1]*regional_sign or _brush.undo()!="Native undo applied." or float(data.call("get_height",Vector3(128,0,48)))!=0.0 or _brush.redo()!="Native redo applied." or float(data.call("get_height",Vector3(128,0,48)))!=center_values[regional_mode-1]*regional_sign or _brush.undo()!="Native undo applied.":
+                push_error("NATIVE_EDITOR_BRUSH_FAIL: regional history")
+                get_tree().quit(1)
+                return
+            print("NATIVE_EDITOR_REGIONAL_PROFILE_OK mode=",regional_mode," sign=",regional_sign," cells=",regional_keys.size())
+    _ramp_profile_at_press=0
+    var invalid_profile: Dictionary=data.call("tf_plan_ramp",ramp_a,ramp_b,2.0,4.0,4)
+    if str(invalid_profile["error"]).is_empty():
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: regional invalid profile")
+        get_tree().quit(1)
+        return
     var center := Vector3(64,0,64)
     var hit: Vector3 = _active.call("get_intersection",center+Vector3.UP*20.0,Vector3.DOWN,false)
     if not hit.is_finite() or hit.distance_to(center)>0.01:

@@ -44,6 +44,8 @@ var _weather_mode: OptionButton
 var _weather_mode_at_press := 0
 var _ramp_rise: SpinBox
 var _ramp_rise_at_press := 5.0
+var _ramp_profile: OptionButton
+var _ramp_profile_at_press := 0
 var _current_tool: int = 0
 var _ramp_setting: float = 5.0
 var _weather_setting: float = 3.0
@@ -237,6 +239,12 @@ func _enter_tree() -> void:
     _ramp_rise.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     _advanced_row.add_child(_ramp_rise)
     _ramp_rise.visible = false
+    _ramp_profile = OptionButton.new()
+    for name in ["Düz eğim", "Yumuşak geçiş", "Dik geçiş", "Plato"]:
+        _ramp_profile.add_item(name)
+    _ramp_profile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    _advanced_row.add_child(_ramp_profile)
+    _ramp_profile.visible = false
     _smooth_mode = OptionButton.new()
     _smooth_mode.add_item("Klasik",0)
     _smooth_mode.add_item("Geniş ölçek",1)
@@ -552,6 +560,7 @@ func _on_tool_changed(tool: int) -> void:
     _stamp_preset.visible = tool==7
     _sync_stamp_angle()
     _ramp_rise.visible = tool==6
+    _ramp_profile.visible = tool==6
     _weather_mode.visible = tool==8
     _smooth_mode.visible = tool==2
     _refresh_tool_help()
@@ -1144,7 +1153,7 @@ func _finish_stroke(apply_path: bool = false) -> void:
             _set_status(_last_input_result)
         elif _corridor_tool==6:
             if apply_path and _corridor_error.is_empty() and _corridor_points.size()==2:
-                var result:=_brush.apply_ramp(_corridor_points[0],_corridor_points[1],_corridor_radius,_ramp_rise_at_press)
+                var result:=_brush.apply_ramp(_corridor_points[0],_corridor_points[1],_corridor_radius,_ramp_rise_at_press,_ramp_profile_at_press)
                 _last_input_result=result if not result.is_empty() else "Rampa uygulandı."
             else:
                 _last_input_result="Rampa iptal edildi."
@@ -1259,6 +1268,7 @@ func _start_stroke(camera: Camera3D, position: Vector2) -> void:
     _stamp_at_press = _stamp_preset.selected
     _stamp_angle_at_press = float(_stamp_angle.value)
     _ramp_rise_at_press = float(_ramp_rise.value)
+    _ramp_profile_at_press = _ramp_profile.selected
     _stroke_active = true
     if _is_basic():
         _begin_basic(true)
