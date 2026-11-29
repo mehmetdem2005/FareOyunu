@@ -1,7 +1,7 @@
 name: TerraForge packed RF mobile candidate
 on:
   push:
-    branches: [fix/terraforge-rf-mobile-packed, experiment/terraforge-stroke-resampler, experiment/terraforge-async-weather, experiment/terraforge-smooth-native, experiment/terraforge-async-corridor, experiment/terraforge-async-smooth, experiment/terraforge-smooth-bulk-rf, experiment/terraforge-native-write-cache, experiment/terraforge-ray-broadphase, experiment/terraforge-publish-coalesce, experiment/terraforge-history-fastpath, experiment/terraforge-basic-bulk-plan, experiment/terraforge-editor-mesh-snap, experiment/terraforge-exact-history-reuse, experiment/terraforge-basic-snapshot-worker, experiment/terraforge-basic-live-worker, experiment/terraforge-small-tap-response, experiment/terraforge-rf-validation-bulk, experiment/terraforge-drop-phase-trace, experiment/terraforge-budgeted-worker-chain, experiment/terraforge-micro-stamp, experiment/terraforge-micro-stamp-shapes]
+    branches: [fix/terraforge-rf-mobile-packed, experiment/terraforge-stroke-resampler, experiment/terraforge-async-weather, experiment/terraforge-smooth-native, experiment/terraforge-async-corridor, experiment/terraforge-async-smooth, experiment/terraforge-smooth-bulk-rf, experiment/terraforge-native-write-cache, experiment/terraforge-ray-broadphase, experiment/terraforge-publish-coalesce, experiment/terraforge-history-fastpath, experiment/terraforge-basic-bulk-plan, experiment/terraforge-editor-mesh-snap, experiment/terraforge-exact-history-reuse, experiment/terraforge-basic-snapshot-worker, experiment/terraforge-basic-live-worker, experiment/terraforge-small-tap-response, experiment/terraforge-rf-validation-bulk, experiment/terraforge-drop-phase-trace, experiment/terraforge-budgeted-worker-chain, experiment/terraforge-micro-stamp, experiment/terraforge-micro-stamp-shapes, experiment/terraforge-regional-ramp]
     paths: ["tools/terrain3d_runtime/**", "addons/terra_forge/**", ".github/workflows/terrain3d-play-package.yml"]
   workflow_dispatch:
 permissions:
@@ -213,6 +213,7 @@ jobs:
           test "$(grep -c 'NATIVE_EDITOR_STAMP_OK preset=' "$RUNNER_TEMP/native-editor-brush.log")" -eq 3
           grep -q "NATIVE_EDITOR_STAMP_BOUND_OK" "$RUNNER_TEMP/native-editor-brush.log"
           grep -q "NATIVE_EDITOR_STAMP_SHAPES_OK rotated90_exact=true crater_berm=true" "$RUNNER_TEMP/native-editor-brush.log"
+          grep -q "NATIVE_EDITOR_RAMP_OK samples=" "$RUNNER_TEMP/native-editor-brush.log"
           grep -q "NATIVE_EDITOR_WORKER_CHAIN_OK case=0 chained=0" "$RUNNER_TEMP/native-editor-brush.log"
           grep -q "NATIVE_EDITOR_WORKER_CHAIN_OK case=1 chained=2" "$RUNNER_TEMP/native-editor-brush.log"
           test "$(grep -c 'NATIVE_EDITOR_RAY_BROAD_OK case=' "$RUNNER_TEMP/native-editor-brush.log")" -ge 9

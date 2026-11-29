@@ -238,6 +238,25 @@ func _commit_dab_plan(planned: Dictionary, regions: Dictionary, size: int) -> St
 			trace_history_us+=Time.get_ticks_usec()-history_started
 	return ""
 
+func apply_ramp(start: Vector2, finish: Vector2, radius: float, rise: float) -> String:
+	last_changed_cells=0
+	if advanced_busy():
+		return "Arazi işlemi hesaplanıyor."
+	var regions:=_regions()
+	if regions.is_empty():
+		return region_error
+	var data: Object=terrain.get("data")
+	if not data.has_method("tf_plan_ramp"):
+		return "Rampa için eşleşen native paket gerekli."
+	var planned: Dictionary=data.call("tf_plan_ramp",start,finish,radius,rise)
+	if not str(planned["error"]).is_empty():
+		return str(planned["error"])
+	if planned["changes"].is_empty():
+		return "Rampa: değişecek örnek yok."
+	var error:=_commit_dab_plan(planned,regions,int(terrain.call("get_region_size")))
+	end()
+	return error
+
 func apply_stamp(center: Vector2, radius: float, power: float, preset: int, angle_deg: float = 0.0) -> String:
 	last_changed_cells=0
 	if advanced_busy():
