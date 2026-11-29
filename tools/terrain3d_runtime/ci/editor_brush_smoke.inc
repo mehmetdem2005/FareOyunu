@@ -257,6 +257,36 @@ func _ci_editor_brush_smoke() -> void:
         get_tree().quit(1)
         return
     print("NATIVE_EDITOR_PBR_SLOT_OK native=true settings=true clear=true")
+    var paint:=preload("res://addons/terraforge_native/control_paint.gd")
+    var cells: Array[Vector2i]=[Vector2i(511,192),Vector2i(512,192),Vector2i(513,192)]
+    var positions: Array[Vector3]=[Vector3(127.75,0,48),Vector3(128,0,48),Vector3(128.25,0,48)]
+    var original_words: Array[int]=[]
+    var original_heights: Array[float]=[]
+    for p: Vector3 in positions:
+        original_words.append(int(data.call("get_control",p)))
+        original_heights.append(float(data.call("get_height",p)))
+    # Set known unrelated navigation/rotation bits, mark third as hole.
+    data.call("set_control",positions[0],1|2|(3<<10))
+    data.call("set_control",positions[1],1|2|(5<<7))
+    data.call("set_control",positions[2],1|4)
+    var plan: Dictionary=paint.plan(_active,cells,0)
+    if plan.size()!=2 or not paint.apply(_active,plan) or int(data.call("get_control",positions[0]))!=(2|(3<<10)) or int(data.call("get_control",positions[1]))!=(2|(5<<7)) or int(data.call("get_control",positions[2]))!=5 or paint.apply(_active,plan) or not paint.apply(_active,plan,true) or not paint.apply(_active,plan):
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: control paint exact seam/history")
+        get_tree().quit(1)
+        return
+    if not paint.apply(_active,plan,true):
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: control paint final undo")
+        get_tree().quit(1)
+        return
+    for i in range(positions.size()):
+        if float(data.call("get_height",positions[i]))!=original_heights[i]:
+            push_error("NATIVE_EDITOR_BRUSH_FAIL: control paint changed height")
+            get_tree().quit(1)
+            return
+        data.call("set_control",positions[i],original_words[i])
+    data.call("update_maps",1,true,false)
+    print("NATIVE_EDITOR_CONTROL_PAINT_OK seam=true stale_rejected=true undo=true redo=true flags=true height_unchanged=true")
+
     var invalid_profile: Dictionary=data.call("tf_plan_ramp",ramp_a,ramp_b,2.0,4.0,4)
     if str(invalid_profile["error"]).is_empty():
         push_error("NATIVE_EDITOR_BRUSH_FAIL: regional invalid profile")
