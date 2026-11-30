@@ -304,7 +304,7 @@ func request_load() -> void:
 	var result: Error = await next.prepare_baked_regions(world_info,512,spacing)
 	if result == OK:
 		source_label.text = "Native arazi hazırlanıyor..."
-		result = next.initialize(camera,player,spacing,"world",512,true)
+		result = next.initialize(camera,player,spacing,"world",512,true,true)
 	if result == OK:
 		result = next.load_baked_regions()
 	if result != OK:
@@ -315,6 +315,11 @@ func request_load() -> void:
 	if not is_finite(height):
 		next.free()
 		fail_load("Başlangıç yüksekliği okunamadı")
+		return
+	if int(next.terrain.get("assets").call("get_texture_count")) != 0:
+		push_error("TF_RECOVERY: procedural fixture unexpectedly contains material assets")
+		next.queue_free()
+		loading = false
 		return
 	backend = next
 	backend.terrain.get("material").call("set_shader_param","far_exact_texture_skip",far_material_skip)
@@ -609,5 +614,5 @@ func _regression_ci() -> void:
 		get_tree().quit(1)
 		return
 	_write_regression_report(result)
-	print("TF_REGRESSION_OK cases=7 restored=true functional_only=true")
+	print("TF_REGRESSION_OK cases=9 restored=true functional_only=true")
 	get_tree().quit(0)

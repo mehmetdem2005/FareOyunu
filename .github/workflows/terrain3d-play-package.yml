@@ -1,7 +1,7 @@
-name: TerraForge Godot 4.8 packaged PBR library
+name: TerraForge FPS recovery candidate
 on:
   push:
-    branches: [experiment/terraforge-vulkan-regression-isolation]
+    branches: [experiment/terraforge-fps-recovery]
     paths: ["tools/terrain3d_runtime/**", "addons/terra_forge/**", ".github/workflows/terrain3d-play-package.yml"]
   workflow_dispatch:
 permissions:
@@ -228,7 +228,8 @@ jobs:
           timeout 180s xvfb-run -a godot --path "$package" --editor --import --quit --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/regression-import.log"
           if grep -Eq 'SCRIPT ERROR:|Parse Error:|Failed to load script' "$RUNNER_TEMP/regression-import.log"; then exit 1; fi
           timeout 180s xvfb-run -a godot --path "$package" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --resolution 960x540 res://play.tscn -- --tf-regression-ci 2>&1 | tee "$RUNNER_TEMP/regression-functional.log"
-          grep -q 'TF_REGRESSION_OK cases=7 restored=true functional_only=true' "$RUNNER_TEMP/regression-functional.log"
+          grep -q 'TF_REGRESSION_OK cases=9 restored=true functional_only=true' "$RUNNER_TEMP/regression-functional.log"
+          grep -q 'TF_RECOVERY_PIXEL_EXACT' "$RUNNER_TEMP/regression-functional.log"
           if grep -Eq 'SCRIPT ERROR:|Parse Error:|TF_REGRESSION_FAIL|Shader compilation failed|Index p_mipmap.*out of bounds|switching to OpenGL' "$RUNNER_TEMP/regression-functional.log"; then exit 1; fi
           rm -rf "$package/reports" "$package/.godot"
       - name: Verify packaged native TerraForge editor starts
@@ -354,36 +355,6 @@ jobs:
           rm -rf "$package/terraforge_data" "$package/.godot"
           cmp "$package/terraforge_workspace.tscn" "$GITHUB_WORKSPACE/tools/terrain3d_runtime/terraforge_workspace.tscn"
           echo "TERRAFORGE_NATIVE_EDITOR_PACKAGED"
-      - name: Build two identical Vulkan diagnostic projects, only Swappy mode differs
-        shell: bash
-        run: |
-          set -euo pipefail
-          package="$RUNNER_TEMP/TerraForge-Play-Godot"
-          mkdir -p "$RUNNER_TEMP/TF-Regresyon-A" "$RUNNER_TEMP/TF-Regresyon-B"
-          cp -a "$package/." "$RUNNER_TEMP/TF-Regresyon-A/"
-          cp -a "$package/." "$RUNNER_TEMP/TF-Regresyon-B/"
-          python3 - "$RUNNER_TEMP/TF-Regresyon-A/project.godot" "$RUNNER_TEMP/TF-Regresyon-B/project.godot" <<'PY'
-          import sys
-          from pathlib import Path
-          for path,mode in zip(sys.argv[1:],(2,0)):
-              p=Path(path)
-              s=p.read_text()
-              assert '[display]\n' in s
-              p.write_text(s.replace('[display]\n',f'[display]\nwindow/frame_pacing/android/enable_frame_pacing=true\nwindow/frame_pacing/android/swappy_mode={mode}\n',1))
-          PY
-          diff -qr "$RUNNER_TEMP/TF-Regresyon-A" "$RUNNER_TEMP/TF-Regresyon-B" | tee "$RUNNER_TEMP/regression-variant-diff.log" || test "${PIPESTATUS[0]}" -eq 1
-          test "$(wc -l < "$RUNNER_TEMP/regression-variant-diff.log")" -eq 1
-          grep -q 'project.godot' "$RUNNER_TEMP/regression-variant-diff.log"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: TF-Regresyon-A-Auto-Swappy
-          path: ${{ runner.temp }}/TF-Regresyon-A/
-          include-hidden-files: true
-      - uses: actions/upload-artifact@v4
-        with:
-          name: TF-Regresyon-B-Fixed-Swappy
-          path: ${{ runner.temp }}/TF-Regresyon-B/
-          include-hidden-files: true
       - name: Upload diagnostic functional logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -392,11 +363,10 @@ jobs:
           path: |
             ${{ runner.temp }}/regression-functional.log
             ${{ runner.temp }}/regression-import.log
-            ${{ runner.temp }}/regression-variant-diff.log
 
       - uses: actions/upload-artifact@v4
         with:
-          name: TerraForge-Godot48-Mobile-PBR-library
+          name: TerraForge-FPS-Recovery-Candidate
           path: ${{ runner.temp }}/TerraForge-Play-Godot/
           include-hidden-files: true
 
