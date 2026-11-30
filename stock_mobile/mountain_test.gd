@@ -1,5 +1,6 @@
 extends Node3D
 const DIR:="res://mountain_data"
+const BoundsGuard=preload("res://stock_shader_bounds.gd")
 const TEST_SECONDS:=45.0
 const WARMUP:=3.0
 var terrain: Terrain3D
@@ -24,6 +25,7 @@ var load_us:=0
 var report_text:=""
 var report_path:=""
 var fixture: Dictionary={}
+var shader_guard: Dictionary={}
 var ci:=false
 var ci_done:=false
 var diagnostic_mode:="normal"
@@ -47,7 +49,7 @@ func _ready() -> void:
 		duration=12.0
 		warmup=3.0
 		diagnostic_mode=OS.get_environment("STOCK_BENCH_MODE")
-		if diagnostic_mode not in ["normal","stationary","no_collision","single_thread"]:
+		if diagnostic_mode not in ["normal","stationary","no_collision","single_thread","unmodified"]:
 			diagnostic_mode="normal"
 	var decoded: Variant=JSON.parse_string(FileAccess.get_file_as_string(DIR.path_join("manifest.json")))
 	if not decoded is Dictionary:
@@ -72,6 +74,13 @@ func _ready() -> void:
 	var pick:=terrain.get_node_or_null("MouseViewport") as SubViewport
 	if pick!=null:
 		pick.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	if diagnostic_mode!="unmodified":
+		shader_guard=BoundsGuard.apply(terrain.material)
+		if not shader_guard.get("ok",false):
+			push_error("STOCK_BENCH_FAIL shader guard "+str(shader_guard))
+			get_tree().quit(1)
+			return
+		print("STOCK_SHADER_BOUNDS_OK ",JSON.stringify(shader_guard))
 	load_us=Time.get_ticks_usec()-begin
 	camera=$Camera3D
 	if terrain.data.get_region_count()!=16 or terrain.region_size!=512:
@@ -225,7 +234,7 @@ func finish() -> void:
 	var slow_sum:=0.0
 	for i in range(sorted.size()-slow_n,sorted.size()):
 		slow_sum+=sorted[i]
-	var p: Dictionary={"schema":"stock-mountain-v1","complete":measure_clock!=0 and elapsed>=duration,"warmup_s":warmup,"actual_warmup_s":actual_warmup_s,"warmup_frames":warmup_frames,"target_duration_s":duration,"measured_s":sum_ms/1000.0,"frames":frame_count,"avg_fps":1000.0*frame_count/sum_ms,"mean_ms":sum_ms/frame_count,"p50_ms":_percentile(sorted,.5),"p95_ms":_percentile(sorted,.95),"p99_ms":_percentile(sorted,.99),"max_ms":worst,"one_percent_low_fps":1000.0*slow_n/maxf(slow_sum,.001),"frames_over_33ms":drops33,"frames_over_50ms":drops50,"frames_over_100ms":drops100,"draw_calls_peak_sampled":max_draws,"primitives_peak_sampled":max_primitives,"load_us":load_us,"world":fixture,"godot":Engine.get_version_info(),"device":OS.get_model_name(),"gpu":RenderingServer.get_video_adapter_name(),"renderer":RenderingServer.get_current_rendering_method(),"viewport_size":[get_viewport().size.x,get_viewport().size.y],"scale_3d":get_viewport().scaling_3d_scale,"fps_cap":Engine.max_fps,"mesh_size":terrain.mesh_size,"mesh_lods":terrain.mesh_lods,"collision_mode":terrain.collision_mode,"texture_materials":0,"frame_ms":frames,"per_second":seconds,"ci_software":ci,"diagnostic_mode":diagnostic_mode,"route_seconds":route_seconds}
+	var p: Dictionary={"schema":"stock-mountain-v1","complete":measure_clock!=0 and elapsed>=duration,"warmup_s":warmup,"actual_warmup_s":actual_warmup_s,"warmup_frames":warmup_frames,"target_duration_s":duration,"measured_s":sum_ms/1000.0,"frames":frame_count,"avg_fps":1000.0*frame_count/sum_ms,"mean_ms":sum_ms/frame_count,"p50_ms":_percentile(sorted,.5),"p95_ms":_percentile(sorted,.95),"p99_ms":_percentile(sorted,.99),"max_ms":worst,"one_percent_low_fps":1000.0*slow_n/maxf(slow_sum,.001),"frames_over_33ms":drops33,"frames_over_50ms":drops50,"frames_over_100ms":drops100,"draw_calls_peak_sampled":max_draws,"primitives_peak_sampled":max_primitives,"load_us":load_us,"world":fixture,"shader_guard":shader_guard,"godot":Engine.get_version_info(),"device":OS.get_model_name(),"gpu":RenderingServer.get_video_adapter_name(),"renderer":RenderingServer.get_current_rendering_method(),"viewport_size":[get_viewport().size.x,get_viewport().size.y],"scale_3d":get_viewport().scaling_3d_scale,"fps_cap":Engine.max_fps,"mesh_size":terrain.mesh_size,"mesh_lods":terrain.mesh_lods,"collision_mode":terrain.collision_mode,"texture_materials":0,"frame_ms":frames,"per_second":seconds,"ci_software":ci,"diagnostic_mode":diagnostic_mode,"route_seconds":route_seconds}
 	report_text=JSON.stringify(p)
 	report_path="user://Terrain3D_Mountain_"+str(Time.get_unix_time_from_system()).replace(".","_")+".json"
 	var file:=FileAccess.open(report_path,FileAccess.WRITE)

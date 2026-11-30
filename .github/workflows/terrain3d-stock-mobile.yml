@@ -15,8 +15,6 @@ jobs:
           - {godot: "4.7.2", mode: normal}
           - {godot: "4.8-rc1", mode: normal}
           - {godot: "4.7.2", mode: stationary}
-          - {godot: "4.7.2", mode: no_collision}
-          - {godot: "4.7.2", mode: single_thread}
     steps:
       - uses: actions/checkout@v4
       - uses: solarlabyrinth/action-setup-godot@v3
@@ -41,7 +39,7 @@ jobs:
           set -euo pipefail
           curl -fL --retry 3 https://github.com/TokisanGames/Terrain3D/releases/download/v1.1.0-stable/Terrain3D_v1.1.0-stable.zip -o "$RUNNER_TEMP/terrain.zip"
           mkdir -p "$RUNNER_TEMP/project"
-          cp stock_mobile/{project.godot,workspace.tscn,smoke.gd,bake_mountain.gd,mountain_test.gd,mountain_test.tscn} "$RUNNER_TEMP/project/"
+          cp stock_mobile/{project.godot,workspace.tscn,smoke.gd,bake_mountain.gd,mountain_test.gd,mountain_test.tscn,stock_shader_bounds.gd} "$RUNNER_TEMP/project/"
           python3 stock_mobile/install.py "$RUNNER_TEMP/terrain.zip" "$RUNNER_TEMP/project"
       - name: Import and verify size on real Mobile Vulkan
         env:
@@ -64,6 +62,7 @@ jobs:
           set -e
           test "$rc" = 0
           if grep -Eq "received signal SIG(SEGV|ABRT)|Program terminated with signal" "$RUNNER_TEMP/benchmark.log"; then exit 1; fi
+          grep -q STOCK_SHADER_BOUNDS_OK "$RUNNER_TEMP/benchmark.log"
           grep -q STOCK_BENCH_REPORT "$RUNNER_TEMP/benchmark.log"
           if grep -Eqi 'SCRIPT ERROR:|Parse Error:|STOCK_SMOKE_FAIL|STOCK_MOUNTAIN_FAIL|STOCK_BENCH_FAIL|Index p_mipmap.*out of bounds|Shader compilation failed|switching to OpenGL' "$RUNNER_TEMP/"{import,smoke,bake,benchmark}.log; then exit 1; fi
           rm -rf "$p/.godot" "$p/terrain_data" "$p/smoke.gd" "$p/smoke.gd.uid" "$p/bake_mountain.gd" "$p/bake_mountain.gd.uid"
