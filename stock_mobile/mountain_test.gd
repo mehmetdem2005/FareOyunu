@@ -32,6 +32,9 @@ var frame_count:=0
 var sum_ms:=0.0
 var display_elapsed:=0.0
 var start_clock:=0
+var measure_clock:=0
+var warmup_frames:=0
+var actual_warmup_s:=0.0
 var max_draws:=0
 var max_primitives:=0
 
@@ -39,8 +42,8 @@ func _ready() -> void:
 	Engine.max_fps=60
 	ci=OS.get_environment("STOCK_BENCH_CI")=="1"
 	if ci:
-		duration=2.0
-		warmup=1.0
+		duration=5.0
+		warmup=3.0
 	var decoded: Variant=JSON.parse_string(FileAccess.get_file_as_string(DIR.path_join("manifest.json")))
 	if not decoded is Dictionary:
 		push_error("STOCK_BENCH_FAIL missing world")
@@ -56,6 +59,7 @@ func _ready() -> void:
 	terrain.mesh_size=48
 	terrain.mesh_lods=7
 	terrain.collision_mode=1
+	terrain.free_editor_textures=false
 	terrain.data_directory=DIR
 	add_child(terrain)
 	# This flight scene never uses GPU pointer picking. Do not render its
@@ -138,7 +142,11 @@ func start() -> void:
 	report_path=""
 	running=true
 	start_clock=Time.get_ticks_usec()
+	measure_clock=0
+	warmup_frames=0
+	actual_warmup_s=0.0
 	last_tick=start_clock
+	print("STOCK_BENCH_START warmup=",warmup," duration=",duration)
 	start_button.disabled=true
 	stop_button.disabled=false
 	copy_button.disabled=true
@@ -152,9 +160,17 @@ func _process(_delta: float) -> void:
 	last_tick=now
 	display_elapsed+=dt
 	if running:
-		var previous:=elapsed
-		elapsed=float(now-start_clock)/1000000.0
-		if elapsed>=warmup and previous>=warmup:
+		if measure_clock==0:
+			warmup_frames+=1
+			actual_warmup_s=float(now-start_clock)/1000000.0
+			if actual_warmup_s>=warmup and warmup_frames>=12:
+				measure_clock=now
+				elapsed=0.0
+				print("STOCK_BENCH_MEASURE warmup_actual_s=",actual_warmup_s," warmup_frames=",warmup_frames)
+			else:
+				status.text="Isınma · %.1f sn / %d kare"%[actual_warmup_s,warmup_frames]
+		else:
+			elapsed=float(now-measure_clock)/1000000.0
 			frames.append(dt)
 			frame_count+=1
 			sum_ms+=dt
@@ -169,14 +185,14 @@ func _process(_delta: float) -> void:
 				var primitives:=int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 				max_draws=maxi(max_draws,draws)
 				max_primitives=maxi(max_primitives,primitives)
-				seconds.append({"t_s":elapsed-warmup,"fps":1000.0*second_frames/second_elapsed,"draws":draws,"primitives":primitives,"process_ms":Performance.get_monitor(Performance.TIME_PROCESS)*1000.0,"physics_ms":Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.0})
+				seconds.append({"t_s":elapsed,"fps":1000.0*second_frames/second_elapsed,"draws":draws,"primitives":primitives,"process_ms":Performance.get_monitor(Performance.TIME_PROCESS)*1000.0,"physics_ms":Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.0})
 				second_elapsed=0.0
 				second_frames=0
-		_camera_at(clampf((elapsed-warmup)/duration,0.0,1.0))
-		if elapsed>=warmup+duration:
-			finish()
-		elif elapsed>=warmup:
-			status.text="Test: %.1f / %.0f sn"%[elapsed-warmup,duration]
+			_camera_at(clampf(elapsed/duration,0.0,1.0))
+			if elapsed>=duration:
+				finish()
+			else:
+				status.text="Test: %.1f / %.0f sn"%[elapsed,duration]
 	if display_elapsed>=250.0:
 		display_elapsed=0.0
 		hud.text="FPS %d | Ort %.1f\nKare %.1f ms | En kötü %.1f ms\n33 ms üstü: %d | 50 ms: %d | 100 ms: %d"%[Engine.get_frames_per_second(),1000.0*frame_count/maxf(sum_ms,1.0),dt,worst,drops33,drops50,drops100]
@@ -194,6 +210,7 @@ func finish() -> void:
 	sorted.sort()
 	if sorted.is_empty():
 		status.text="Ölçüm yok; tekrar başlat."
+		print("STOCK_BENCH_EMPTY warmup_frames=",warmup_frames," elapsed=",elapsed)
 		if ci:
 			get_tree().quit(1)
 		return
@@ -201,7 +218,7 @@ func finish() -> void:
 	var slow_sum:=0.0
 	for i in range(sorted.size()-slow_n,sorted.size()):
 		slow_sum+=sorted[i]
-	var p: Dictionary={"schema":"stock-mountain-v1","complete":elapsed>=warmup+duration,"warmup_s":warmup,"target_duration_s":duration,"measured_s":sum_ms/1000.0,"frames":frame_count,"avg_fps":1000.0*frame_count/sum_ms,"mean_ms":sum_ms/frame_count,"p50_ms":_percentile(sorted,.5),"p95_ms":_percentile(sorted,.95),"p99_ms":_percentile(sorted,.99),"max_ms":worst,"one_percent_low_fps":1000.0*slow_n/maxf(slow_sum,.001),"frames_over_33ms":drops33,"frames_over_50ms":drops50,"frames_over_100ms":drops100,"draw_calls_peak_sampled":max_draws,"primitives_peak_sampled":max_primitives,"load_us":load_us,"world":fixture,"godot":Engine.get_version_info(),"device":OS.get_model_name(),"gpu":RenderingServer.get_video_adapter_name(),"renderer":RenderingServer.get_current_rendering_method(),"viewport_size":[get_viewport().size.x,get_viewport().size.y],"scale_3d":get_viewport().scaling_3d_scale,"fps_cap":Engine.max_fps,"mesh_size":terrain.mesh_size,"mesh_lods":terrain.mesh_lods,"collision_mode":terrain.collision_mode,"texture_materials":0,"frame_ms":frames,"per_second":seconds,"ci_software":ci}
+	var p: Dictionary={"schema":"stock-mountain-v1","complete":measure_clock!=0 and elapsed>=duration,"warmup_s":warmup,"actual_warmup_s":actual_warmup_s,"warmup_frames":warmup_frames,"target_duration_s":duration,"measured_s":sum_ms/1000.0,"frames":frame_count,"avg_fps":1000.0*frame_count/sum_ms,"mean_ms":sum_ms/frame_count,"p50_ms":_percentile(sorted,.5),"p95_ms":_percentile(sorted,.95),"p99_ms":_percentile(sorted,.99),"max_ms":worst,"one_percent_low_fps":1000.0*slow_n/maxf(slow_sum,.001),"frames_over_33ms":drops33,"frames_over_50ms":drops50,"frames_over_100ms":drops100,"draw_calls_peak_sampled":max_draws,"primitives_peak_sampled":max_primitives,"load_us":load_us,"world":fixture,"godot":Engine.get_version_info(),"device":OS.get_model_name(),"gpu":RenderingServer.get_video_adapter_name(),"renderer":RenderingServer.get_current_rendering_method(),"viewport_size":[get_viewport().size.x,get_viewport().size.y],"scale_3d":get_viewport().scaling_3d_scale,"fps_cap":Engine.max_fps,"mesh_size":terrain.mesh_size,"mesh_lods":terrain.mesh_lods,"collision_mode":terrain.collision_mode,"texture_materials":0,"frame_ms":frames,"per_second":seconds,"ci_software":ci}
 	report_text=JSON.stringify(p)
 	report_path="user://Terrain3D_Mountain_"+str(Time.get_unix_time_from_system()).replace(".","_")+".json"
 	var file:=FileAccess.open(report_path,FileAccess.WRITE)
