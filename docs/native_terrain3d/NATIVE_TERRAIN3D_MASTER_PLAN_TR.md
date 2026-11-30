@@ -70,7 +70,7 @@ Geometri fazı yalnız tekrar kullanılabilir terrain araçları içindir; boya 
 ## P2.0 — Profesyonel materyal ve boyama (10 adım)
 - [x] 2.0.1 Gerçek 1K PBR materyalleri. (1K PBR 20 CC0 materials, 40 packed mip chains; Android validation open).
 - [x] 2.0.2 Normal ve roughness haritaları. (Actual normal/roughness pixel proof 46304976990; single-step relief retained; Android validation open).
-- [ ] 2.0.3 Eğim/yükseklik tabanlı boyama.
+- [x] 2.0.3 Eğim/yükseklik tabanlı boyama. (46367606792 native rule-based brush, explicit height/slope ranges, shared paint undo, preserve manual default; physical Android validation open).
 - [x] 2.0.4 Triplanar doku projeksiyonu. (Slope-gated default-off triplanar shader/UI 46310932899; Android validation open).
 - [ ] 2.0.5 Height-based texture blending.
 - [ ] 2.0.6 Doku tekrarının azaltılması.
@@ -144,3 +144,6 @@ Base e81d532 Turkish mobile tool hints; P1.9.2 prior CI46062182559 PASS, 23/43 t
 
 ## 30 Kasım — P2.0.8 release candidate
 30/43 implementation/package goals; 13 open including 4 conditional streaming. 46358283561 5/5 PASS, 6 full-image pairs exact including procedural path, far relief full fade exact against no-relief reference. Prior production 46358190823 PASS. Enable exact skip and subpixel distant relief fade by default in next production candidate; near relief unaffected, no geometry changes. Theoretical 6→2 reads in relevant default procedural/PBR subpath, not total shader reads or FPS. Dirty history 1835→873us across uncontrolled runs; no causal performance conclusion. Prior package 15350046034 retained until production retest; engine mip intermittent not closed. User can continue with previous verified package. 
+
+## 30 Kasım — P2.0.3 rule paint release
+31/43 implementation/package goals, 12 open including 4 conditional streaming. 46367606792 5/5 PASS, actual native planner and live pump release/undo rule snapshot; no mip error in package log. Single rule UI per stroke, up to 4m and 4096 cells, shared material history. Multi-rule planner exists but not exposed as a whole-world bake. Previous production 46362880823 5/5 PASS. Dirty history 885 vs1188us uncontrolled CI samples, no performance regression or gain inferred. No real Android FPS. Promote verified candidate, production retest required.
