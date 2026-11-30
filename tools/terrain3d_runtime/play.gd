@@ -1,6 +1,9 @@
 extends Node3D
 const Runtime = preload("res://terrain_runtime.gd")
 const Recorder = preload("res://session_recorder.gd")
+const RegressionProbe=preload("res://regression_probe.gd")
+var regression_probe:=RegressionProbe.new()
+var regression_button: Button
 const PreviewRange = preload("res://preview_range.gd")
 const ThermalMonitor = preload("res://thermal_monitor.gd")
 var thermal_monitor := ThermalMonitor.new()
@@ -106,6 +109,8 @@ func _ready() -> void:
 	get_window().focus_entered.connect(func(): invalidate_preview_trial("focus_returned",true))
 	load_begin = Time.get_ticks_usec()
 	request_load()
+	if "--tf-regression-ci" in OS.get_cmdline_user_args():
+		call_deferred("_regression_ci")
 
 func make_ui() -> void:
 	var layer := CanvasLayer.new()
@@ -147,6 +152,10 @@ func make_ui() -> void:
 	report.text = "Rapor kaydet"
 	report.pressed.connect(save_report)
 	bar.add_child(report)
+	regression_button=Button.new()
+	regression_button.text="FPS testi"
+	regression_button.pressed.connect(_run_regression)
+	bar.add_child(regression_button)
 	menu = PanelContainer.new()
 	ui.add_child(menu)
 	menu.position = Vector2(12,104)
@@ -196,7 +205,8 @@ func make_ui() -> void:
 	)
 	box.add_child(range_options)
 	var far_skip := CheckButton.new()
-	far_skip.text = "Uzak doku tasarrufu (deneysel)"
+	far_skip.text = "Eski shader karşılaştırması: uzak doku tasarrufu"
+	far_skip.disabled=true
 	far_skip.toggled.connect(func(enabled: bool):
 		far_material_skip = enabled
 		if backend != null:
@@ -295,12 +305,35 @@ func request_load() -> void:
 	var result: Error = await next.prepare_baked_regions(world_info,512,spacing)
 	if result == OK:
 		source_label.text = "Native arazi hazırlanıyor..."
-		result = next.initialize(camera,player,spacing,"world",512,true)
+		result = next.initialize(camera,player,spacing,"world",512,true,true,true,true)
 	if result == OK:
 		result = next.load_baked_regions()
 	if result != OK:
 		next.free()
 		fail_load("Terrain3D aktarımı başarısız: " + str(result))
+		return
+	if RenderingServer.get_current_rendering_method()!="mobile" or RenderingServer.get_current_rendering_driver_name()!="vulkan":
+		next.free()
+		fail_load("Direct RF deneyi yalnız Vulkan")
+		return
+	if int(next.terrain.get("assets").call("get_texture_count"))!=0:
+		next.free()
+		fail_load("Hızlı oyun adayı yalnız boyanmamış deneme dünyası içindir")
+		return
+	source_label.text = "GPU veri bütünlüğü doğrulanıyor..."
+	var rf_start := Time.get_ticks_usec()
+	var rf_check: Dictionary = await _check_direct_rf(next.terrain)
+	var rf_wall_us := Time.get_ticks_usec()-rf_start
+	if not rf_check.get("ok",false):
+		push_error("TF_DIRECT_RF_FAIL "+str(rf_check))
+		next.free()
+		fail_load("Direct RF veri doğrulaması başarısız; dünya açılmadı")
+		return
+	print("TF_DIRECT_RF_OK ",JSON.stringify(rf_check))
+	source_label.text="Varsayılan PBR materyalleri yükleniyor..."
+	if next.load_default_biome_pbr()!=OK:
+		next.free()
+		fail_load("Varsayılan PBR materyalleri yüklenemedi.")
 		return
 	var height: float = next.surface_height(player.position)
 	if not is_finite(height):
@@ -318,6 +351,9 @@ func request_load() -> void:
 	recorder.event("fps_cap",Engine.max_fps)
 	var phases := backend.startup_phases_us.duplicate()
 	phases["manifest_and_spawn_setup"] = manifest_us
+	phases["direct_rf_validation_total"] = rf_wall_us
+	recorder.event("direct_rf_validation",rf_check)
+	recorder.event("normal_play_shader",{"variant":"biome_pbr_direct_rf","sha256":FileAccess.get_sha256("res://shaders/world_surface_biome_pbr_direct_rf.gdshader"),"fixture_only":true,"materials":Runtime.BIOME_MATERIALS,"channels":["albedo","normal","roughness","height"],"relief":0.015})
 	# CPU wall-clock calls, not GPU completion timestamps. Recorded once, not per frame.
 	recorder.event("startup_phases_us",phases)
 	recorder.event("startup_io",backend.startup_io)
@@ -549,3 +585,90 @@ func _process(_delta: float) -> void:
 		if thermal_monitor.is_currently_reportable() and thermal_monitor.status >= 3:
 			status.text += " | Termal: " + thermal_monitor.label()
 	previous_process_us = Time.get_ticks_usec()-now
+
+func _run_regression() -> void:
+	if regression_probe.running:
+		regression_probe.canceled=true
+		return
+	if not ready_to_walk or loading:
+		source_label.text="Dünya yüklenince FPS testini başlat."
+		return
+	regression_button.text="Testi iptal et"
+	# Disable the other controls; fixed test camera, no manual interactions.
+	var bar:=regression_button.get_parent()
+	for child in bar.get_children():
+		if child is Button and child!=regression_button:
+			child.disabled=true
+	var result: Dictionary=await regression_probe.run(self)
+	for child in bar.get_children():
+		if child is Button:
+			child.disabled=false
+	regression_button.text="FPS testi"
+	_write_regression_report(result)
+
+func _write_regression_report(result: Dictionary) -> String:
+	var name_text:="TerraForge_Regresyon_%d_%d.json"%[int(ProjectSettings.get_setting("display/window/frame_pacing/android/swappy_mode")),int(Time.get_unix_time_from_system())]
+	var path:="user://"+name_text
+	var file:=FileAccess.open(path,FileAccess.WRITE)
+	if file==null:
+		source_label.text="FPS test raporu yazılamadı."
+		return ""
+	file.store_string(JSON.stringify(result))
+	file.close()
+	var reports:=ProjectSettings.globalize_path("res://reports")
+	if DirAccess.make_dir_recursive_absolute(reports)==OK and DirAccess.copy_absolute(ProjectSettings.globalize_path(path),reports.path_join(name_text))==OK:
+		source_label.text="FPS testi: reports/"+name_text
+	else:
+		source_label.text="FPS testi: "+ProjectSettings.globalize_path(path)
+	return path
+
+func _regression_ci() -> void:
+	var deadline:=Time.get_ticks_usec()+90000000
+	while not ready_to_walk and Time.get_ticks_usec()<deadline:
+		await get_tree().process_frame
+	if not ready_to_walk:
+		push_error("TF_REGRESSION_FAIL ground not ready")
+		get_tree().quit(1)
+		return
+	var result: Dictionary=await regression_probe.run(self,true)
+	if not result.get("ok",false):
+		push_error("TF_REGRESSION_FAIL "+str(result))
+		get_tree().quit(1)
+		return
+	_write_regression_report(result)
+	print("TF_REGRESSION_OK cases=7 restored=true functional_only=true")
+	get_tree().quit(0)
+
+func _check_direct_rf(terrain: Node3D) -> Dictionary:
+	var data: Object=terrain.get("data")
+	var locations: Array=data.call("get_region_locations")
+	if locations.size()!=64:
+		return {"ok":false,"reason":"unexpected region count","count":locations.size()}
+	var ci: bool="--tf-regression-ci" in OS.get_cmdline_user_args()
+	var selected: Array=locations if ci else [locations[0],locations[locations.size() >> 1],locations[-1]]
+	var checked:=0
+	var wait_start:=Time.get_ticks_usec()
+	await RenderingServer.frame_post_draw
+	var wait_us:=Time.get_ticks_usec()-wait_start
+	var samples: Array=[]
+	for location in selected:
+		var region: Resource=data.call("get_region",location)
+		var layer:=int(data.call("get_region_id",location))
+		if region==null or layer<0:
+			return {"ok":false,"location":str(location),"reason":"missing region"}
+		var cpu_h: Image=region.call("get_height_map")
+		var cpu_c: Image=region.call("get_control_map")
+		var start_h:=Time.get_ticks_usec()
+		var gpu_h:=RenderingServer.texture_2d_layer_get(data.call("get_height_maps_rid"),layer)
+		var h_us:=Time.get_ticks_usec()-start_h
+		var start_c:=Time.get_ticks_usec()
+		var gpu_c:=RenderingServer.texture_2d_layer_get(data.call("get_control_maps_rid"),layer)
+		var c_us:=Time.get_ticks_usec()-start_c
+		var compare_start:=Time.get_ticks_usec()
+		if cpu_h==null or cpu_c==null or gpu_h==null or gpu_c==null or cpu_h.get_format()!=Image.FORMAT_RF or cpu_c.get_format()!=Image.FORMAT_RF or gpu_h.get_format()!=Image.FORMAT_RF or gpu_c.get_format()!=Image.FORMAT_RF or cpu_h.get_data()!=gpu_h.get_data() or cpu_c.get_data()!=gpu_c.get_data():
+			return {"ok":false,"location":str(location),"reason":"RF byte or format mismatch","checked":checked}
+		samples.append({"location":str(location),"height_readback_us":h_us,"control_readback_us":c_us,"compare_us":Time.get_ticks_usec()-compare_start})
+		checked+=1
+		if checked%4==0:
+			await get_tree().process_frame
+	return {"ok":true,"regions_checked":checked,"total_regions":locations.size(),"ci":ci,"first_render_wait_us":wait_us,"samples":samples}

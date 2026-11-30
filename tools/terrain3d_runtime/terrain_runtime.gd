@@ -17,7 +17,7 @@ var _prepared_region_size := 0
 var _prepared_spacing := 0.0
 var startup_io: Dictionary = {}
 
-func initialize(camera: Camera3D, collision_target: Node3D, spacing: float, profile: String = "lean", region_samples: int = REGION_SIZE, baked: bool = false) -> Error:
+func initialize(camera: Camera3D, collision_target: Node3D, spacing: float, profile: String = "lean", region_samples: int = REGION_SIZE, baked: bool = false, direct_rf: bool = false, fast_fixture: bool = false, pbr_fixture: bool = false) -> Error:
 	var phase := Time.get_ticks_usec()
 	if profile not in ["reference", "lean", "lean_lod4", "world"]:
 		return ERR_INVALID_PARAMETER
@@ -52,7 +52,12 @@ func initialize(camera: Camera3D, collision_target: Node3D, spacing: float, prof
 		# Configure the resource before native initialization. Setters store settings
 		# while uninitialized, and Terrain3D initializes the final shader on entry.
 		var prepared := ClassDB.instantiate("Terrain3DMaterial") as Resource
-		var world_shader := load("res://shaders/world_surface.gdshader") as Shader
+		var shader_path := "res://shaders/world_surface.gdshader"
+		if direct_rf:
+			shader_path = "res://shaders/world_surface_reference_direct_rf.gdshader" if fast_fixture else "res://shaders/world_surface_direct_rf.gdshader"
+			if pbr_fixture:
+				shader_path="res://shaders/world_surface_biome_pbr_direct_rf.gdshader"
+		var world_shader := load(shader_path) as Shader
 		if prepared == null or world_shader == null:
 			terrain.free()
 			terrain = null
@@ -390,3 +395,41 @@ static func read_source_png(kind: String) -> Image:
 	if bytes.is_empty() or image.load_png_from_buffer(bytes) != OK:
 		return null
 	return image
+
+# Runtime-only immutable catalog; no editable native asset slots consumed.
+# Two RGBA8 arrays carry four authored 1K chains each; preserve all 11 mip levels.
+const BIOME_MATERIALS=["soil/dirt","vegetation/grass_ground","coast/damp_beach_sand","rock/rock_face"]
+var biome_arrays: Array[Texture2DArray]=[]
+func load_default_biome_pbr() -> Error:
+	var material: Object=terrain.get("material")
+	var next: Array[Texture2DArray]=[]
+	var started:=Time.get_ticks_usec()
+	for kind: String in ["albedo_height","normal_roughness"]:
+		var images: Array[Image]=[]
+		for folder: String in BIOME_MATERIALS:
+			var path: String="res://materials/library/"+folder+"/"+kind+"_mips.res"
+			var image:=ResourceLoader.load(path,"Image",ResourceLoader.CACHE_MODE_IGNORE) as Image
+			if image==null or image.get_size()!=Vector2i(1024,1024) or image.get_format()!=Image.FORMAT_RGBA8 or image.get_mipmap_count()!=10:
+				push_error("TF_BIOME_FAIL invalid source "+path)
+				return ERR_FILE_CORRUPT
+			images.append(image)
+		var array_tex:=Texture2DArray.new()
+		if array_tex.create_from_images(images)!=OK or array_tex.get_layers()!=4 or not array_tex.has_mipmaps():
+			push_error("TF_BIOME_FAIL array create "+kind)
+			return ERR_CANT_CREATE
+		if "--tf-regression-ci" in OS.get_cmdline_user_args():
+			for i in range(4):
+				var actual:=array_tex.get_layer_data(i)
+				if actual==null or actual.get_data()!=images[i].get_data():
+					push_error("TF_BIOME_FAIL exact mip readback "+kind)
+					return ERR_FILE_CORRUPT
+		next.append(array_tex)
+	biome_arrays=next
+	material.call("set_shader_param","tf_biome_albedo_height",next[0])
+	material.call("set_shader_param","tf_biome_normal_roughness",next[1])
+	material.call("set_shader_param","tf_biome_relief",0.015)
+	if material.call("get_shader_param","tf_biome_albedo_height")!=next[0] or material.call("get_shader_param","tf_biome_normal_roughness")!=next[1]:
+		return ERR_UNCONFIGURED
+	startup_phases_us["default_biome_pbr_load"]=Time.get_ticks_usec()-started
+	print("TF_BIOME_OK materials=4 arrays=2 levels=88 exact_ci=", "--tf-regression-ci" in OS.get_cmdline_user_args())
+	return OK

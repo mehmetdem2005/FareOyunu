@@ -1,7 +1,7 @@
-name: TerraForge Godot 4.8 packaged PBR library
+name: TerraForge unified editor and PBR world
 on:
   push:
-    branches: [experiment/terraforge-sphere-inspector-recovery]
+    branches: [integration/terraforge-unified]
     paths: ["tools/terrain3d_runtime/**", "addons/terra_forge/**", ".github/workflows/terrain3d-play-package.yml"]
   workflow_dispatch:
 permissions:
@@ -188,7 +188,7 @@ jobs:
           set -euo pipefail
           cd tools/terrain3d_runtime
           mkdir -p "$RUNNER_TEMP/TerraForge-Play-Godot"
-          cp -a project.godot terraforge_workspace.tscn play.tscn play.gd terrain_runtime.gd session_recorder.gd preview_range.gd thermal_monitor.gd world shaders authoring README.md "$RUNNER_TEMP/TerraForge-Play-Godot/"
+          cp -a project.godot terraforge_workspace.tscn play.tscn play.gd terrain_runtime.gd regression_probe.gd session_recorder.gd preview_range.gd thermal_monitor.gd world shaders authoring README.md "$RUNNER_TEMP/TerraForge-Play-Godot/"
           mkdir -p "$RUNNER_TEMP/TerraForge-Play-Godot/addons"
           cp -a addons/terrain_3d "$RUNNER_TEMP/TerraForge-Play-Godot/addons/"
           cp -a addons/terraforge_native "$RUNNER_TEMP/TerraForge-Play-Godot/addons/"
@@ -344,9 +344,24 @@ jobs:
           rm -rf "$package/terraforge_data" "$package/.godot"
           cmp "$package/terraforge_workspace.tscn" "$GITHUB_WORKSPACE/tools/terrain3d_runtime/terraforge_workspace.tscn"
           echo "TERRAFORGE_NATIVE_EDITOR_PACKAGED"
+      - name: Full default PBR world and DirectRF validation
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/TerraForge-Play-Godot"
+          timeout 120s xvfb-run -a godot --path "$p" --editor --import --quit --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/unified-import.log"
+          timeout 240s xvfb-run -a godot --path "$p" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --resolution 960x540 res://play.tscn -- --tf-regression-ci 2>&1 | tee "$RUNNER_TEMP/unified-world.log"
+          grep -q 'TF_DIRECT_RF_OK' "$RUNNER_TEMP/unified-world.log"
+          grep -q '"regions_checked":64' "$RUNNER_TEMP/unified-world.log"
+          grep -q 'TF_BIOME_OK materials=4 arrays=2 levels=88 exact_ci=true' "$RUNNER_TEMP/unified-world.log"
+          grep -q 'TF_REGRESSION_OK cases=7 restored=true functional_only=true' "$RUNNER_TEMP/unified-world.log"
+          if grep -Eqi 'SCRIPT ERROR:|Parse Error:|TF_BIOME_FAIL|TF_DIRECT_RF_FAIL|TF_REGRESSION_FAIL|Shader compilation failed|switching to OpenGL|Index p_mipmap.*out of bounds' "$RUNNER_TEMP/unified-import.log" "$RUNNER_TEMP/unified-world.log"; then exit 1; fi
+          rm -rf "$p/.godot" "$p/reports"
       - uses: actions/upload-artifact@v4
         with:
-          name: TerraForge-Godot48-Mobile-PBR-library
+          name: TerraForge-Unified-PBR-FullWorld
           path: ${{ runner.temp }}/TerraForge-Play-Godot/
           include-hidden-files: true
 
@@ -367,3 +382,12 @@ jobs:
           path: |
             ${{ runner.temp }}/material-ui/*.png
             ${{ runner.temp }}/native-editor-brush.log
+
+      - name: Upload unified world logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: terraforge-unified-world-logs
+          path: |
+            ${{ runner.temp }}/unified-import.log
+            ${{ runner.temp }}/unified-world.log
