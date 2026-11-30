@@ -26,6 +26,14 @@ func _ready() -> void:
 	if native_ci:
 		run_native.call_deferred()
 
+func _input(event: InputEvent) -> void:
+	if not native_active:
+		super._input(event)
+
+func start() -> void:
+	if not native_active:
+		super.start()
+
 func _walk(delta: float) -> void:
 	if not native_active:
 		super._walk(delta)
@@ -50,16 +58,24 @@ func _image() -> Image:
 func _diff(a: Image,b: Image) -> Dictionary:
 	var aa:=a.get_data()
 	var bb:=b.get_data()
-	if aa.size()!=bb.size():
+	if a.get_size()!=b.get_size() or aa.size()!=bb.size():
 		return {"ok":false,"reason":"size"}
 	var changed:=0
 	var max_delta:=0
 	var sum:=0
-	for i in range(aa.size()):
-		var v:=absi(int(aa[i])-int(bb[i]))
-		changed+=int(v>0)
-		max_delta=maxi(max_delta,v)
-		sum+=v
+	# Native byte-array equality avoids millions of interpreted per-channel
+	# operations on the phone. Only inspect blocks which actually differ.
+	if aa!=bb:
+		const BLOCK:=4096
+		for first in range(0,aa.size(),BLOCK):
+			var end:=mini(first+BLOCK,aa.size())
+			if aa.slice(first,end)==bb.slice(first,end):
+				continue
+			for i in range(first,end):
+				var v:=absi(int(aa[i])-int(bb[i]))
+				changed+=int(v>0)
+				max_delta=maxi(max_delta,v)
+				sum+=v
 	return {"ok":changed==0,"changed_channels":changed,"max_delta":max_delta,"mean_delta":float(sum)/maxi(aa.size(),1),"channels":aa.size()}
 
 func run_native() -> void:
@@ -71,6 +87,7 @@ func run_native() -> void:
 	diagnostic_button.disabled=true
 	moving_button.disabled=true
 	native_button.disabled=true
+	render_button.disabled=true
 	copy_button.disabled=true
 	stick.reset()
 	var panel:=hud.get_parent().get_parent() as Control
@@ -90,6 +107,7 @@ func run_native() -> void:
 	var poses: Array[Vector3]=[Vector3(280,55,PI),Vector3(256,256,PI*.25),Vector3(3,3,PI),Vector3(509,509,0),Vector3(127.75,128,PI*.5)]
 	var images: Array[Image]=[]
 	for mode in [0,1,2,3,0]:
+		status.text="Native A/B: %d/5 · mode %d"%[rows.size()+1,mode]
 		terrain.set_meta("stock_native_mode",mode)
 		# Full image comparison; UI hidden, no readback in timing interval.
 		panel.hide()
@@ -173,7 +191,8 @@ func run_native() -> void:
 	diagnostic_button.disabled=false
 	moving_button.disabled=false
 	native_button.disabled=false
-	copy_button.disabled=false
+	render_button.disabled=false
+	copy_button.disabled=file==null
 	native_active=false
 	print("STOCK_NATIVE_DONE cases=",rows.size()," complete=",result.complete," saved=",file!=null)
 	if native_ci:
@@ -259,10 +278,15 @@ func run_render_budget() -> void:
 	copy_button.disabled=true
 	stick.reset()
 	var rd:=RenderingServer.get_rendering_device()
-	var packed_supported: bool=rd!=null and rd.texture_is_format_supported_for_usage(RenderingDevice.DATA_FORMAT_R32G32B32A32_SFLOAT,RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT)
+	# The 64 MiB RGBA32F cache did not beat V2 in software Vulkan.
+	# Do not allocate it on Android by default; retain full RF precision.
+	packed_cache=null
+	var packed_allowed: bool=OS.get_name()!="Android" or OS.get_environment("STOCK_ALLOW_PACKED_MOBILE")=="1"
+	var packed_supported: bool=packed_allowed and rd!=null and rd.texture_is_format_supported_for_usage(RenderingDevice.DATA_FORMAT_R32G32B32A32_SFLOAT,RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT)
+	var packed_reason: String="disabled on Android: experimental 64 MiB cache" if not packed_allowed else "packed format/cache unavailable"
 	if packed_supported and ResourceLoader.exists("res://valley_height_triplets.res"):
 		packed_cache=load("res://valley_height_triplets.res") as Texture2DArray
-	packed_supported=packed_supported and packed_cache!=null and packed_cache.get_layers()==16 and packed_cache.get_width()==512
+	packed_supported=packed_supported and packed_cache!=null and packed_cache.get_layers()==16 and packed_cache.get_width()==512 and packed_cache.get_height()==512 and packed_cache.get_format()==Image.FORMAT_RGBAF
 	terrain.set_meta("stock_native_mode",3)
 	terrain.collision_mode=1
 	var cases: Array[Dictionary]=[
@@ -285,7 +309,7 @@ func run_render_budget() -> void:
 	RenderingServer.viewport_set_measure_render_time(rid,true)
 	for c in cases:
 		if c.shader=="packed" and not packed_supported:
-			data.append({"id":c.id,"skipped":true,"reason":"packed format/cache unavailable"})
+			data.append({"id":c.id,"skipped":true,"reason":packed_reason})
 			if test_ci:
 				failed="packed fixture unsupported"
 			continue
@@ -360,12 +384,13 @@ func run_render_budget() -> void:
 	vp.scaling_3d_scale=saved_scale
 	_profile_changed(saved_profile)
 	terrain.set_meta("stock_native_mode",saved_mode)
+	packed_cache=null
 	terrain.collision_mode=saved_collision
 	camera.global_transform=saved_pose
 	yaw=saved_yaw
 	pitch=saved_pitch
 	RenderingServer.viewport_set_measure_render_time(rid,false)
-	var result: Dictionary={"schema":"stock-render-budget-v1","complete":data.size()==cases.size() and failed.is_empty(),"failure":failed,"cases":data,"visuals":visuals,"packed_supported":packed_supported,"packed_bytes":67108864,"device":OS.get_model_name(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[vp.size.x,vp.size.y],"ci_software":test_ci}
+	var result: Dictionary={"schema":"stock-render-budget-v1","complete":data.size()==cases.size() and failed.is_empty(),"failure":failed,"cases":data,"visuals":visuals,"packed_supported":packed_supported,"packed_allowed":packed_allowed,"packed_bytes":67108864,"device":OS.get_model_name(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[vp.size.x,vp.size.y],"ci_software":test_ci}
 	report_text=JSON.stringify(result)
 	var file:=FileAccess.open("user://Terrain3D_render_budget.json",FileAccess.WRITE)
 	if file!=null:
@@ -378,7 +403,7 @@ func run_render_budget() -> void:
 	moving_button.disabled=false
 	native_button.disabled=false
 	render_button.disabled=false
-	copy_button.disabled=false
+	copy_button.disabled=file==null
 	native_active=false
 	print("STOCK_RENDER_DONE cases=",data.size()," complete=",result.complete," saved=",file!=null)
 	if test_ci:

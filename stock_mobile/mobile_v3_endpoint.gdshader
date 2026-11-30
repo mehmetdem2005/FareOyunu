@@ -277,15 +277,17 @@ void vertex() {
 			v = interpolated_height(UV + vec2(0, 1));
 		} else {
 			vec3 triplet;
-			// Identical endpoint values; avoid unused samples in the interior
-			// and at vertices which do not shift during the morph.
-			if (vertex_lerp <= 0.0 || all(equal(start_pos,end_pos))) {
+			// Only exact morph endpoints may bypass interpolation. Equal
+			// coordinates at intermediate weights must retain V2 arithmetic.
+			if (vertex_lerp <= 0.0) {
 				triplet=stock_height_triplet(v_region,start_pos);
 			} else if (vertex_lerp >= 1.0) {
 				triplet=stock_height_triplet(get_index_coord(end_pos),end_pos);
 			} else {
-				triplet=mix(stock_height_triplet(v_region,start_pos),
-					stock_height_triplet(get_index_coord(end_pos),end_pos),vertex_lerp);
+				vec3 a = stock_height_triplet(v_region,start_pos);
+				vec3 b = stock_height_triplet(get_index_coord(end_pos),end_pos);
+				triplet=vec3(mix(a.x,b.x,vertex_lerp),
+					mix(a.y,b.y,vertex_lerp),mix(a.z,b.z,vertex_lerp));
 			}
 			h=triplet.x;
 			u=triplet.y;
