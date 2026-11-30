@@ -275,6 +275,11 @@ func _ci_editor_brush_smoke() -> void:
         get_tree().quit(1)
         return
     print("NATIVE_EDITOR_TRIPLANAR_UI_OK")
+    if not await _ci_pbr_skip_pixels(_active,native_material):
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: exact PBR skip pixel parity")
+        get_tree().quit(1)
+        return
+
     if not await _ci_triplanar_pixels(_active,native_material):
         push_error("NATIVE_EDITOR_BRUSH_FAIL: triplanar pixel parity")
         get_tree().quit(1)
@@ -1952,3 +1957,64 @@ func _ci_tri_delta(a: Image,b: Image) -> float:
             var cb:=b.get_pixel(x,y)
             sum+=absf(ca.r-cb.r)+absf(ca.g-cb.g)+absf(ca.b-cb.b)
     return sum/(128.0*128.0*3.0)
+
+func _ci_pbr_skip_pixels(terrain: Node3D, material: Object) -> bool:
+    var vp:=SubViewport.new()
+    vp.size=Vector2i(256,256)
+    vp.world_3d=terrain.get_world_3d()
+    vp.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+    add_child(vp)
+    var cam:=Camera3D.new()
+    cam.projection=Camera3D.PROJECTION_ORTHOGONAL
+    cam.position=Vector3(100,5,100)
+    cam.size=1.0
+    vp.add_child(cam)
+    cam.look_at(Vector3(100,0,100),Vector3.FORWARD)
+    cam.current=true
+    terrain.call("set_camera",cam)
+    var images: Array[Image]=[]
+    var original_slot:=int(material.call("get_shader_param","tf_pbr_preview_slot"))
+    for mode: int in [0,1,2,3,4]:
+        material.call("set_shader_param","tf_pbr_debug_channel",mode)
+        for enabled: bool in [false,true]:
+            material.call("set_shader_param","tf_exact_pbr_skip",enabled)
+            for frame in range(5):
+                await RenderingServer.frame_post_draw
+            images.append(vp.get_texture().get_image())
+    # Check the non-PBR path too.
+    material.call("set_shader_param","tf_pbr_preview_slot",-1)
+    material.call("set_shader_param","tf_pbr_debug_channel",0)
+    for enabled: bool in [false,true]:
+        material.call("set_shader_param","tf_exact_pbr_skip",enabled)
+        for frame in range(5):
+            await RenderingServer.frame_post_draw
+        images.append(vp.get_texture().get_image())
+    var parity:=true
+    for i in range(0,images.size(),2):
+        if images[i]==null or images[i+1]==null or images[i].get_data()!=images[i+1].get_data():
+            parity=false
+    # Far footprint: reference no relief vs faded relief should match.
+    material.call("set_shader_param","tf_pbr_preview_slot",original_slot)
+    material.call("set_shader_param","tf_exact_pbr_skip",true)
+    cam.position=Vector3(100,100,100)
+    cam.size=64.0
+    var far: Array[Image]=[]
+    for strength: float in [0.0,0.05]:
+        material.call("set_shader_param","tf_relief_footprint_fade",true)
+        material.call("set_shader_param","tf_pbr_relief",strength)
+        for frame in range(5):
+            await RenderingServer.frame_post_draw
+        far.append(vp.get_texture().get_image())
+    var far_exact:=far[0]!=null and far[1]!=null and far[0].get_data()==far[1].get_data()
+    material.call("set_shader_param","tf_pbr_relief",0.015)
+    material.call("set_shader_param","tf_relief_footprint_fade",false)
+    material.call("set_shader_param","tf_exact_pbr_skip",false)
+    var view:=get_editor_interface().get_editor_viewport_3d(0)
+    if view!=null and view.get_camera_3d()!=null:
+        terrain.call("set_camera",view.get_camera_3d())
+    vp.queue_free()
+    print("TF_PBR_SKIP_PIXELS pairs=6 exact=",parity," far_relief_exact=",far_exact)
+    if not parity or not far_exact:
+        return false
+    print("NATIVE_EDITOR_PBR_SKIP_OK")
+    return true

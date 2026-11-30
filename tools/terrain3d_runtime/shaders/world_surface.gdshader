@@ -70,6 +70,9 @@ uniform int tf_pbr_preview_slot = -1;
 uniform bool tf_control_paint_enabled = false;
 uniform int tf_active_material_count = 0;
 uniform int tf_pbr_debug_channel = 0;
+uniform bool tf_exact_pbr_skip = false;
+uniform float tf_relief_far_start : hint_range(0.0, 100.0, 1.0) = 24.0;
+uniform bool tf_relief_footprint_fade = false;
 uniform bool tf_triplanar_enabled = false;
 uniform float tf_pbr_relief : hint_range(0.0, 0.05, 0.001) = 0.015;
 uniform float blend_sharpness : hint_range(0, 1) = 0.5;
@@ -497,6 +500,27 @@ void fragment() {
 	AO_LIGHT_AFFECT = ao_affect;
 
 
+	// Explicit preview only; existing control maps and procedural mode remain intact.
+	vec2 tf_uv = v_vertex.xz;
+	vec2 tf_dx = dFdx(tf_uv);
+	vec2 tf_dy = dFdy(tf_uv);
+	vec3 tf_dpdx = dFdx(v_vertex);
+	vec3 tf_dpdy = dFdy(v_vertex);
+	int tf_slot = tf_pbr_preview_slot;
+	// Only explicit manual cells switch from the original procedural surface.
+	if (tf_slot < 0 && tf_control_paint_enabled && tf_active_material_count > 0) {
+		ivec3 tf_coord = get_index_coord(v_vertex.xz * _vertex_density);
+		if (tf_coord.z >= 0 && tf_coord.z < MAX_REGIONS) {
+			uint tf_control = sample_control(tf_coord);
+			if (!DECODE_AUTO(tf_control) && !DECODE_HOLE(tf_control)) {
+				int tf_id = DECODE_BASE(tf_control);
+				if (tf_id >= 0 && tf_id < tf_active_material_count) {
+					tf_slot = tf_id;
+				}
+			}
+		}
+	}
+	bool tf_has_pbr = tf_slot >= 0 && tf_slot < tf_active_material_count && tf_slot < 32;
 	// Terrain3D injection contract: preserve all upstream fragment locals and outputs.
 	{
 
@@ -514,11 +538,14 @@ void fragment() {
 	vec2 dx = dFdx(world_uv);
 	vec2 dy = dFdy(world_uv);
 	vec3 base;
-	if (!far_exact_texture_skip) {
-		vec3 soil = texture(soil_tex, world_uv / 2.6).rgb;
-		vec3 grass = texture(grass_tex, world_uv / 3.1).rgb;
-		vec3 sand = texture(sand_tex, world_uv / 1.8).rgb;
-		vec3 rock = texture(rock_tex, world_uv / 5.0).rgb;
+	if (tf_exact_pbr_skip && tf_has_pbr) {
+		// All procedural color/roughness outputs are replaced by the PBR path below.
+		base = vec3(0.0);
+	} else if (!far_exact_texture_skip) {
+		vec3 soil = textureGrad(soil_tex, world_uv / 2.6, dx / 2.6, dy / 2.6).rgb;
+		vec3 grass = textureGrad(grass_tex, world_uv / 3.1, dx / 3.1, dy / 3.1).rgb;
+		vec3 sand = textureGrad(sand_tex, world_uv / 1.8, dx / 1.8, dy / 1.8).rgb;
+		vec3 rock = textureGrad(rock_tex, world_uv / 5.0, dx / 5.0, dy / 5.0).rgb;
 		base = mix(soil, grass, meadow);
 		base = mix(base,sand,low*(1.0-steep));
 		base = mix(base,rock,max(steep,high*0.58));
@@ -570,26 +597,6 @@ void fragment() {
 	NORMAL_MAP_DEPTH = 0.0;
 	AO = 1.0;
 	AO_LIGHT_AFFECT = 0.0;
-	// Explicit preview only; existing control maps and procedural mode remain intact.
-	vec2 tf_uv = v_vertex.xz;
-	vec2 tf_dx = dFdx(tf_uv);
-	vec2 tf_dy = dFdy(tf_uv);
-	vec3 tf_dpdx = dFdx(v_vertex);
-	vec3 tf_dpdy = dFdy(v_vertex);
-	int tf_slot = tf_pbr_preview_slot;
-	// Only explicit manual cells switch from the original procedural surface.
-	if (tf_slot < 0 && tf_control_paint_enabled && tf_active_material_count > 0) {
-		ivec3 tf_coord = get_index_coord(v_vertex.xz * _vertex_density);
-		if (tf_coord.z >= 0 && tf_coord.z < MAX_REGIONS) {
-			uint tf_control = sample_control(tf_coord);
-			if (!DECODE_AUTO(tf_control) && !DECODE_HOLE(tf_control)) {
-				int tf_id = DECODE_BASE(tf_control);
-				if (tf_id >= 0 && tf_id < tf_active_material_count) {
-					tf_slot = tf_id;
-				}
-			}
-		}
-	}
 	if (tf_slot >= 0 && tf_slot < tf_active_material_count && tf_slot < 32) {
 		int id = tf_slot;
 		float uv_scale = _texture_uv_scale_array[id]*0.5;
@@ -601,11 +608,17 @@ void fragment() {
 		// TBN uses +X/-Z on a flat surface; our world UV is +X/+Z.
 		vec3 geo_n = normalize(v_normal);
 		float side_mix = tf_triplanar_enabled ? smoothstep(0.15,0.55,1.0-abs(geo_n.y)) : 0.0;
-		if (tf_pbr_relief > 0.0 && tf_pbr_debug_channel == 0 && side_mix < 1.0) {
+		float relief_effect = tf_pbr_relief;
+		if (tf_relief_footprint_fade) {
+			float footprint = max(length(grad_x),length(grad_y))*1024.0;
+			float far_weight = smoothstep(tf_relief_far_start,tf_relief_far_start+24.0,distance(v_vertex,v_camera_pos));
+			relief_effect *= 1.0-far_weight*smoothstep(4.0,16.0,footprint);
+		}
+		if (relief_effect > 0.0 && tf_pbr_debug_channel == 0 && side_mix < 1.0) {
 			vec3 world_view = normalize((INV_VIEW_MATRIX * vec4(VIEW,0.0)).xyz);
 			vec3 tangent_view = transpose(TBN)*world_view;
 			vec2 shift = vec2(tangent_view.x,-tangent_view.y)/max(abs(tangent_view.z),0.35);
-			material_uv += clamp(shift*(ah.a-0.5)*tf_pbr_relief*(1.0-side_mix),vec2(-0.05),vec2(0.05));
+			material_uv += clamp(shift*(ah.a-0.5)*relief_effect*(1.0-side_mix),vec2(-0.05),vec2(0.05));
 			ah = textureGrad(_texture_array_albedo, vec3(material_uv,float(id)),grad_x,grad_y);
 		}
 		vec4 nr = textureGrad(_texture_array_normal, vec3(material_uv,float(id)),grad_x,grad_y);
