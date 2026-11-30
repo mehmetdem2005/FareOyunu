@@ -620,7 +620,7 @@ void fragment() {
 			micro_weight = tf_micro_strength*(1.0-smoothstep(2.0,8.0,texels));
 		}
 		ALBEDO = ah.rgb;
-		ROUGHNESS = clamp(nr.a+_texture_roughness_mod_array[id]+micro_weight*(ah.a-0.5),0.0,1.0);
+		ROUGHNESS = clamp(nr.a+_texture_roughness_mod_array[id]+micro_weight*(smoothstep(0.2,0.8,ah.a)-0.5),0.0,1.0);
 		SPECULAR = 0.5;
 		// Decode XY explicitly, reconstruct positive Z as Godot normal maps expect.
 		vec2 xy = nr.rg*2.0-1.0;

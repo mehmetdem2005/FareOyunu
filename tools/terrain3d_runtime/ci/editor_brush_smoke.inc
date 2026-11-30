@@ -1887,8 +1887,20 @@ func _ci_micro_macro_pixels(terrain: Node3D, material: Object) -> bool:
     cam.look_at(Vector3(100,0,100),Vector3.FORWARD)
     cam.current=true
     terrain.call("set_camera",cam)
+    var assets: Object=terrain.get("assets")
+    var asset: Object=assets.call("get_texture_asset",0)
+    var original_a: Texture2D=asset.call("get_albedo_texture")
+    var original_n: Texture2D=asset.call("get_normal_texture")
+    var rock_a:=ResourceLoader.load("res://materials/library/rock/rock_face/albedo_height_mips.res","Image") as Image
+    var rock_n:=ResourceLoader.load("res://materials/library/rock/rock_face/normal_roughness_mips.res","Image") as Image
+    if rock_a==null or rock_n==null:
+        vp.queue_free()
+        return false
+    asset.call("set_albedo_texture",ImageTexture.create_from_image(rock_a))
+    asset.call("set_normal_texture",ImageTexture.create_from_image(rock_n))
     var images: Array[Image]=[]
-    # mode, size, macro, micro. Near and far roughness tested separately.
+    # Real rock material has a broader height range than the original sand patch.
+    # Test the same camera and texture across every on/off pair.
     for scenario: Vector4 in [Vector4(1,16,0,0),Vector4(1,16,.25,0),Vector4(3,.5,0,0),Vector4(3,.5,0,.25),Vector4(3,32,0,0),Vector4(3,32,0,.25)]:
         cam.size=scenario.y
         material.call("set_shader_param","tf_pbr_debug_channel",int(scenario.x))
@@ -1904,6 +1916,8 @@ func _ci_micro_macro_pixels(terrain: Node3D, material: Object) -> bool:
         if not output.is_empty():
             DirAccess.make_dir_recursive_absolute(output)
             im.save_png(output.path_join("case_%d.png"%images.size()))
+    asset.call("set_albedo_texture",original_a)
+    asset.call("set_normal_texture",original_n)
     material.call("set_shader_param","tf_macro_strength",0.0)
     material.call("set_shader_param","tf_micro_strength",0.0)
     material.call("set_shader_param","tf_pbr_debug_channel",0)
@@ -1916,7 +1930,7 @@ func _ci_micro_macro_pixels(terrain: Node3D, material: Object) -> bool:
     var macro:=_ci_mm_delta(images[0],images[1])
     var near_micro:=_ci_mm_delta(images[2],images[3])
     var far_micro:=_ci_mm_delta(images[4],images[5])
-    print("TF_MICRO_MACRO_PIXELS macro=",macro," near_micro=",near_micro," far_micro=",far_micro)
+    print("TF_MICRO_MACRO_PIXELS material=rock_face macro=",macro," near_micro=",near_micro," far_micro=",far_micro)
     if macro<0.001 or near_micro<0.001 or far_micro>0.0001:
         return false
     print("NATIVE_EDITOR_MICRO_MACRO_OK macro=true near=true far_exact=true")
