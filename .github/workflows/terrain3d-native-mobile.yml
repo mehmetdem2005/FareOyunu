@@ -1,0 +1,108 @@
+name: Terrain3D native mobile isolation
+on:
+  push:
+    branches: [terrain3d/native-mobile]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {platform: linux, arch: x86_64, target: debug}
+          - {platform: android, arch: arm64, target: debug}
+          - {platform: android, arch: arm64, target: release}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: TokisanGames/Terrain3D
+          ref: 629bbd65526bbdc3d1aa371840c7028055c30b02
+          submodules: recursive
+          path: upstream
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install scons==4.10.1
+      - uses: nttld/setup-ndk@v1
+        if: matrix.platform == 'android'
+        id: ndk
+        with:
+          ndk-version: r28b
+          link-to-sdk: true
+      - name: Patch verified upstream and compile
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+          ANDROID_NDK_ROOT: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          set -euo pipefail
+          python3 stock_mobile/native_clip_patch.py upstream
+          cd upstream
+          scons platform=${{ matrix.platform }} arch=${{ matrix.arch }} target=template_${{ matrix.target }} debug_symbols=no -j4
+          lib="project/addons/terrain_3d/bin/libterrain.${{ matrix.platform }}.${{ matrix.target }}.${{ matrix.arch }}.so"
+          test -s "$lib"
+          file "$lib"
+          sha256sum "$lib"
+          mkdir -p "$RUNNER_TEMP/native-bin"
+          cp "$lib" "$RUNNER_TEMP/native-bin/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.platform }}-${{ matrix.target }}
+          path: ${{ runner.temp }}/native-bin
+  validate:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: native-*
+          merge-multiple: true
+          path: native-bin
+      - uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.8-rc1
+          export-templates: false
+          name: godot
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers
+      - name: Assemble native candidate and compare stock mode
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/project"
+          mkdir -p "$p"
+          curl -fL --retry 3 https://github.com/TokisanGames/Terrain3D/releases/download/v1.1.0-stable/Terrain3D_v1.1.0-stable.zip -o "$RUNNER_TEMP/terrain.zip"
+          cp stock_mobile/{project.godot,workspace.tscn,bake_valley.gd,valley_walk.gd,valley_walk.tscn,walk_touch.gd,walk_shader_bounds.gd,stock_fixed_ab.gd,stock_lightweight_benchmark.gdshader,native_walk.gd,native_walk.tscn} "$p/"
+          python3 stock_mobile/install.py "$RUNNER_TEMP/terrain.zip" "$p"
+          cp native-bin/*.so "$p/addons/terrain_3d/bin/"
+          sed -i 's@res://valley_walk.tscn@res://native_walk.tscn@' "$p/project.godot"
+          export VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
+          export LIBGL_ALWAYS_SOFTWARE=1
+          timeout 120s xvfb-run -a godot --path "$p" --editor --import --quit --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/native-import.log"
+          timeout 180s xvfb-run -a godot --path "$p" --script res://bake_valley.gd --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/native-bake.log"
+          grep -q STOCK_VALLEY_BAKED "$RUNNER_TEMP/native-bake.log"
+          STOCK_NATIVE_CI=1 timeout 240s xvfb-run -a godot --path "$p" res://native_walk.tscn --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/native-ab.log"
+          grep -q "STOCK_NATIVE_DONE cases=5 complete=true saved=true" "$RUNNER_TEMP/native-ab.log"
+          test "$(grep -c STOCK_NATIVE_VISUAL "$RUNNER_TEMP/native-ab.log")" = 20
+          if grep -Eqi 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|STOCK_BENCH_FAIL|switching to OpenGL' "$RUNNER_TEMP/"native-*.log; then exit 1; fi
+          rm -f "$p/bake_valley.gd" "$p/bake_valley.gd.uid"
+          rm -rf "$p/.godot"
+          timeout 120s xvfb-run -a godot --path "$p" --editor --import --quit --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/native-package.log"
+          test -f "$p/.godot/extension_list.cfg"
+          test -f "$p/.godot/global_script_class_cache.cfg"
+          test -d "$p/.godot/imported"
+          rm -rf "$p/.godot/editor" "$p/.godot/shader_cache"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-test-logs
+          path: ${{ runner.temp }}/native-*.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Terrain3D-native-experiment-4.8-rc1
+          path: ${{ runner.temp }}/project
+          include-hidden-files: true
