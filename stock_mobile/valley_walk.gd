@@ -156,7 +156,7 @@ func _build_ui() -> void:
 	stop_button.disabled=true
 	copy_button.disabled=true
 	profile_choice=OptionButton.new()
-	for label in ["Mobil V2 · 48 / 7 (varsayılan)","Masaüstü · referans","Mobil V2 · 16 / 9 LOD deneyi","Mobil · arazi çizimi yok","Mobil · fizik yok","Mobil V1 · referans","Mobil V2 · 32 / 8","Mobil V2 · tek malzeme"]:
+	for label in ["Mobil V2 · 48 / 7 (varsayılan)","Masaüstü · referans","Mobil V2 · 16 / 9 LOD deneyi","Mobil · arazi çizimi yok","Mobil · fizik yok","Mobil V1 · referans","Mobil V2 · 32 / 8","Mobil V2 · tek malzeme","Mobil V2 · tam fizik 48 / 7","Mobil V2 · tam fizik 16 / 9 (deney)"]:
 		profile_choice.add_item(label)
 	v.add_child(profile_choice)
 	profile_choice.item_selected.connect(_profile_changed)
@@ -193,14 +193,16 @@ func _profile_changed(index: int) -> void:
 		return
 	profile=index
 	terrain.visible=index!=3
-	terrain.collision_mode=0 if index==4 else 1
-	terrain.mesh_size=16 if index==2 else (32 if index==6 else 48)
-	terrain.mesh_lods=9 if index==2 else (8 if index==6 else 7)
+	terrain.collision_mode=0 if index==4 else (3 if index in [8,9] else 1)
+	terrain.mesh_size=16 if index in [2,9] else (32 if index==6 else 48)
+	terrain.mesh_lods=9 if index in [2,9] else (8 if index==6 else 7)
 	shader_guard=BoundsGuard.apply(terrain.material,terrain.data.get_region_count(),true) if index==1 else MobileProfile.apply(terrain,"v1" if index==5 else ("single" if index==7 else "v2"))
 	if not shader_guard.get("ok",false):
 		push_error("STOCK_BENCH_FAIL profile shader")
 	_spawn()
 	status.text="Profil %d hazır. Aynı başlangıç noktasından test et."%index
+	if index in [8,9]:
+		status.text+=" · Tam çarpışma"
 
 func _input(event: InputEvent) -> void:
 	if is_instance_valid(stick) and (diagnostic==null or not diagnostic.active) and stick.consume(event):

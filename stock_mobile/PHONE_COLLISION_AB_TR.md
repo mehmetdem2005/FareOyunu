@@ -1,0 +1,7 @@
+# Physical Redmi Note 8 Pro A/B (V2, 2026-11-30)
+Same 512x512m terrain, .25m samples, Mobile V2, 48/7, full scale 1812x894, 24s route, 5 cases completed.
+Dynamic16: 34.5326fps, 28.9582ms, physics mean7.5889 p95 16.282, max frame51.542, 1 spike >50ms, 46 cell crossings, build21.088ms.
+Dynamic32: 34.1393fps, 29.2918ms, physics mean17.8765 p95 28.399, max57.675, 14 >50ms all at observed cell change, 23 crossings, build32.958ms. Reject as preferred.
+Full: 34.3297fps, 29.1293ms, physics mean1.1428 p95 1.773, max32.544, no >50ms, build3744.203ms. Candidate for bounded static world; RAM tradeoff unknown.
+Disabled: 34.3101fps, 29.1460ms, physics mean1.0880 p95 1.819, max32.693, no >50ms.
+Dynamic16 repeat: 34.3831fps, 29.0840ms, physics mean15.3709 p95 16.541, max46.381, no >50ms but p95 frame43.189. Physics monitor values may repeat between updates; not additive with frame/CPU clocks. No GPU timestamps supported (gpu_n=0 for all), no precise GPU utilization inference. Earlier 1.636s stall not reproduced. Full vs disabled similar stable render cost; render remains priority. Candidate full physics profiles 48/7 and 16/9 selectable, default unchanged until actual ray validation. 88 exact-grid physical rays across regions and seams with 5cm tolerance; independent of camera data height query. Engine static allocator delta is not RSS/GPU memory. Fixed A/B render test already in package; request actual phone results next, particularly V2 48/7 vs 32/8 vs16/9 and terrain hidden. Do not extrapolate CI FPS or claim 60.

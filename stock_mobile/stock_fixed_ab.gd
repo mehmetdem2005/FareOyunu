@@ -228,15 +228,25 @@ func run_moving() -> void:
 		host._spawn()
 		var build_start:=Time.get_ticks_usec()
 		t.collision_mode=0
+		var static_before: float=Performance.get_monitor(Performance.MEMORY_STATIC)
 		t.collision_radius=64
 		t.collision_shape_size=int(c.shape)
 		t.collision_mode=int(c.mode)
 		var build_ms:=float(Time.get_ticks_usec()-build_start)/1000.0
+		var static_after: float=Performance.get_monitor(Performance.MEMORY_STATIC)
 		var warm:=Time.get_ticks_usec()
 		var n:=0
 		while Time.get_ticks_usec()-warm<1500000 or n<12:
 			await host.get_tree().process_frame
 			n+=1
+		var ray_check: Dictionary={}
+		if c.id=="full_prebuilt":
+			await host.get_tree().physics_frame
+			ray_check=_verify_full_collision(t)
+			print("STOCK_FULL_RAY ",JSON.stringify(ray_check))
+			if not ray_check.ok:
+				failed="full collision ray validation"
+				break
 		var frames: Array[float]=[]
 		var gpu: Array[float]=[]
 		var cpu: Array[float]=[]
@@ -285,7 +295,7 @@ func run_moving() -> void:
 			host.camera.rotation=Vector3(-.06,PI+.18*sin(elapsed*.45),0.0)
 		var mean: float=float(_avg(frames))
 		var row: Dictionary=c.duplicate()
-		row.merge({"fps":1000.0/mean,"frame_mean_ms":mean,"p95_ms":_p95(frames),"max_ms":frames.max(),"frames":frames.size(),"physics_mean_ms":_avg(physics),"physics_p95_ms":_p95(physics),"physics_max_ms":physics.max(),"gpu_mean_ms":_avg(gpu),"gpu_n":gpu.size(),"cpu_mean_ms":_avg(cpu),"cpu_n":cpu.size(),"build_ms":build_ms,"grid_crossings":crossed,"ground_query_misses":misses,"spikes":spikes,"frame_ms":frames})
+		row.merge({"fps":1000.0/mean,"frame_mean_ms":mean,"p95_ms":_p95(frames),"max_ms":frames.max(),"frames":frames.size(),"physics_mean_ms":_avg(physics),"physics_p95_ms":_p95(physics),"physics_max_ms":physics.max(),"gpu_mean_ms":_avg(gpu),"gpu_n":gpu.size(),"cpu_mean_ms":_avg(cpu),"cpu_n":cpu.size(),"build_ms":build_ms,"static_allocator_delta_bytes":static_after-static_before,"full_collision_rays":ray_check,"grid_crossings":crossed,"ground_query_misses":misses,"spikes":spikes,"frame_ms":frames})
 		data.append(row)
 		print("STOCK_MOVE_CASE ",JSON.stringify(row))
 		if misses!=0 or crossed<1:
@@ -319,3 +329,36 @@ func run_moving() -> void:
 	print("STOCK_MOVE_DONE cases=",data.size()," saved=",file!=null," complete=",payload.complete)
 	if test_ci:
 		host.get_tree().quit(0 if file!=null and payload.complete else 1)
+
+# Exact grid vertices (0.25 m spacing); no camera-height query can substitute
+# for a genuine PhysicsServer ray. Test all 16 regions and both sides of seams.
+func _verify_full_collision(t: Terrain3D) -> Dictionary:
+	var coords: Array[Vector2]=[]
+	for rz in range(4):
+		for rx in range(4):
+			coords.append(Vector2(rx*128.0+64.0,rz*128.0+64.0))
+	for seam in [128.0,256.0,384.0]:
+		for offset in [-.25,0.0,.25]:
+			for across in [64.0,192.0,320.0,448.0]:
+				coords.append(Vector2(seam+offset,across))
+				coords.append(Vector2(across,seam+offset))
+	var state: PhysicsDirectSpaceState3D=host.get_world_3d().direct_space_state
+	var misses:=0
+	var mismatches:=0
+	var max_error:=0.0
+	var failures: Array[Dictionary]=[]
+	for pos in coords:
+		var expected: float=t.data.get_height(Vector3(pos.x,0,pos.y))
+		var query:=PhysicsRayQueryParameters3D.create(Vector3(pos.x,200.0,pos.y),Vector3(pos.x,-100.0,pos.y),t.collision_layer)
+		var hit: Dictionary=state.intersect_ray(query)
+		if hit.is_empty() or not is_finite(expected):
+			misses+=1
+			failures.append({"xz":[pos.x,pos.y],"reason":"missing ray or height"})
+			continue
+		var actual: Vector3=hit.position
+		var error:=absf(actual.y-expected)
+		max_error=maxf(max_error,error)
+		if error>.05:
+			mismatches+=1
+			failures.append({"xz":[pos.x,pos.y],"expected":expected,"actual":actual.y,"error":error})
+	return {"ok":misses==0 and mismatches==0,"rays":coords.size(),"misses":misses,"mismatches":mismatches,"max_height_error_m":max_error,"tolerance_m":.05,"failures":failures}

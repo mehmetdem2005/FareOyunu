@@ -78,6 +78,7 @@ jobs:
             if grep -Eqi 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|Index p_mipmap.*out of bounds' "$RUNNER_TEMP/fixed-ab.log"; then exit 1; fi
             STOCK_WALK_MOVE_CI=1 timeout 300s xvfb-run -a godot --path "$p" res://valley_walk.tscn --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/moving-ab.log"
             grep -q "STOCK_MOVE_DONE cases=5 saved=true complete=true" "$RUNNER_TEMP/moving-ab.log"
+            grep -q STOCK_FULL_RAY "$RUNNER_TEMP/moving-ab.log"
             if grep -Eqi 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|Index p_mipmap.*out of bounds' "$RUNNER_TEMP/moving-ab.log"; then exit 1; fi
           fi
           if grep -Eqi 'SCRIPT ERROR:|Parse Error:|STOCK_SMOKE_FAIL|STOCK_MOUNTAIN_FAIL|STOCK_BENCH_FAIL|Index p_mipmap.*out of bounds|Shader compilation failed|switching to OpenGL' "$RUNNER_TEMP/"{import,smoke,bake,benchmark,valley-bake,walk}.log; then exit 1; fi
