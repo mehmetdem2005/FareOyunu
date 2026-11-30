@@ -2,6 +2,9 @@ name: Terrain3D native mobile isolation
 on:
   push:
     branches: [terrain3d/native-mobile]
+    paths:
+      - 'stock_mobile/native_clip_patch.py'
+      - 'stock_mobile/native_walk.tscn'
   workflow_dispatch:
 permissions:
   contents: read
@@ -78,6 +81,7 @@ jobs:
           curl -fL --retry 3 https://github.com/TokisanGames/Terrain3D/releases/download/v1.1.0-stable/Terrain3D_v1.1.0-stable.zip -o "$RUNNER_TEMP/terrain.zip"
           cp stock_mobile/{project.godot,workspace.tscn,bake_valley.gd,valley_walk.gd,valley_walk.tscn,walk_touch.gd,walk_shader_bounds.gd,stock_fixed_ab.gd,stock_lightweight_benchmark.gdshader,native_walk.gd,native_walk.tscn} "$p/"
           python3 stock_mobile/install.py "$RUNNER_TEMP/terrain.zip" "$p"
+          cp stock_mobile/mobile_v3*.gdshader "$p/"
           cp native-bin/*.so "$p/addons/terrain_3d/bin/"
           sed -i 's@res://valley_walk.tscn@res://native_walk.tscn@' "$p/project.godot"
           export VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
