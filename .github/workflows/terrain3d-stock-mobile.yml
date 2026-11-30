@@ -65,7 +65,28 @@ jobs:
           grep -q STOCK_SHADER_BOUNDS_OK "$RUNNER_TEMP/benchmark.log"
           grep -q STOCK_BENCH_REPORT "$RUNNER_TEMP/benchmark.log"
           if grep -Eqi 'SCRIPT ERROR:|Parse Error:|STOCK_SMOKE_FAIL|STOCK_MOUNTAIN_FAIL|STOCK_BENCH_FAIL|Index p_mipmap.*out of bounds|Shader compilation failed|switching to OpenGL' "$RUNNER_TEMP/"{import,smoke,bake,benchmark}.log; then exit 1; fi
-          rm -rf "$p/.godot" "$p/terrain_data" "$p/smoke.gd" "$p/smoke.gd.uid" "$p/bake_mountain.gd" "$p/bake_mountain.gd.uid"
+          rm -rf "$p/terrain_data" "$p/smoke.gd" "$p/smoke.gd.uid" "$p/bake_mountain.gd" "$p/bake_mountain.gd.uid"
+      - name: Build clean version-specific Godot import cache
+        if: matrix.mode == 'normal'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/project"
+          export VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
+          # Reimport after deleting CI-only scripts so their cache entries cannot leak.
+          rm -rf "$p/.godot"
+          timeout 120s xvfb-run -a godot --path "$p" --editor --import --quit --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/package-import.log"
+          if grep -Eqi 'SCRIPT ERROR:|Parse Error:|Index p_mipmap.*out of bounds|Shader compilation failed|switching to OpenGL' "$RUNNER_TEMP/package-import.log"; then exit 1; fi
+          test -d "$p/.godot/imported"
+          test -f "$p/.godot/extension_list.cfg"
+          test -f "$p/.godot/global_script_class_cache.cfg"
+          # Linux editor layout and driver-dependent shader pipelines are not Android caches.
+          rm -rf "$p/.godot/editor" "$p/.godot/shader_cache"
+          test -n "$(find "$p/.godot/imported" -type f -print -quit)"
+          echo "STOCK_PACKAGE_CACHE_OK engine=$(godot --version) imported_files=$(find "$p/.godot/imported" -type f | wc -l)"
+          du -sh "$p/.godot"
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -76,3 +97,5 @@ jobs:
         with:
           name: Terrain3D-Stock-Mobile-${{ matrix.godot }}
           path: ${{ runner.temp }}/project
+          include-hidden-files: true
+          if-no-files-found: error

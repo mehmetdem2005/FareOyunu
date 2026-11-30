@@ -1,0 +1,2 @@
+# Paket önbelleği
+Her motor sürümünün kendi CI ortamında, geçici test kaynakları kaldırıldıktan sonra temiz import yapılır. `.godot/imported`, UID ve sınıf/uzantı listesi pakette korunur; GitHub artifact yüklemede include-hidden-files=true. Linux editör pencere durumu ve GPU'ya özel shader_cache çıkarılır. Android Godot sürümü ve cihazı gerektiğinde kendi shader önbelleğini yeniden oluşturur. Bu değişiklik oyun kodunu veya FPS testini değiştirmez.
