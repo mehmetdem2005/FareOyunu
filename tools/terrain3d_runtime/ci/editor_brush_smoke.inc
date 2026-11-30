@@ -1815,6 +1815,10 @@ func _ci_editor_brush_smoke() -> void:
         push_error("NATIVE_EDITOR_BRUSH_FAIL: auto slope paint")
         get_tree().quit(1)
         return
+    if not _ci_auto_paint_live(_active):
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: auto paint live")
+        get_tree().quit(1)
+        return
     print("NATIVE_EDITOR_CONTROL_PERSIST_READY slots=2 seam=true")
     _save_active()
     if not _raw_status.begins_with("Terrain and scene saved;") or _brush.last_snapshot_path.is_empty() or str(_active.get("data_directory"))!=previous_directory or _active.get("data").get_instance_id()!=previous_data_id:
@@ -2067,4 +2071,39 @@ func _ci_auto_slope_paint(terrain: Node3D) -> bool:
     data.call("update_maps",1,true,false)
     if good:
         print("NATIVE_EDITOR_AUTO_PAINT_OK flat=true steep=true height=true manual_preserved=true missing_skipped=true undo=true")
+    return good
+
+func _ci_auto_paint_live(terrain: Node3D) -> bool:
+    var data: Object=terrain.get("data")
+    var pos:=Vector3(100,0,100)
+    var original:=int(data.call("get_control",pos))
+    data.call("set_control",pos,1)
+    data.call("update_maps",1,true,false)
+    _paint_slot=1
+    _tool_select.select(10)
+    _corridor_tool=10
+    _corridor_radius=.5
+    _stroke_active=true
+    _material_browser.auto_min_h.value=-10000
+    _material_browser.auto_max_h.value=10000
+    _material_browser.auto_min_slope.value=0
+    _material_browser.auto_max_slope.value=90
+    _material_browser.auto_preserve.button_pressed=true
+    if not _begin_paint():
+        _finish_stroke()
+        return false
+    _stroke_sampler.offer(Vector2(100,100))
+    _pump_paint()
+    _stroke_sampler.offer(Vector2(110,110))
+    var late:=int(data.call("get_control",Vector3(110,0,110)))
+    _finish_stroke(true)
+    _pump_paint()
+    var good:=((int(data.call("get_control",pos))>>27)&31)==1 and int(data.call("get_control",Vector3(110,0,110)))==late
+    _paint_undo_redo(true)
+    good=good and int(data.call("get_control",pos))==1
+    data.call("set_control",pos,original)
+    data.call("update_maps",1,true,false)
+    _tool_select.select(0)
+    if good:
+        print("NATIVE_EDITOR_AUTO_PAINT_LIVE_OK rule_snapshot=true release=true undo=true")
     return good

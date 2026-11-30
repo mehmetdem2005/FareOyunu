@@ -14,6 +14,11 @@ signal clear_requested
 signal channel_requested(channel: int, relief: float)
 signal triplanar_requested(enabled: bool)
 var triplanar_box: CheckBox
+var auto_min_h: SpinBox
+var auto_max_h: SpinBox
+var auto_min_slope: SpinBox
+var auto_max_slope: SpinBox
+var auto_preserve: CheckBox
 var channel_select: OptionButton
 var relief_box: SpinBox
 var meters_box: SpinBox
@@ -54,6 +59,26 @@ func _ready() -> void:
 	triplanar_box.tooltip_text="Dik yüzeylerde doku uzamasını azaltır; ek GPU örnekleri kullanır."
 	triplanar_box.toggled.connect(func(enabled: bool): triplanar_requested.emit(enabled))
 	add_child(triplanar_box)
+	var rules:=VBoxContainer.new()
+	add_child(rules)
+	var toggle:=CheckButton.new()
+	toggle.text="Otomatik boya kuralları"
+	rules.add_child(toggle)
+	var body:=VBoxContainer.new()
+	body.visible=false
+	rules.add_child(body)
+	# Reparent numeric rows so the panel remains compact when collapsed.
+	auto_min_h=_number("En düşük yükseklik (m)",-10000,10000,0.5,-10000)
+	auto_max_h=_number("En yüksek yükseklik (m)",-10000,10000,0.5,10000)
+	auto_min_slope=_number("En düşük eğim (°)",0,90,1,0)
+	auto_max_slope=_number("En yüksek eğim (°)",0,90,1,90)
+	for field: SpinBox in [auto_min_h,auto_max_h,auto_min_slope,auto_max_slope]:
+		field.get_parent().reparent(body)
+	auto_preserve=CheckBox.new()
+	auto_preserve.text="Mevcut boyayı koru"
+	auto_preserve.button_pressed=true
+	body.add_child(auto_preserve)
+	toggle.toggled.connect(func(open: bool): body.visible=open)
 	var apply_button:=Button.new()
 	apply_button.text="Arazi üzerinde önizle"
 	apply_button.pressed.connect(func():

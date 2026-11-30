@@ -7,6 +7,9 @@ var _brush := Brush.new()
 const StrokeSampler = preload("res://addons/terraforge_native/native_stroke_sampler.gd")
 const PaintFootprint = preload("res://addons/terraforge_native/paint_footprint.gd")
 const PaintControl = preload("res://addons/terraforge_native/control_paint.gd")
+const AutoPaint = preload("res://addons/terraforge_native/auto_slope_paint.gd")
+var _auto_rules_at_press: Array[Dictionary]=[]
+var _auto_preserve_at_press:=true
 const PaintHistory = preload("res://addons/terraforge_native/paint_stroke_history.gd")
 var _paint_history:=PaintHistory.new()
 var _paint_slot: int=-1
@@ -173,9 +176,9 @@ func _enter_tree() -> void:
     label.text = "Araç"
     tool_row.add_child(label)
     _tool_select = OptionButton.new()
-    for tool_name in ["Yükselt", "Alçalt", "Yumuşat", "Düzleştir", "Dağ Sırtı", "Vadi", "Rampa", "Şekil Bas", "Aşındır", "Materyal Boya"]:
+    for tool_name in ["Yükselt", "Alçalt", "Yumuşat", "Düzleştir", "Dağ Sırtı", "Vadi", "Rampa", "Şekil Bas", "Aşındır", "Materyal Boya", "Kurallı Boya"]:
         _tool_select.add_item(tool_name)
-    var tool_tips := ["Yüzeyi yükselt.", "Yüzeyi alçalt.", "Yükseklik geçişlerini yumuşat.", "Başlangıç yüksekliğine doğru düzleştir.", "Hat çiz; bırakınca dağ sırtı oluşur.", "Hat çiz; bırakınca vadi açılır.", "Başlangıçtan bitişe düz eğim; bırakınca uygula. En fazla 24 m uzunluk, 7 m yarıçap.", "Tek dokunuşla tepe, oyuk veya hendek; yarıçap en fazla 7 m.", "Yamaç veya su aşınması; dokun ve bırak.", "Materyali önizle, sonra arazide boya. Yarıçap en fazla 4 m. Bu araçta geri al/yinele boyama geçmişini kullanır."]
+    var tool_tips := ["Yüzeyi yükselt.", "Yüzeyi alçalt.", "Yükseklik geçişlerini yumuşat.", "Başlangıç yüksekliğine doğru düzleştir.", "Hat çiz; bırakınca dağ sırtı oluşur.", "Hat çiz; bırakınca vadi açılır.", "Başlangıçtan bitişe düz eğim; bırakınca uygula. En fazla 24 m uzunluk, 7 m yarıçap.", "Tek dokunuşla tepe, oyuk veya hendek; yarıçap en fazla 7 m.", "Yamaç veya su aşınması; dokun ve bırak.", "Materyali önizle, sonra arazide boya. Yarıçap en fazla 4 m. Bu araçta geri al/yinele boyama geçmişini kullanır.", "Materyal panelindeki eğim/yükseklik sınırlarına uyan hücreleri boya; en fazla 4 m yarıçap."]
     for i in range(tool_tips.size()):
         _tool_select.get_popup().set_item_tooltip(i,tool_tips[i])
     _tool_select.item_selected.connect(_on_tool_changed)
@@ -1035,7 +1038,7 @@ func _undo() -> void:
         return
     _finish_stroke()
     if is_instance_valid(_active):
-        if _tool_select.selected==9:
+        if _tool_select.selected in [9,10]:
             _paint_undo_redo(true)
         else:
             _set_status(_brush.undo())
@@ -1049,7 +1052,7 @@ func _redo() -> void:
         return
     _finish_stroke()
     if is_instance_valid(_active):
-        if _tool_select.selected==9:
+        if _tool_select.selected in [9,10]:
             _paint_undo_redo(false)
         else:
             _set_status(_brush.redo())
@@ -1206,7 +1209,7 @@ func _pump_basic(chain_budget_us: int = BASIC_CHAIN_BUDGET_US) -> void:
     _set_status(_last_input_result)
 
 func _finish_stroke(apply_path: bool = false) -> void:
-    if _stroke_active and _corridor_tool==9:
+    if _stroke_active and _corridor_tool in [9,10]:
         _stroke_sampler.cancel()
         var painted:=_paint_history.finish()
         _set_status("Boyama durdu: %d hücre." % painted)
@@ -1321,7 +1324,7 @@ func _paint_at(camera: Camera3D, position: Vector2) -> void:
     if not hit.is_finite() or absf(hit.x)>1e8 or absf(hit.y)>1e8 or absf(hit.z)>1e8:
         if _corridor_tool in [4,5,6,7,8]:
             _corridor_error = "Path left editable surface; action cancelled."
-        elif _is_basic() or _corridor_tool==9:
+        elif _is_basic() or _corridor_tool in [9,10]:
             _stroke_sampler.break_path()
         _last_input_result = "Input received; terrain ray missed."
         _set_status(_last_input_result)
@@ -1348,7 +1351,7 @@ func _paint_at(camera: Camera3D, position: Vector2) -> void:
     if _corridor_tool in [4,5]:
         _collect_corridor(hit)
         return
-    if _corridor_tool==9:
+    if _corridor_tool in [9,10]:
         _stroke_sampler.offer(Vector2(hit.x,hit.z))
     elif _is_basic():
         _offer_basic(Vector2(hit.x,hit.z))
@@ -1383,14 +1386,14 @@ func _start_stroke(camera: Camera3D, position: Vector2) -> void:
     _ramp_profile_at_press = _ramp_profile.selected
     _ramp_curve_at_press = _ramp_curve.button_pressed
     _stroke_active = true
-    if _corridor_tool==9:
+    if _corridor_tool in [9,10]:
         if not _begin_paint():
             _finish_stroke(false)
             return
     elif _is_basic():
         _begin_basic(true)
     _paint_at(camera,position)
-    if _corridor_tool==9:
+    if _corridor_tool in [9,10]:
         _pump_paint()
     _pump_first_small_tap()
 
@@ -1420,7 +1423,7 @@ func _forward_3d_gui_input(camera: Camera3D, event: InputEvent) -> int:
 
 # Release guard outside the viewport, for continuous brushes only.
 func _input(event: InputEvent) -> void:
-    if not _stroke_active or (not _is_basic() and _corridor_tool!=9):
+    if not _stroke_active or (not _is_basic() and _corridor_tool not in [9,10]):
         return
     if event is InputEventScreenTouch and event.index==_touch_index and (not event.pressed or event.canceled):
         _finish_stroke(true)
@@ -1507,6 +1510,17 @@ func _begin_paint() -> bool:
     if assets==null or material==null or _paint_slot>=int(assets.call("get_texture_count")):
         return false
     _paint_slot_at_press=_paint_slot
+    _auto_rules_at_press.clear()
+    if _corridor_tool==10:
+        var lo_h: float=_material_browser.auto_min_h.value
+        var hi_h: float=_material_browser.auto_max_h.value
+        var lo_s: float=_material_browser.auto_min_slope.value
+        var hi_s: float=_material_browser.auto_max_slope.value
+        if lo_h>hi_h or lo_s>hi_s:
+            _set_status("Otomatik boya: alt sınır üst sınırdan büyük olamaz.")
+            return false
+        _auto_rules_at_press.append({"slot":_paint_slot_at_press,"min_h":lo_h,"max_h":hi_h,"min_slope":lo_s,"max_slope":hi_s})
+        _auto_preserve_at_press=_material_browser.auto_preserve.button_pressed
     _paint_dabs=0
     _paint_stopped=false
     _clear_material_preview()
@@ -1515,7 +1529,7 @@ func _begin_paint() -> bool:
     return _paint_history.begin() and _stroke_sampler.begin(maxf(float(_active.get("vertex_spacing")),_corridor_radius*0.2),true)
 
 func _pump_paint() -> void:
-    if not _stroke_active or _corridor_tool!=9 or _paint_stopped or not is_instance_valid(_active) or _stroke_sampler.pending_count()==0:
+    if not _stroke_active or _corridor_tool not in [9,10] or _paint_stopped or not is_instance_valid(_active) or _stroke_sampler.pending_count()==0:
         return
     var start:=_stroke_sampler.live_sweep_start(_corridor_radius)
     var point:=_stroke_sampler.take_next()
@@ -1529,7 +1543,17 @@ func _pump_paint() -> void:
         return
     var cells: Array[Vector2i]=[]
     cells.assign(footprint["cells"])
-    var delta: Dictionary=PaintControl.plan(_active,cells,_paint_slot_at_press)
+    var delta: Dictionary={}
+    if _corridor_tool==10:
+        var result:=AutoPaint.plan(_active,cells,_auto_rules_at_press,_auto_preserve_at_press)
+        if not result["ok"]:
+            _paint_stopped=true
+            _stroke_sampler.cancel()
+            _set_status("Otomatik boya: geçersiz kural.")
+            return
+        delta=result["changes"]
+    else:
+        delta=PaintControl.plan(_active,cells,_paint_slot_at_press)
     if delta.is_empty():
         return
     if not _paint_history.can_record(delta) or not PaintControl.apply(_active,delta):

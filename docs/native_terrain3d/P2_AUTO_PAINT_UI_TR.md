@@ -1,0 +1,2 @@
+# Auto paint UI candidate
+46363037429 native planner PASS. Append tool ID10, share latest-only paint pump and bounded history with ID9; capture single selected material rule and preserve-manual at press. Collapsible settings in material panel, existing tools unchanged. Explicit height/slope thresholds; multi-rule priority planner retained but UI exposes one rule per stroke. Native actual pump/release/undo test; not physical touchscreen. Cap4m/4096 as before. No full-world bake or automatic background updates. No production merge yet.
