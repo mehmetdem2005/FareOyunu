@@ -32,6 +32,8 @@ var advanced: Dictionary={}
 var tint_button: ColorPickerButton
 var draft_id: String=""
 var sphere_open:=false
+var source_meta: Dictionary={}
+var source_info: Label
 var workspace: BoxContainer
 var expand_button: Button
 var expanded_preview:=false
@@ -104,6 +106,8 @@ func _ready() -> void:
 	preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	library.add_child(preview)
 	detail=_note(library,"Materyal seç.")
+	source_info=_note(library,"Kaynak bilgisi")
+	_button(library,"Orijinal PBR dosyaları",_show_original_sources)
 	_button(library,"Doku ayarlarına geç",func(): tabs.current_tab=1)
 	_button(library,"Boyamaya geç",func(): tabs.current_tab=2)
 	_note(settings,"Temel yüzey ayarları")
@@ -179,6 +183,9 @@ func _toggle_advanced() -> void:
 func reset_material_defaults() -> void:
 	_reset_maps()
 	var scale: Variant=_selected.get("scale_m")
+	var dimensions: Variant=source_meta.get("source_dimensions_m")
+	if dimensions is Array and dimensions.size()>=2 and is_equal_approx(float(dimensions[0]),float(dimensions[1])):
+		scale=float(dimensions[0])
 	# These are project presets, not manufacturer-provided physical dimensions.
 	var recommended: Dictionary={"dirt":2.6,"grass_ground":3.1,"damp_beach_sand":1.8,"rock_face":5.0}
 	meters_box.set_value_no_signal(float(scale) if scale!=null else float(recommended.get(selected_id(),2.0)))
@@ -293,6 +300,13 @@ func select_material(index: int) -> void:
 		return
 	material_select.select(index)
 	_selected=entries[index].duplicate(true)
+	source_meta={}
+	var source_path:=ROOT.path_join(selected_category()).path_join(selected_id()).path_join("original_sources.json")
+	if FileAccess.file_exists(source_path):
+		var decoded: Variant=JSON.parse_string(FileAccess.get_file_as_string(source_path))
+		if decoded is Dictionary:
+			source_meta=decoded
+	_update_source_info()
 	if draft_id!=selected_id():
 		draft_id=selected_id()
 		reset_material_defaults()
@@ -449,3 +463,29 @@ func draft_can_apply() -> bool:
 		elif not is_equal_approx(field.value,1.0 if key in ["rough_multiplier","ao_strength"] else (4.0 if key=="detail_tiling" else 0.0)):
 			return false
 	return true
+
+func _update_source_info() -> void:
+	if not is_instance_valid(source_info):
+		return
+	if source_meta.is_empty():
+		source_info.text="Orijinal kaynak arşivi bu pakette yok."
+		return
+	var dims: Variant=source_meta.get("source_dimensions_m")
+	var sizes: String="Fiziksel boyut kaynakta belirtilmemiş"
+	if dims is Array and dims.size()>=2:
+		sizes="Gerçek boyut: %.3f × %.3f m" % [float(dims[0]),float(dims[1])]
+	var maps: Dictionary=source_meta.get("maps",{})
+	var available: Array[String]=[]
+	for key: String in ["albedo","normal","roughness","height","ao","metallic"]:
+		var info: Dictionary=maps.get(key,{})
+		if info.get("status")=="verified":
+			available.append(key)
+	source_info.text=sizes+"\nOrijinal: "+", ".join(available)+"\nHeight kaynağı 16-bit; GPU paketinde 8-bit. AO/Metallic henüz araziye bağlı değil."
+
+func _show_original_sources() -> void:
+	if source_meta.is_empty():
+		loaded_label.text="Orijinal kaynak arşivi bulunamadı."
+		return
+	var folder:=ROOT.path_join(selected_category()).path_join(selected_id()).path_join("originals")
+	DisplayServer.clipboard_set(ProjectSettings.globalize_path(folder))
+	loaded_label.text="Orijinal PBR klasör yolu kopyalandı."
