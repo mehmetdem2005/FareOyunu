@@ -2183,7 +2183,8 @@ func _ci_material_sphere(terrain: Node3D, material: Object, assets: Object) -> b
         studio.redraw()
         await RenderingServer.frame_post_draw
     var b: Image=studio.viewport.get_texture().get_image()
-    var good:=a!=null and b!=null and a.get_data()!=b.get_data() and not browser.draft_can_apply()
+    var good: bool=a!=null and b!=null and a.get_data()!=b.get_data() and not browser.draft_can_apply()
+    good=good and studio.viewport.size==Vector2i(256,256)
     good=good and int(assets.call("get_texture_count"))==before_count and int(material.call("get_shader_param","tf_pbr_preview_slot"))==before_slot and float(material.call("get_shader_param","tf_pbr_relief"))==before_relief
     var output:=OS.get_environment("TF_MATERIAL_UI_DIR")
     if good and not output.is_empty():

@@ -254,11 +254,13 @@ func reload_preview() -> void:
 	var folder:=ROOT.path_join(str(categories[category]["id"])).path_join(id)
 	var path:=folder.path_join("preview.png")
 	if sphere_open:
-		studio.load_catalog(folder)
+		var loaded: bool=studio.load_catalog(folder)
+		studio.visible=loaded and (size.x>=440 or tabs.current_tab==1)
 	# Only decode one small preview. No full GPU array or downloads.
 	if FileAccess.file_exists(path):
-		var source:=ResourceLoader.load(path,"Texture2D",ResourceLoader.CACHE_MODE_IGNORE) as Texture2D
-		var image: Image=source.get_image() if source!=null else null
+		var image:=Image.new()
+		if image.load(path)!=OK:
+			image=null
 		if image!=null and not image.is_empty():
 			if image.get_size()!=Vector2i(128,128):
 				image.resize(128,128,Image.INTERPOLATE_LANCZOS)
@@ -365,7 +367,9 @@ func open_sphere() -> void:
 	sphere_open=true
 	studio.set_open(true)
 	if not _selected.is_empty():
-		studio.load_catalog(ROOT.path_join(selected_category()).path_join(selected_id()))
+		var loaded: bool=studio.load_catalog(ROOT.path_join(selected_category()).path_join(selected_id()))
+		if not loaded:
+			loaded_label.text="Küre için 1K PBR mip kaynakları eksik veya bozuk."
 	refresh_sphere()
 
 func draft_can_apply() -> bool:

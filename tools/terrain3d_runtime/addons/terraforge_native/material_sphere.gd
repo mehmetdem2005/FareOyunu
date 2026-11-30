@@ -12,8 +12,10 @@ var opened:=false
 func _ready() -> void:
 	size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	size_flags_vertical=Control.SIZE_EXPAND_FILL
-	var display:=SubViewportContainer.new()
-	display.stretch=true
+	var display:=TextureRect.new()
+	display.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	display.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	display.mouse_filter=Control.MOUSE_FILTER_STOP
 	display.custom_minimum_size=Vector2(120,120)
 	display.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	display.size_flags_vertical=Control.SIZE_EXPAND_FILL
@@ -22,7 +24,9 @@ func _ready() -> void:
 	viewport.own_world_3d=true
 	viewport.size=Vector2i(256,256)
 	viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
-	display.add_child(viewport)
+	# Fixed-size render target: layout changes never reallocate a Vulkan viewport.
+	add_child(viewport)
+	display.texture=viewport.get_texture()
 	var env:=WorldEnvironment.new()
 	env.environment=Environment.new()
 	env.environment.background_mode=Environment.BG_COLOR
@@ -86,6 +90,9 @@ func load_catalog(folder: String) -> bool:
 	for kind: String in ["albedo_height","normal_roughness"]:
 		var im:=ResourceLoader.load(folder.path_join(kind+"_mips.res"),"Image",ResourceLoader.CACHE_MODE_IGNORE) as Image
 		if im==null or im.get_size()!=Vector2i(1024,1024) or im.get_format()!=Image.FORMAT_RGBA8 or im.get_mipmap_count()!=10:
+			packed.clear()
+			folder_loaded=""
+			viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
 			return false
 		next.append(ImageTexture.create_from_image(im))
 	packed=next
@@ -123,6 +130,7 @@ func reset_map(key: String) -> void:
 	custom.erase(key)
 	var im:=Image.create(2,2,false,Image.FORMAT_RGBA8)
 	im.fill(Color(.5,.5,1,1) if key=="normal" else Color.WHITE)
+	im.generate_mipmaps(key=="normal")
 	set_value("map_"+key,ImageTexture.create_from_image(im))
 	set_value("custom_"+key,false)
 

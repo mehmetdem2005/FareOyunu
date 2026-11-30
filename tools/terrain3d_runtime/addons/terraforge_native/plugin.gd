@@ -35,6 +35,7 @@ var _material_browser: VBoxContainer
 var _sculpt_radius:=8.0
 var _paint_radius:=2.0
 var _material_reload_settings:=true
+var _paint_inspector: EditorInspectorPlugin
 var _status: Label
 var _stats_label: Label
 var _tool_select: OptionButton
@@ -178,6 +179,9 @@ func _enter_tree() -> void:
     _material_browser.selected_changed.connect(_sync_catalog_asset)
     _material_browser.slot_requested.connect(_select_loaded_material)
     _material_popup.popup_hide.connect(_material_browser.clear_preview)
+    _paint_inspector=preload("res://addons/terraforge_native/paint_inspector.gd").new()
+    _paint_inspector.owner_plugin=self
+    add_inspector_plugin(_paint_inspector)
 
     var tool_row: HBoxContainer = HBoxContainer.new()
     content.add_child(tool_row)
@@ -384,6 +388,9 @@ func _enter_tree() -> void:
     call_deferred("_on_selection_changed")
 
 func _exit_tree() -> void:
+    if _paint_inspector!=null:
+        remove_inspector_plugin(_paint_inspector)
+        _paint_inspector=null
     if _drop_active:
         _stop_drop_trace()
     _finish_stroke()
@@ -1724,3 +1731,57 @@ func _set_triplanar(enabled: bool) -> void:
     var material: Object=_active.get("material")
     if material!=null:
         material.call("set_shader_param","tf_triplanar_enabled",enabled)
+
+# Inspector operates only on its explicitly inspected terrain, never a stale active node.
+func inspector_paint_settings(terrain: Node3D) -> Dictionary:
+    if not is_instance_valid(terrain) or not _handles(terrain):
+        return {}
+    var names: Array[String]=[]
+    var assets: Object=terrain.get("assets")
+    if assets!=null:
+        for i in range(int(assets.call("get_texture_count"))):
+            var asset: Object=assets.call("get_texture_asset",i)
+            names.append(str(asset.call("get_asset_name")) if asset!=null else "Boş")
+    return {"names":names,"slot":_paint_slot if terrain==_active else -1,"radius":_paint_radius,"min_h":_material_browser.auto_min_h.value,"max_h":_material_browser.auto_max_h.value,"min_slope":_material_browser.auto_min_slope.value,"max_slope":_material_browser.auto_max_slope.value,"preserve":_material_browser.auto_preserve.button_pressed}
+
+func inspector_begin_paint(terrain: Node3D,settings: Dictionary) -> String:
+    if not is_instance_valid(terrain) or not _handles(terrain) or _brush.advanced_busy() or _stroke_active:
+        return "Arazi geçersiz veya fırça işlemi sürüyor."
+    var assets: Object=terrain.get("assets")
+    var slot:=int(settings.get("slot",-1))
+    if assets==null or slot<0 or slot>=int(assets.call("get_texture_count")) or assets.call("get_texture_asset",slot)==null:
+        return "Önce geçerli materyal yükle ve seç."
+    var lo:=float(settings.get("min_h",-10000.0))
+    var hi:=float(settings.get("max_h",10000.0))
+    var slo:=float(settings.get("min_slope",0.0))
+    var shi:=float(settings.get("max_slope",90.0))
+    if not is_finite(lo) or not is_finite(hi) or lo>hi or slo>shi or slo<0.0 or shi>90.0:
+        return "Geçersiz yükseklik/eğim aralığı."
+    var mat: Object=terrain.get("material")
+    if mat==null:
+        return "Arazi materyali eksik."
+    _set_active(terrain)
+    _paint_slot=slot
+    _material_browser.auto_min_h.set_value_no_signal(lo)
+    _material_browser.auto_max_h.set_value_no_signal(hi)
+    _material_browser.auto_min_slope.set_value_no_signal(slo)
+    _material_browser.auto_max_slope.set_value_no_signal(shi)
+    _material_browser.auto_preserve.set_pressed_no_signal(bool(settings.get("preserve",true)))
+    _paint_radius=clampf(float(settings.get("radius",2.0)),0.5,4.0)
+    _material_browser.paint_radius.set_value_no_signal(_paint_radius)
+    mat.call("set_shader_param","tf_pbr_preview_slot",-1)
+    mat.call("set_shader_param","tf_pbr_debug_channel",0)
+    var tool:int=10 if bool(settings.get("rule",false)) else 9
+    _tool_select.select(tool)
+    _on_tool_changed(tool)
+    _radius.value=_paint_radius
+    _material_popup.hide()
+    _popup.hide()
+    _toggle_brush(true)
+    _set_status("Inspector: boyama hazır; arazide sürükle.")
+    return ""
+
+func inspector_open_materials(terrain: Node3D) -> void:
+    if is_instance_valid(terrain) and _handles(terrain) and not _brush.advanced_busy():
+        _set_active(terrain)
+        _show_material_browser()
