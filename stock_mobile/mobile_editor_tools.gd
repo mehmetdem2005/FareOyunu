@@ -100,10 +100,10 @@ func prepare_empty(t: Terrain3D) -> void:
 		t.material.world_background=Terrain3DMaterial.NONE
 
 func toggle_pick() -> void:
-	gpu=not gpu
-	print("STOCK_PICK_MODE ", "GPU official" if gpu else "CPU diagnostic (not equivalent precision)")
 	if trace_active:
 		toggle_trace()
+	gpu=not gpu
+	print("STOCK_PICK_MODE ", "GPU official" if gpu else "CPU diagnostic (not equivalent precision)")
 
 func pick(t: Terrain3D,origin: Vector3,direction: Vector3) -> Vector3:
 	var begin:=Time.get_ticks_usec() if trace_active else 0
@@ -130,7 +130,7 @@ func toggle_trace() -> void:
 	trace_active=false
 	var sorted:=samples.duplicate()
 	sorted.sort()
-	var p95:=sorted[clampi(ceili(sorted.size()*.95)-1,0,sorted.size()-1)] if not sorted.is_empty() else 0
+	var p95: int=int(sorted[clampi(ceili(sorted.size()*.95)-1,0,sorted.size()-1)]) if not sorted.is_empty() else 0
 	var payload: Dictionary={"mode":"gpu" if gpu else "cpu","count":count,"mean_us":float(total_us)/maxi(count,1),"p95_us":p95,"max_us":max_us,"duration_ms":Time.get_ticks_msec()-trace_started,"samples_us":samples,"godot":Engine.get_version_info(),"device":OS.get_model_name(),"renderer":RenderingServer.get_current_rendering_method()}
 	var path: String="user://Terrain3D_pick_"+str(Time.get_unix_time_from_system()).replace(".","_")+".json"
 	var file:=FileAccess.open(path,FileAccess.WRITE)

@@ -5,6 +5,9 @@ func _initialize() -> void:
 func run() -> void:
 	var t:=Terrain3D.new()
 	root.add_child(t)
+	var pick:=t.get_node_or_null("MouseViewport") as SubViewport
+	if pick!=null:
+		pick.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	await process_frame
 	var result: Dictionary=Setup.create_grid(t,64,.25,2,3,"res://terrain_data/ci_grid")
 	if not result.get("ok",false) or t.data.get_region_count()!=6 or t.region_size!=64 or not is_equal_approx(t.vertex_spacing,.25) or t.material.world_background!=Terrain3DMaterial.NONE:

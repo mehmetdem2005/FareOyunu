@@ -39,5 +39,11 @@ edit("var intersection_point: Vector3 = terrain.get_intersection(camera_pos, cam
 # Prevent a release over no hit from leaving a native stroke open.
 edit("\t\treturn AFTER_GUI_INPUT_PASS\n\tmouse_global_position = intersection_point", "\t\tif p_event is InputEventMouseButton and p_event.is_released() and p_event.button_index==MOUSE_BUTTON_LEFT and editor.is_operating():\n\t\t\teditor.stop_operation()\n\t\t\treturn AFTER_GUI_INPUT_STOP\n\t\treturn AFTER_GUI_INPUT_PASS\n\tmouse_global_position = intersection_point")
 p.write_text(s)
+# 4.8 editor can lack the legacy display-scale key. Use safe automatic fallback.
+ds=addon/"src"/"double_slider.gd"
+src=ds.read_text()
+old='var ds: int = es.get_setting("interface/editor/display_scale")'
+assert src.count(old)==1
+ds.write_text(src.replace(old,'var ds: int = int(es.get_setting("interface/editor/display_scale")) if es.has_setting("interface/editor/display_scale") else 0'))
 assert any(".so" in x.name and "android" in str(x).lower() for x in addon.rglob("*"))
 print("STOCK_RELEASE_OK",expected)
