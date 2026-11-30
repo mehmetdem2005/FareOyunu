@@ -1,0 +1,30 @@
+name: TerraForge material draft pack isolated
+on:
+  push:
+    branches: [experiment/terraforge-material-draft-pack]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  draft:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.8-rc1
+          export-templates: false
+          name: godot
+      - name: Exact packed channel and mip contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          project="$RUNNER_TEMP/draft-pack"
+          mkdir -p "$project/addons/terraforge_native" "$project/ci"
+          printf '[application]\nconfig/name="Material draft test"\n' > "$project/project.godot"
+          cp tools/terrain3d_runtime/addons/terraforge_native/material_draft_pack.gd "$project/addons/terraforge_native/"
+          cp tools/terrain3d_runtime/ci/test_material_draft_pack.gd "$project/ci/"
+          timeout 30s godot --headless --path "$project" --script res://ci/test_material_draft_pack.gd 2>&1 | tee "$RUNNER_TEMP/draft.log"
+          grep -q '^TF_DRAFT_PACK_OK' "$RUNNER_TEMP/draft.log"
+          if grep -Eq 'SCRIPT ERROR:|Parse Error:|TF_DRAFT_PACK_FAIL' "$RUNNER_TEMP/draft.log"; then exit 1; fi
