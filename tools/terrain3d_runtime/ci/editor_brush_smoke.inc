@@ -333,6 +333,40 @@ func _ci_editor_brush_smoke() -> void:
         push_error("NATIVE_EDITOR_BRUSH_FAIL: inspector restore preview")
         get_tree().quit(1)
         return
+    # Exercise actual Inspector controls, not merely the bridge method.
+    var tf_inspector_panel: VBoxContainer=_paint_inspector.build_panel(_active)
+    if tf_inspector_panel==null:
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: Inspector panel creation")
+        get_tree().quit(1)
+        return
+    var tf_slots:=tf_inspector_panel.get_node("ActiveMaterial") as OptionButton
+    tf_slots.select(1)
+    tf_slots.item_selected.emit(1)
+    var tf_radius:=tf_inspector_panel.get_node("PaintRadius") as SpinBox
+    tf_radius.value=3.0
+    var tf_start:=tf_inspector_panel.get_node("StartPaint") as Button
+    tf_start.pressed.emit()
+    if _tool_select.selected!=9 or not _brush_button.button_pressed or _paint_slot!=0 or _radius.value!=3.0 or _material_popup.visible or int(native_assets.call("get_texture_count"))!=1:
+        tf_inspector_panel.free()
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: Inspector UI start")
+        get_tree().quit(1)
+        return
+    var tf_stop:=tf_inspector_panel.get_node("StopPaint") as Button
+    tf_stop.pressed.emit()
+    if _brush_button.button_pressed or int(native_material.call("get_shader_param","tf_pbr_preview_slot"))!=-1:
+        tf_inspector_panel.free()
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: Inspector UI stop")
+        get_tree().quit(1)
+        return
+    tf_inspector_panel.free()
+    _tool_select.select(0)
+    _on_tool_changed(0)
+    _paint_radius=2.0
+    if not _apply_material_preview("coast","damp_beach_sand",2.0,.8,-.1):
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: Inspector UI restore")
+        get_tree().quit(1)
+        return
+    print("TF_INSPECTOR_FULL_PAINT_OK actual_buttons=true popup_required=false")
     print("NATIVE_EDITOR_INSPECTOR_PAINT_OK rule_reject=true radius=true native_slot=true")
     print("NATIVE_EDITOR_MATERIAL_WORKSPACE_OK tabs=3 landscape=true portrait=true slot_sync=true direct_paint=true sculpt_restore=true inspector_target=true")
     # Actual popup sizing/layout, not only the pure dimension helper.

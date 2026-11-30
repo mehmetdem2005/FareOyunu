@@ -55,6 +55,7 @@ jobs:
           grep -q 'TF_EDITOR_PREVIEW_ENV_OK' "$RUNNER_TEMP/editor-run.log"
           grep -q 'TF_SOURCE_INSPECTOR_OK original_maps=5 opaque=true' "$RUNNER_TEMP/editor-run.log"
           grep -q 'NATIVE_EDITOR_SPHERE_OK' "$RUNNER_TEMP/editor-run.log"
+          grep -q 'TF_INSPECTOR_FULL_PAINT_OK actual_buttons=true popup_required=false' "$RUNNER_TEMP/editor-run.log"
           grep -q 'NATIVE_EDITOR_INSPECTOR_PAINT_OK' "$RUNNER_TEMP/editor-run.log"
           grep -q 'NATIVE_EDITOR_BRUSH_OK' "$RUNNER_TEMP/editor-run.log"
           grep -q 'NATIVE_EDITOR_SNAPSHOT_OK' "$RUNNER_TEMP/editor-run.log"

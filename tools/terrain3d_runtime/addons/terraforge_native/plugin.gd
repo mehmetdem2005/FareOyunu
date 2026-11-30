@@ -1858,3 +1858,69 @@ func inspector_open_source_material(id: String) -> void:
     _material_browser.select_catalog_id(id)
     _material_browser.tabs.current_tab=1
     _material_browser.refresh_sphere()
+
+# The Inspector calls the same native material slot and brush engine directly.
+# It never depends on the material popup being open or its draft controls.
+func inspector_material_values(terrain: Node3D,id: String) -> Dictionary:
+    if not is_instance_valid(terrain) or not _handles(terrain):
+        return {}
+    var assets: Object=terrain.get("assets")
+    var mat: Object=terrain.get("material")
+    if assets==null or mat==null:
+        return {}
+    for i in range(int(assets.call("get_texture_count"))):
+        var asset: Object=assets.call("get_texture_asset",i)
+        if asset!=null and str(asset.call("get_asset_name"))=="TF:"+id:
+            return {"meters":2.0/maxf(float(asset.call("get_uv_scale")),.001),"normal":float(asset.call("get_normal_depth")),"rough":float(asset.call("get_roughness")),"relief":float(mat.call("get_shader_param","tf_pbr_relief")),"triplanar":bool(mat.call("get_shader_param","tf_triplanar_enabled"))}
+    return {}
+
+func inspector_apply_catalog(terrain: Node3D,settings: Dictionary,start: bool) -> Dictionary:
+    if not is_instance_valid(terrain) or not _handles(terrain) or _brush.advanced_busy() or _stroke_active:
+        return {"ok":false,"message":"Arazi geçersiz veya işlem sürüyor."}
+    var relief:=float(settings.get("relief",.035))
+    var radius:=float(settings.get("radius",2.0))
+    var lo:=float(settings.get("min_h",-10000.0))
+    var hi:=float(settings.get("max_h",10000.0))
+    var slo:=float(settings.get("min_slope",0.0))
+    var shi:=float(settings.get("max_slope",90.0))
+    if not is_finite(relief) or relief<0.0 or relief>.20 or not is_finite(radius) or radius<.5 or radius>4.0 or not is_finite(lo) or not is_finite(hi) or not is_finite(slo) or not is_finite(shi) or lo>hi or slo>shi or slo<0.0 or shi>90.0:
+        return {"ok":false,"message":"Geçersiz fırça veya yüzey ayarı."}
+    _set_active(terrain)
+    var result: String=preload("res://addons/terraforge_native/material_slot.gd").apply(terrain,str(settings.get("category","")),str(settings.get("id","")),float(settings.get("meters",2.0)),float(settings.get("normal",1.0)),float(settings.get("rough",0.0)))
+    if not result.is_empty():
+        return {"ok":false,"message":result}
+    var mat: Object=terrain.get("material")
+    var slot:=int(mat.call("get_shader_param","tf_pbr_preview_slot"))
+    _paint_slot=slot
+    _set_material_preview_channel(0,relief)
+    _set_triplanar(bool(settings.get("triplanar",false)))
+    _material_reload_settings=true
+    if start:
+        var brush_settings:=settings.duplicate()
+        brush_settings["slot"]=slot
+        result=inspector_begin_paint(terrain,brush_settings)
+        if not result.is_empty():
+            return {"ok":false,"message":result}
+    else:
+        _toggle_brush(false)
+    return {"ok":true,"slot":slot,"message":"Boyama hazır; arazide sürükle." if start else "Materyal önizlemesi açık; boya henüz değişmedi."}
+
+func inspector_paint_action(terrain: Node3D,action: String) -> String:
+    if not is_instance_valid(terrain) or terrain!=_active or _brush.advanced_busy() or _stroke_active:
+        return "Önce işlemi bitir ve ilgili araziyi seç."
+    if action=="stop":
+        _toggle_brush(false)
+        _clear_material_preview()
+    elif action=="undo" or action=="redo":
+        _paint_undo_redo(action=="undo")
+    elif action=="save":
+        _save_active()
+    else:
+        return "Bilinmeyen işlem."
+    return _status.text
+
+func inspector_open_source_for_terrain(terrain: Node3D,id: String) -> void:
+    if not is_instance_valid(terrain) or not _handles(terrain) or _brush.advanced_busy() or _stroke_active:
+        return
+    _set_active(terrain)
+    inspector_open_source_material(id)
