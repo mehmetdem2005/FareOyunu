@@ -1,0 +1,70 @@
+name: TerraForge RF transfer exactness isolation
+on:
+  push:
+    branches: [experiment/terraforge-rf-vulkan-exactness]
+    paths: ["tools/rf_probe/**", ".github/workflows/terraforge-rf-probe.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {id: VK48, version: 4.8-rc1, renderer: mobile, driver: vulkan}
+          - {id: VK47, version: 4.7.2-stable, renderer: mobile, driver: vulkan}
+          - {id: GL47, version: 4.7.2-stable, renderer: gl_compatibility, driver: opengl3}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: ${{ matrix.version }}
+          export-templates: false
+          name: godot
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers
+      - name: Prepare isolated project
+        run: |
+          mkdir -p "$RUNNER_TEMP/rf"
+          cp tools/rf_probe/{probe.gd,probe.tscn} "$RUNNER_TEMP/rf/"
+          cat > "$RUNNER_TEMP/rf/project.godot" <<'EOF'
+          config_version=5
+          [application]
+          config/name="TF RF Probe ${{ matrix.id }}"
+          run/main_scene="res://probe.tscn"
+          [display]
+          window/size/viewport_width=960
+          window/size/viewport_height=540
+          [rendering]
+          renderer/rendering_method="${{ matrix.renderer }}"
+          renderer/rendering_method.mobile="${{ matrix.renderer }}"
+          EOF
+      - name: Exact byte transfer smoke (software GPU only)
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          if [ "${{ matrix.driver }}" = vulkan ]; then
+            export VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
+            test -s "$VK_DRIVER_FILES"
+          fi
+          godot --version
+          timeout 90s xvfb-run -a godot --path "$RUNNER_TEMP/rf" --editor --import --quit --rendering-method "${{ matrix.renderer }}" --rendering-driver "${{ matrix.driver }}" --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/rf-import.log"
+          timeout 90s xvfb-run -a godot --path "$RUNNER_TEMP/rf" --rendering-method "${{ matrix.renderer }}" --rendering-driver "${{ matrix.driver }}" --audio-driver Dummy -- --tf-ci 2>&1 | tee "$RUNNER_TEMP/rf-probe.log"
+          grep -q 'TF_RF_PROBE_DONE packed_exact=true' "$RUNNER_TEMP/rf-probe.log"
+          if grep -Eqi 'SCRIPT ERROR:|Parse Error:|switching to OpenGL' "$RUNNER_TEMP/rf-import.log" "$RUNNER_TEMP/rf-probe.log"; then exit 1; fi
+          rm -rf "$RUNNER_TEMP/rf/.godot" "$RUNNER_TEMP/rf/reports"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TF-RF-${{ matrix.id }}
+          path: ${{ runner.temp }}/rf/
+          include-hidden-files: true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: TF-RF-logs-${{ matrix.id }}
+          path: |
+            ${{ runner.temp }}/rf-import.log
+            ${{ runner.temp }}/rf-probe.log
