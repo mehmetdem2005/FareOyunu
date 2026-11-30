@@ -1,0 +1,83 @@
+name: TerraForge engine floor regression isolation
+on:
+  push:
+    branches: [experiment/terraforge-engine-floor-regression]
+    paths: ["tools/engine_floor/**", ".github/workflows/terraforge-engine-floor.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {id: GL47, version: 4.7.2-stable, minor: 7, patch: 2, status: stable, renderer: gl_compatibility, driver: opengl3, swappy: 0, pacing: "false"}
+          - {id: VK47, version: 4.7.2-stable, minor: 7, patch: 2, status: stable, renderer: mobile, driver: vulkan, swappy: 0, pacing: "true"}
+          - {id: GL48, version: 4.8-rc1, minor: 8, patch: 0, status: rc1, renderer: gl_compatibility, driver: opengl3, swappy: 0, pacing: "false"}
+          - {id: VK48-fixed, version: 4.8-rc1, minor: 8, patch: 0, status: rc1, renderer: mobile, driver: vulkan, swappy: 0, pacing: "true"}
+          - {id: VK48-auto, version: 4.8-rc1, minor: 8, patch: 0, status: rc1, renderer: mobile, driver: vulkan, swappy: 2, pacing: "true"}
+          - {id: VK48-no-swappy, version: 4.8-rc1, minor: 8, patch: 0, status: rc1, renderer: mobile, driver: vulkan, swappy: 0, pacing: "false"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: ${{ matrix.version }}
+          export-templates: false
+          name: godot
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers
+      - name: Create exact diagnostic variant
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/probe"
+          cp tools/engine_floor/{probe.gd,probe.tscn} "$RUNNER_TEMP/probe/"
+          cat > "$RUNNER_TEMP/probe/project.godot" <<'EOF'
+          config_version=5
+          [application]
+          config/name="TF EngineFloor ${{ matrix.id }}"
+          run/main_scene="res://probe.tscn"
+          [display]
+          window/size/viewport_width=960
+          window/size/viewport_height=540
+          window/vsync/vsync_mode=1
+          window/frame_pacing/android/enable_frame_pacing=${{ matrix.pacing }}
+          window/frame_pacing/android/swappy_mode=${{ matrix.swappy }}
+          [rendering]
+          renderer/rendering_method="${{ matrix.renderer }}"
+          renderer/rendering_method.mobile="${{ matrix.renderer }}"
+          [tf_probe]
+          expected_minor=${{ matrix.minor }}
+          expected_patch=${{ matrix.patch }}
+          expected_status="${{ matrix.status }}"
+          expected_renderer="${{ matrix.renderer }}"
+          expected_driver="${{ matrix.driver }}"
+          EOF
+      - name: Functional smoke on desktop, NOT Android FPS
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          if [ "${{ matrix.driver }}" = vulkan ]; then
+            export VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
+            test -s "$VK_DRIVER_FILES"
+          fi
+          godot --version
+          timeout 90s xvfb-run -a godot --path "$RUNNER_TEMP/probe" --editor --import --quit --rendering-method "${{ matrix.renderer }}" --rendering-driver "${{ matrix.driver }}" --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/import.log"
+          timeout 90s xvfb-run -a godot --path "$RUNNER_TEMP/probe" --rendering-method "${{ matrix.renderer }}" --rendering-driver "${{ matrix.driver }}" --audio-driver Dummy -- --tf-ci 2>&1 | tee "$RUNNER_TEMP/probe.log"
+          grep -q 'TF_ENGINE_FLOOR_OK cases=5 functional_only=true' "$RUNNER_TEMP/probe.log"
+          if grep -Eqi 'SCRIPT ERROR:|Parse Error:|switching to OpenGL' "$RUNNER_TEMP/import.log" "$RUNNER_TEMP/probe.log"; then exit 1; fi
+          rm -rf "$RUNNER_TEMP/probe/.godot" "$RUNNER_TEMP/probe/reports"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TF-EngineFloor-${{ matrix.id }}
+          path: ${{ runner.temp }}/probe/
+          include-hidden-files: true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: TF-EngineFloor-logs-${{ matrix.id }}
+          path: |
+            ${{ runner.temp }}/import.log
+            ${{ runner.temp }}/probe.log
