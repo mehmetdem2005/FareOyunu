@@ -39,7 +39,7 @@ jobs:
           set -euo pipefail
           curl -fL --retry 3 https://github.com/TokisanGames/Terrain3D/releases/download/v1.1.0-stable/Terrain3D_v1.1.0-stable.zip -o "$RUNNER_TEMP/terrain.zip"
           mkdir -p "$RUNNER_TEMP/project"
-          cp stock_mobile/{project.godot,workspace.tscn,smoke.gd,bake_mountain.gd,mountain_test.gd,mountain_test.tscn,stock_shader_bounds.gd} "$RUNNER_TEMP/project/"
+          cp stock_mobile/{project.godot,workspace.tscn,smoke.gd,bake_mountain.gd,mountain_test.gd,mountain_test.tscn,stock_shader_bounds.gd,bake_valley.gd,valley_walk.gd,valley_walk.tscn,walk_touch.gd,walk_shader_bounds.gd} "$RUNNER_TEMP/project/"
           python3 stock_mobile/install.py "$RUNNER_TEMP/terrain.zip" "$RUNNER_TEMP/project"
       - name: Import and verify size on real Mobile Vulkan
         env:
@@ -57,15 +57,20 @@ jobs:
           if [ "$STOCK_BENCH_MODE" = single_thread ]; then export LP_NUM_THREADS=1; fi
           # Capture the first fault directly, before Godot crash-handler runs.
           set +e
-          timeout 150s xvfb-run -a gdb -q -batch -ex "set pagination off" -ex "handle SIGSEGV stop print nopass" -ex "handle SIGABRT stop print nopass" -ex run -ex "info threads" -ex "bt" -ex "thread apply all bt 8" -ex "info sharedlibrary" --args "$(command -v godot)" --path "$p" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/benchmark.log"
+          timeout 150s xvfb-run -a gdb -q -batch -ex "set pagination off" -ex "handle SIGSEGV stop print nopass" -ex "handle SIGABRT stop print nopass" -ex run -ex "info threads" -ex "bt" -ex "thread apply all bt 8" -ex "info sharedlibrary" --args "$(command -v godot)" --path "$p" res://mountain_test.tscn --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/benchmark.log"
           rc=${PIPESTATUS[0]}
           set -e
           test "$rc" = 0
           if grep -Eq "received signal SIG(SEGV|ABRT)|Program terminated with signal" "$RUNNER_TEMP/benchmark.log"; then exit 1; fi
           grep -q STOCK_SHADER_BOUNDS_OK "$RUNNER_TEMP/benchmark.log"
           grep -q STOCK_BENCH_REPORT "$RUNNER_TEMP/benchmark.log"
-          if grep -Eqi 'SCRIPT ERROR:|Parse Error:|STOCK_SMOKE_FAIL|STOCK_MOUNTAIN_FAIL|STOCK_BENCH_FAIL|Index p_mipmap.*out of bounds|Shader compilation failed|switching to OpenGL' "$RUNNER_TEMP/"{import,smoke,bake,benchmark}.log; then exit 1; fi
-          rm -rf "$p/terrain_data" "$p/smoke.gd" "$p/smoke.gd.uid" "$p/bake_mountain.gd" "$p/bake_mountain.gd.uid"
+          timeout 180s xvfb-run -a godot --path "$p" --script res://bake_valley.gd --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/valley-bake.log"
+          grep -q STOCK_VALLEY_BAKED "$RUNNER_TEMP/valley-bake.log"
+          STOCK_WALK_CI=1 timeout 150s xvfb-run -a godot --path "$p" res://valley_walk.tscn --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/walk.log"
+          grep -q "STOCK_WALK_INPUT_OK true" "$RUNNER_TEMP/walk.log"
+          grep -q STOCK_BENCH_REPORT "$RUNNER_TEMP/walk.log"
+          if grep -Eqi 'SCRIPT ERROR:|Parse Error:|STOCK_SMOKE_FAIL|STOCK_MOUNTAIN_FAIL|STOCK_BENCH_FAIL|Index p_mipmap.*out of bounds|Shader compilation failed|switching to OpenGL' "$RUNNER_TEMP/"{import,smoke,bake,benchmark,valley-bake,walk}.log; then exit 1; fi
+          rm -rf "$p/terrain_data" "$p/smoke.gd" "$p/smoke.gd.uid" "$p/bake_mountain.gd" "$p/bake_mountain.gd.uid" "$p/bake_valley.gd" "$p/bake_valley.gd.uid"
       - name: Build clean version-specific Godot import cache
         if: matrix.mode == 'normal'
         env:

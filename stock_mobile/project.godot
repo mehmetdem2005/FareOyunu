@@ -1,7 +1,7 @@
 config_version=5
 [application]
 config/name="Terrain3D Stock Mobile"
-run/main_scene="res://mountain_test.tscn"
+run/main_scene="res://valley_walk.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 [display]
 window/frame_pacing/android/enable_frame_pacing=false
