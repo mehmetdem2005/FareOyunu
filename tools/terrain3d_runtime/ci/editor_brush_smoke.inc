@@ -2196,33 +2196,45 @@ func _ci_material_sphere(terrain: Node3D, material: Object, assets: Object) -> b
     var before_count:=int(assets.call("get_texture_count"))
     var before_slot:=int(material.call("get_shader_param","tf_pbr_preview_slot"))
     var before_relief:=float(material.call("get_shader_param","tf_pbr_relief"))
+    # Test the real visible popup, not a hidden window with a disabled render target.
+    _show_material_browser()
+    browser.tabs.current_tab=1
     browser.open_sphere()
     var studio=browser.studio
     if studio.packed.size()!=2 or studio.viewport.world_3d==terrain.get_world_3d():
+        print("TF_SPHERE_DIAG invalid source or isolation packed=",studio.packed.size())
+        _material_popup.hide()
         return false
     browser.channel_select.select(2)
+    browser.map_boxes["normal"].button_pressed=true
     browser.refresh_sphere()
     studio.set_value("use_normal",true)
-    for frame in range(5):
+    for frame in range(8):
+        await get_tree().process_frame
         studio.redraw()
         await RenderingServer.frame_post_draw
     var a: Image=studio.viewport.get_texture().get_image()
     browser.map_boxes["normal"].button_pressed=false
-    for frame in range(5):
+    for frame in range(8):
+        await get_tree().process_frame
         studio.redraw()
         await RenderingServer.frame_post_draw
     var b: Image=studio.viewport.get_texture().get_image()
-    var good: bool=a!=null and b!=null and a.get_data()!=b.get_data() and not browser.draft_can_apply()
-    good=good and studio.viewport.size==Vector2i(256,256)
-    good=good and int(assets.call("get_texture_count"))==before_count and int(material.call("get_shader_param","tf_pbr_preview_slot"))==before_slot and float(material.call("get_shader_param","tf_pbr_relief"))==before_relief
+    var valid: bool=a!=null and b!=null and not a.is_empty() and not b.is_empty()
+    var changed: bool=valid and a.get_data()!=b.get_data()
+    var draft_guard: bool=not browser.draft_can_apply()
+    var isolated: bool=int(assets.call("get_texture_count"))==before_count and int(material.call("get_shader_param","tf_pbr_preview_slot"))==before_slot and float(material.call("get_shader_param","tf_pbr_relief"))==before_relief
+    var good: bool=changed and draft_guard and isolated and studio.viewport.size==Vector2i(256,256)
+    print("TF_SPHERE_DIAG valid=",valid," changed=",changed," guard=",draft_guard," isolated=",isolated," size=",studio.viewport.size," visible=",studio.is_visible_in_tree()," normal=",studio.surface.get_shader_parameter("use_normal")," channel=",studio.surface.get_shader_parameter("channel"))
     var output:=OS.get_environment("TF_MATERIAL_UI_DIR")
-    if good and not output.is_empty():
+    if valid and not output.is_empty():
         DirAccess.make_dir_recursive_absolute(output)
         a.save_png(output.path_join("sphere_normal_on.png"))
         b.save_png(output.path_join("sphere_normal_off.png"))
     browser._reset_maps()
     browser.channel_select.select(0)
     browser.refresh_sphere()
+    _material_popup.hide()
     browser.clear_preview()
     if good:
         print("NATIVE_EDITOR_SPHERE_OK isolated=true normal_toggle_pixels=true draft_guard=true")
