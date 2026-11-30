@@ -28,7 +28,7 @@ jobs:
       - name: Prepare isolated project
         run: |
           mkdir -p "$RUNNER_TEMP/rf"
-          cp tools/rf_probe/{probe.gd,probe.tscn} "$RUNNER_TEMP/rf/"
+          cp tools/rf_probe/{probe.gd,probe.tscn,rf_bit_compare.gdshader} "$RUNNER_TEMP/rf/"
           cat > "$RUNNER_TEMP/rf/project.godot" <<'EOF'
           config_version=5
           [application]
@@ -53,6 +53,7 @@ jobs:
           godot --version
           timeout 90s xvfb-run -a godot --path "$RUNNER_TEMP/rf" --editor --import --quit --rendering-method "${{ matrix.renderer }}" --rendering-driver "${{ matrix.driver }}" --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/rf-import.log"
           timeout 90s xvfb-run -a godot --path "$RUNNER_TEMP/rf" --rendering-method "${{ matrix.renderer }}" --rendering-driver "${{ matrix.driver }}" --audio-driver Dummy -- --tf-ci 2>&1 | tee "$RUNNER_TEMP/rf-probe.log"
+          grep -q 'TF_RF_SHADER_RESULT' "$RUNNER_TEMP/rf-probe.log"
           grep -q 'TF_RF_PROBE_DONE packed_exact=true' "$RUNNER_TEMP/rf-probe.log"
           if grep -Eqi 'SCRIPT ERROR:|Parse Error:|switching to OpenGL' "$RUNNER_TEMP/rf-import.log" "$RUNNER_TEMP/rf-probe.log"; then exit 1; fi
           rm -rf "$RUNNER_TEMP/rf/.godot" "$RUNNER_TEMP/rf/reports"

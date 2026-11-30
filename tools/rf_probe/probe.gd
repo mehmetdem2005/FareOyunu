@@ -100,6 +100,15 @@ func _run() -> void:
 	var direct_ok: bool = report.cases[2].exact and report.cases[3].exact
 	report["packed_exact"] = packed_ok
 	report["direct_exact"] = direct_ok
+	var shader_cases: Array = []
+	if direct_ok and report.renderer=="mobile":
+		for control: bool in [false,true]:
+			status.text = "Shader bit doğrulaması..."
+			shader_cases.append(await _shader_case(control))
+	var shader_ok: bool = shader_cases.size()==2 and shader_cases[0].exact and shader_cases[1].exact
+	report["shader_cases"] = shader_cases
+	report["shader_exact"] = shader_ok
+	print("TF_RF_SHADER_RESULT ",JSON.stringify(shader_cases))
 	var filename := "TF_RF_%d.json" % int(Time.get_unix_time_from_system())
 	var path := "user://"+filename
 	var file := FileAccess.open(path,FileAccess.WRITE)
@@ -109,9 +118,68 @@ func _run() -> void:
 		var dest := ProjectSettings.globalize_path("res://reports")
 		if DirAccess.make_dir_recursive_absolute(dest)==OK and DirAccess.copy_absolute(ProjectSettings.globalize_path(path),dest.path_join(filename))==OK:
 			path = "reports/"+filename
-	status.text = "Packed=%s Direct=%s\n%s" % [str(packed_ok),str(direct_ok),path]
+	status.text = "Packed=%s Direct=%s Shader=%s\n%s" % [str(packed_ok),str(direct_ok),str(shader_ok),path]
 	button.disabled = false
 	running = false
 	if "--tf-ci" in OS.get_cmdline_user_args():
 		print("TF_RF_PROBE_DONE packed_exact=",packed_ok," direct_exact=",direct_ok)
 		get_tree().quit(0 if packed_ok and file!=null else 1)
+
+func _shader_case(control: bool) -> Dictionary:
+	var direct:=Texture2DArray.new()
+	var packed:=Texture2DArray.new()
+	var d_images: Array[Image]=[]
+	var p_images: Array[Image]=[]
+	for layer in range(2):
+		var bytes:=_bytes(control,0,layer)
+		d_images.append(Image.create_from_data(16,16,false,Image.FORMAT_RF,bytes))
+		p_images.append(Image.create_from_data(16,16,false,Image.FORMAT_RGBA8,bytes))
+	if direct.create_from_images(d_images)!=OK or packed.create_from_images(p_images)!=OK:
+		return {"control":control,"exact":false,"reason":"array create failed"}
+	var vp:=SubViewport.new()
+	vp.size=Vector2i(16,16)
+	vp.disable_3d=true
+	vp.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+	add_child(vp)
+	var rect:=ColorRect.new()
+	rect.size=Vector2(16,16)
+	vp.add_child(rect)
+	var mat:=ShaderMaterial.new()
+	mat.shader=preload("res://rf_bit_compare.gdshader")
+	mat.set_shader_parameter("direct_data",direct)
+	mat.set_shader_parameter("packed_data",packed)
+	rect.material=mat
+	var counts: Array=[]
+	for layer in range(2):
+		mat.set_shader_parameter("layer",layer)
+		counts.append(await _shader_count(vp))
+	var update:=_bytes(control,1,1)
+	direct.update_layer(Image.create_from_data(16,16,false,Image.FORMAT_RF,update),1)
+	packed.update_layer(Image.create_from_data(16,16,false,Image.FORMAT_RGBA8,update),1)
+	for layer in range(2):
+		mat.set_shader_parameter("layer",layer)
+		counts.append(await _shader_count(vp))
+	mat.set_shader_parameter("negative_control",true)
+	var neg:=await _shader_count(vp)
+	vp.queue_free()
+	var exact:=neg.red==1 and neg.green==255
+	for count in counts:
+		exact=exact and count.red==0 and count.green==256
+	return {"control":control,"exact":exact,"cases":counts,"negative_control":neg}
+
+func _shader_count(vp: SubViewport) -> Dictionary:
+	for i in range(3):
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+	var image:=vp.get_texture().get_image()
+	var red:=0
+	var green:=0
+	if image!=null and image.get_size()==Vector2i(16,16):
+		for y in range(16):
+			for x in range(16):
+				var c:=image.get_pixel(x,y)
+				if c.r>0.9 and c.g<0.1:
+					red+=1
+				if c.g>0.9 and c.r<0.1:
+					green+=1
+	return {"red":red,"green":green}
