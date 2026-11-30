@@ -56,6 +56,11 @@ var ground_misses:=0
 var report_profiles: Array[Dictionary]=[]
 var diagnostic: RefCounted
 var diagnostic_button: Button
+var moving_button: Button
+var stall_events: Array[Dictionary]=[]
+var focus_events: Array[Dictionary]=[]
+var previous_pos:=Vector3.ZERO
+var previous_cell:=Vector2i.ZERO
 
 func _ready() -> void:
 	Engine.max_fps=60
@@ -124,6 +129,8 @@ func _ready() -> void:
 		start()
 	elif OS.get_environment("STOCK_WALK_DIAG_CI")=="1":
 		diagnostic.run.call_deferred()
+	elif OS.get_environment("STOCK_WALK_MOVE_CI")=="1":
+		diagnostic.run_moving.call_deferred()
 
 func _build_ui() -> void:
 	var canvas:=CanvasLayer.new()
@@ -160,6 +167,7 @@ func _build_ui() -> void:
 	canvas.add_child(stick)
 	diagnostic=Diagnostic.new(self)
 	diagnostic_button=_button(v,"Otomatik darboğaz testi",diagnostic.run)
+	moving_button=_button(v,"Hareket / donma testi",diagnostic.run_moving)
 
 func _button(parent: Control,title: String,callback: Callable) -> Button:
 	var b:=Button.new()
@@ -200,6 +208,8 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_FOCUS_IN,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_APPLICATION_RESUMED] and running:
+		focus_events.append({"notification":what,"t_ms":float(Time.get_ticks_usec()-start_clock)/1000.0})
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(stick):
 		stick.reset()
 
@@ -263,11 +273,16 @@ func start() -> void:
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),true)
 	frames.clear()
 	seconds.clear()
+	stall_events.clear()
+	focus_events.clear()
+	previous_pos=camera.position
+	previous_cell=_collision_cell(camera.position)
 	moved_m=0.0
 	ground_misses=0
 	input_events=0
 	profile_choice.disabled=true
 	diagnostic_button.disabled=true
+	moving_button.disabled=true
 	elapsed=0.0
 	second_elapsed=0.0
 	second_frames=0
@@ -316,6 +331,11 @@ func _process(_delta: float) -> void:
 				status.text="Isınma · %.1f sn / %d kare"%[actual_warmup_s,warmup_frames]
 		else:
 			elapsed=float(now-measure_clock)/1000000.0
+			var cell:=_collision_cell(camera.position)
+			if dt>50.0:
+				stall_events.append({"t_s":elapsed,"frame_ms":dt,"camera_before":[previous_pos.x,previous_pos.y,previous_pos.z],"camera_now":[camera.position.x,camera.position.y,camera.position.z],"cell_before":[previous_cell.x,previous_cell.y],"cell_now":[cell.x,cell.y],"physics_ms":Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.0,"render_gpu_ms":RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()),"render_cpu_ms":RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid())})
+			previous_pos=camera.position
+			previous_cell=cell
 			frames.append(dt)
 			frame_count+=1
 			sum_ms+=dt
@@ -342,6 +362,10 @@ func _process(_delta: float) -> void:
 		display_elapsed=0.0
 		hud.text="FPS %d | Ort %.1f\nKare %.1f ms | En kötü %.1f ms\n33 ms üstü: %d | 50 ms: %d | 100 ms: %d"%[Engine.get_frames_per_second(),1000.0*frame_count/maxf(sum_ms,1.0),dt,worst,drops33,drops50,drops100]
 
+func _collision_cell(pos: Vector3) -> Vector2i:
+	var step: float=terrain.vertex_spacing*terrain.collision_shape_size
+	return Vector2i(floori(pos.x/step+.5),floori(pos.z/step+.5))
+
 func _percentile(sorted: Array[float],q: float) -> float:
 	return sorted[clampi(ceili(sorted.size()*q)-1,0,sorted.size()-1)] if not sorted.is_empty() else 0.0
 
@@ -354,6 +378,7 @@ func finish() -> void:
 	stop_button.disabled=true
 	profile_choice.disabled=false
 	diagnostic_button.disabled=false
+	moving_button.disabled=false
 	var sorted: Array[float]=frames.duplicate()
 	sorted.sort()
 	if sorted.is_empty():
@@ -366,7 +391,7 @@ func finish() -> void:
 	var slow_sum:=0.0
 	for i in range(sorted.size()-slow_n,sorted.size()):
 		slow_sum+=sorted[i]
-	var p: Dictionary={"schema":"stock-valley-walk-v2","profile":profile,"movement_m":moved_m,"ground_misses":ground_misses,"touch_events":input_events,"camera_control":"manual_ground_follow","terrain_visible":terrain.visible,"complete":measure_clock!=0 and elapsed>=duration,"warmup_s":warmup,"actual_warmup_s":actual_warmup_s,"warmup_frames":warmup_frames,"target_duration_s":duration,"measured_s":sum_ms/1000.0,"frames":frame_count,"avg_fps":1000.0*frame_count/sum_ms,"mean_ms":sum_ms/frame_count,"p50_ms":_percentile(sorted,.5),"p95_ms":_percentile(sorted,.95),"p99_ms":_percentile(sorted,.99),"max_ms":worst,"one_percent_low_fps":1000.0*slow_n/maxf(slow_sum,.001),"frames_over_33ms":drops33,"frames_over_50ms":drops50,"frames_over_100ms":drops100,"draw_calls_peak_sampled":max_draws,"primitives_peak_sampled":max_primitives,"load_us":load_us,"world":fixture,"shader_guard":shader_guard,"godot":Engine.get_version_info(),"device":OS.get_model_name(),"gpu":RenderingServer.get_video_adapter_name(),"renderer":RenderingServer.get_current_rendering_method(),"viewport_size":[get_viewport().size.x,get_viewport().size.y],"scale_3d":get_viewport().scaling_3d_scale,"fps_cap":Engine.max_fps,"mesh_size":terrain.mesh_size,"mesh_lods":terrain.mesh_lods,"collision_mode":terrain.collision_mode,"texture_materials":1,"frame_ms":frames,"per_second":seconds,"ci_software":ci,"diagnostic_mode":diagnostic_mode,"route_seconds":0.0}
+	var p: Dictionary={"schema":"stock-valley-walk-v3","stall_events":stall_events,"focus_events":focus_events,"collision_shape_size":terrain.collision_shape_size,"collision_radius":terrain.collision_radius,"profile":profile,"movement_m":moved_m,"ground_misses":ground_misses,"touch_events":input_events,"camera_control":"manual_ground_follow","terrain_visible":terrain.visible,"complete":measure_clock!=0 and elapsed>=duration,"warmup_s":warmup,"actual_warmup_s":actual_warmup_s,"warmup_frames":warmup_frames,"target_duration_s":duration,"measured_s":sum_ms/1000.0,"frames":frame_count,"avg_fps":1000.0*frame_count/sum_ms,"mean_ms":sum_ms/frame_count,"p50_ms":_percentile(sorted,.5),"p95_ms":_percentile(sorted,.95),"p99_ms":_percentile(sorted,.99),"max_ms":worst,"one_percent_low_fps":1000.0*slow_n/maxf(slow_sum,.001),"frames_over_33ms":drops33,"frames_over_50ms":drops50,"frames_over_100ms":drops100,"draw_calls_peak_sampled":max_draws,"primitives_peak_sampled":max_primitives,"load_us":load_us,"world":fixture,"shader_guard":shader_guard,"godot":Engine.get_version_info(),"device":OS.get_model_name(),"gpu":RenderingServer.get_video_adapter_name(),"renderer":RenderingServer.get_current_rendering_method(),"viewport_size":[get_viewport().size.x,get_viewport().size.y],"scale_3d":get_viewport().scaling_3d_scale,"fps_cap":Engine.max_fps,"mesh_size":terrain.mesh_size,"mesh_lods":terrain.mesh_lods,"collision_mode":terrain.collision_mode,"texture_materials":1,"frame_ms":frames,"per_second":seconds,"ci_software":ci,"diagnostic_mode":diagnostic_mode,"route_seconds":0.0}
 	report_text=JSON.stringify(p)
 	report_path="user://Terrain3D_Valley_"+str(Time.get_unix_time_from_system()).replace(".","_")+".json"
 	var file:=FileAccess.open(report_path,FileAccess.WRITE)

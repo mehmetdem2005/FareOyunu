@@ -40,6 +40,7 @@ func run() -> void:
 	host.start_button.disabled=true
 	host.profile_choice.disabled=true
 	host.diagnostic_button.disabled=true
+	host.moving_button.disabled=true
 	host.copy_button.disabled=true
 	host._spawn()
 	pose=host.camera.global_transform
@@ -169,8 +170,152 @@ func run() -> void:
 	host.start_button.disabled=false
 	host.profile_choice.disabled=false
 	host.diagnostic_button.disabled=false
+	host.moving_button.disabled=false
 	host.copy_button.disabled=false
 	active=false
 	print("STOCK_DIAG_DONE cases=",results.size()," saved=",file!=null," complete=",payload.complete)
 	if ci:
+		host.get_tree().quit(0 if file!=null and payload.complete else 1)
+
+# Independent moving A/B. Same source terrain, shader, mesh, path, render scale.
+# The disabled collision case is diagnostic ONLY; the walking scene always restores physics.
+func run_moving() -> void:
+	if active or host.running:
+		return
+	active=true
+	var test_ci: bool=OS.get_environment("STOCK_WALK_MOVE_CI")=="1"
+	var t: Terrain3D=host.terrain
+	var vp: Viewport=host.get_viewport()
+	var saved_profile: int=host.profile
+	var saved_pose: Transform3D=host.camera.global_transform
+	var saved_yaw: float=host.yaw
+	var saved_pitch: float=host.pitch
+	var saved_shape: int=t.collision_shape_size
+	var saved_radius: int=t.collision_radius
+	var saved_mode: int=t.collision_mode
+	var saved_scale: float=vp.scaling_3d_scale
+	host.stick.reset()
+	host.start_button.disabled=true
+	host.profile_choice.disabled=true
+	host.diagnostic_button.disabled=true
+	host.moving_button.disabled=true
+	host.copy_button.disabled=true
+	host._spawn()
+	rid=vp.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(rid,true)
+	var cases: Array[Dictionary]=[
+		{"id":"dynamic16","mode":1,"shape":16},
+		{"id":"dynamic32","mode":1,"shape":32},
+		{"id":"full_prebuilt","mode":3,"shape":16},
+		{"id":"no_collision","mode":0,"shape":16},
+		{"id":"dynamic16_repeat","mode":1,"shape":16}
+	]
+	var data: Array[Dictionary]=[]
+	var failed: String=""
+	var route_s: float=8.0 if test_ci else 24.0
+	t.visible=true
+	t.mesh_size=48
+	t.mesh_lods=7
+	vp.scaling_3d_scale=1.0
+	var material: Dictionary=MobileProfile.apply(t,"v2")
+	if not material.get("ok",false):
+		failed="mobile shader setup"
+	for c in cases:
+		if not failed.is_empty():
+			break
+		host.status.text="Hareket testi: "+str(c.id)
+		# Reset pose before constructing collision and wait for physics sync.
+		host._spawn()
+		var build_start:=Time.get_ticks_usec()
+		t.collision_mode=0
+		t.collision_radius=64
+		t.collision_shape_size=int(c.shape)
+		t.collision_mode=int(c.mode)
+		var build_ms:=float(Time.get_ticks_usec()-build_start)/1000.0
+		var warm:=Time.get_ticks_usec()
+		var n:=0
+		while Time.get_ticks_usec()-warm<1500000 or n<12:
+			await host.get_tree().process_frame
+			n+=1
+		var frames: Array[float]=[]
+		var gpu: Array[float]=[]
+		var cpu: Array[float]=[]
+		var physics: Array[float]=[]
+		var spikes: Array[Dictionary]=[]
+		var misses:=0
+		var crossed:=0
+		var prior_cell:=Vector2i.ZERO
+		var prev_pos: Vector3=host.camera.position
+		var start:=Time.get_ticks_usec()
+		var last:=start
+		while true:
+			await host.get_tree().process_frame
+			var now:=Time.get_ticks_usec()
+			var elapsed:=float(now-start)/1000000.0
+			var frame_ms:=float(now-last)/1000.0
+			last=now
+			var p: Vector3=host.camera.position
+			var step: float=t.vertex_spacing*t.collision_shape_size
+			var cell:=Vector2i(floori(p.x/step+.5),floori(p.z/step+.5))
+			if not frames.is_empty() and cell!=prior_cell:
+				crossed+=1
+			var ph:=Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.0
+			var gt:=RenderingServer.viewport_get_measured_render_time_gpu(rid)
+			var ct:=RenderingServer.viewport_get_measured_render_time_cpu(rid)
+			frames.append(frame_ms)
+			physics.append(ph)
+			if is_finite(gt) and gt>0.0:
+				gpu.append(gt)
+			if is_finite(ct) and ct>0.0:
+				cpu.append(ct)
+			if frame_ms>50.0:
+				spikes.append({"t_s":elapsed,"frame_ms":frame_ms,"physics_ms":ph,"gpu_ms":gt,"cpu_ms":ct,"position":[p.x,p.y,p.z],"previous_position":[prev_pos.x,prev_pos.y,prev_pos.z],"cell":[cell.x,cell.y],"previous_cell":[prior_cell.x,prior_cell.y]})
+			prior_cell=cell
+			prev_pos=p
+			if elapsed>=route_s:
+				break
+			# Same analytic route at 6 m/s along Z, with small smooth lateral variation.
+			var target:=Vector3(280.0+8.0*sin(elapsed*.35),0.0,55.0+elapsed*6.0)
+			var h: float=t.data.get_height(target)
+			if not is_finite(h):
+				misses+=1
+				continue
+			target.y=h+1.7
+			host.camera.position=target
+			host.camera.rotation=Vector3(-.06,PI+.18*sin(elapsed*.45),0.0)
+		var mean: float=float(_avg(frames))
+		var row: Dictionary=c.duplicate()
+		row.merge({"fps":1000.0/mean,"frame_mean_ms":mean,"p95_ms":_p95(frames),"max_ms":frames.max(),"frames":frames.size(),"physics_mean_ms":_avg(physics),"physics_p95_ms":_p95(physics),"physics_max_ms":physics.max(),"gpu_mean_ms":_avg(gpu),"gpu_n":gpu.size(),"cpu_mean_ms":_avg(cpu),"cpu_n":cpu.size(),"build_ms":build_ms,"grid_crossings":crossed,"ground_query_misses":misses,"spikes":spikes,"frame_ms":frames})
+		data.append(row)
+		print("STOCK_MOVE_CASE ",JSON.stringify(row))
+		if misses!=0 or crossed<1:
+			failed="route verification"
+			break
+	# Restore original physics parameters and chosen profile.
+	t.collision_mode=0
+	t.collision_radius=saved_radius
+	t.collision_shape_size=saved_shape
+	t.collision_mode=saved_mode
+	vp.scaling_3d_scale=saved_scale
+	host._profile_changed(saved_profile)
+	host.camera.global_transform=saved_pose
+	host.yaw=saved_yaw
+	host.pitch=saved_pitch
+	RenderingServer.viewport_set_measure_render_time(rid,false)
+	var payload: Dictionary={"schema":"stock-moving-ab-v1","cases":data,"complete":data.size()==cases.size() and failed.is_empty(),"failure":failed,"route_s":route_s,"collision_radius_samples":64,"spacing_m":t.vertex_spacing,"device":OS.get_model_name(),"gpu":RenderingServer.get_video_adapter_name(),"godot":Engine.get_version_info(),"viewport":[vp.size.x,vp.size.y],"world":host.fixture,"shader":material,"ci_software":test_ci}
+	host.report_text=JSON.stringify(payload)
+	var path: String="user://Terrain3D_Move_AB_"+str(Time.get_unix_time_from_system()).replace(".","_")+".json"
+	var file:=FileAccess.open(path,FileAccess.WRITE)
+	if file!=null:
+		file.store_string(host.report_text)
+		file.close()
+	host.status.text="Hareket testi: "+str(data.size())+"/5 · JSON kopyala"
+	host.start_button.disabled=false
+	host.profile_choice.disabled=false
+	host.diagnostic_button.disabled=false
+	host.moving_button.disabled=false
+	host.copy_button.disabled=false
+	active=false
+	print("STOCK_MOVE_DONE cases=",data.size()," saved=",file!=null," complete=",payload.complete)
+	if test_ci:
 		host.get_tree().quit(0 if file!=null and payload.complete else 1)
