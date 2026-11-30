@@ -3,7 +3,10 @@ extends RefCounted
 # No automatic quality changes; no native geometry, height, control or collision edits.
 const OLD_SHADER=preload("res://shaders/world_surface_reference.gdshader")
 const NEW_SHADER=preload("res://shaders/world_surface.gdshader")
-const SETTINGS=["textures_enabled","far_exact_texture_skip","far_texture_skip_start_m","soil_tex","rock_tex","sand_tex","grass_tex"]
+const OLD_GRAD=preload("res://shaders/world_surface_old_grad.gdshader")
+const SPEC_GRAD=preload("res://shaders/world_surface_spec_grad.gdshader")
+const SPEC_IMPLICIT=preload("res://shaders/world_surface_spec_implicit.gdshader")
+const SETTINGS=["ground_level","region_blend","flat_terrain_normals","textures_enabled","blend_sharpness","auto_slope","auto_height_reduction","auto_base_texture","auto_overlay_texture","far_exact_texture_skip","far_texture_skip_start_m","soil_tex","rock_tex","sand_tex","grass_tex"]
 const PBR=["tf_pbr_preview_slot","tf_active_material_count","tf_control_paint_enabled","tf_pbr_debug_channel","tf_pbr_relief","tf_triplanar_enabled","tf_exact_pbr_skip","tf_relief_far_start","tf_relief_footprint_fade"]
 var running:=false
 var canceled:=false
@@ -23,10 +26,11 @@ func _switch(material: Object, shader: Shader, saved: Dictionary) -> bool:
 	material.set("shader_override",shader)
 	material.set("shader_override_enabled",true)
 	for key in SETTINGS:
-		material.call("set_shader_param",key,saved[key])
+		if saved[key]!=null:
+			material.call("set_shader_param",key,saved[key])
 	if shader==NEW_SHADER:
 		for key in PBR:
-			if saved.has(key):
+			if saved.has(key) and saved[key]!=null:
 				material.call("set_shader_param",key,saved[key])
 	# Validate identity and all four procedural samplers after native rebind.
 	if material.get("shader_override")!=shader:
@@ -80,20 +84,38 @@ func run(game: Node3D, short_ci: bool=false) -> Dictionary:
 	game.recorder.active=false
 	game.player.velocity=Vector3.ZERO
 	RenderingServer.viewport_set_measure_render_time(rid,true)
-	var report: Dictionary={"schema":1,"build":"TF_R0_VULKAN_0b5c1c4e","engine":Engine.get_version_info(),"renderer":RenderingServer.get_current_rendering_method(),"driver":RenderingServer.get_current_rendering_driver_name(),"gpu":RenderingServer.get_video_adapter_name(),"gpu_api":RenderingServer.get_video_adapter_api_version(),"os":OS.get_name(),"device":OS.get_model_name(),"frame_pacing_setting":ProjectSettings.get_setting("display/window/frame_pacing/android/enable_frame_pacing"),"swappy_mode_setting":ProjectSettings.get_setting("display/window/frame_pacing/android/swappy_mode"),"vsync_actual":original_vsync,"fps_cap":original_fps,"refresh_hz":DisplayServer.screen_get_refresh_rate(),"viewport":[original_size.x,original_size.y],"camera":str(original_pose),"player":str(original_player),"camera_far":original_far,"regions":region_count,"spacing":terrain.get("vertex_spacing"),"lods":terrain.get("mesh_lods"),"mesh_size":terrain.get("mesh_size"),"world_manifest_sha256":FileAccess.get_sha256("res://world/world.json"),"old_shader_sha256":FileAccess.get_sha256("res://shaders/world_surface_reference.gdshader"),"new_shader_sha256":FileAccess.get_sha256("res://shaders/world_surface.gdshader"),"cases":[],"ok":false,"ci_functional_only":short_ci}
+	var report: Dictionary={"schema":1,"build":"TF_SHADER_FACTORIAL_PACKED_V1","engine":Engine.get_version_info(),"renderer":RenderingServer.get_current_rendering_method(),"driver":RenderingServer.get_current_rendering_driver_name(),"gpu":RenderingServer.get_video_adapter_name(),"gpu_api":RenderingServer.get_video_adapter_api_version(),"os":OS.get_name(),"device":OS.get_model_name(),"frame_pacing_setting":ProjectSettings.get_setting("display/window/frame_pacing/android/enable_frame_pacing"),"swappy_mode_setting":ProjectSettings.get_setting("display/window/frame_pacing/android/swappy_mode"),"vsync_actual":original_vsync,"fps_cap":original_fps,"refresh_hz":DisplayServer.screen_get_refresh_rate(),"viewport":[original_size.x,original_size.y],"camera":str(original_pose),"player":str(original_player),"camera_far":original_far,"regions":region_count,"spacing":terrain.get("vertex_spacing"),"lods":terrain.get("mesh_lods"),"mesh_size":terrain.get("mesh_size"),"world_manifest_sha256":FileAccess.get_sha256("res://world/world.json"),"old_shader_sha256":FileAccess.get_sha256("res://shaders/world_surface_reference.gdshader"),"new_shader_sha256":FileAccess.get_sha256("res://shaders/world_surface.gdshader"),"cases":[],"ok":false,"ci_functional_only":short_ci}
+	report["shader_hashes"]={}
+	for path in ["world_surface.gdshader","world_surface_reference.gdshader","world_surface_old_grad.gdshader","world_surface_spec_grad.gdshader","world_surface_spec_implicit.gdshader"]:
+		report["shader_hashes"][path]=FileAccess.get_sha256("res://shaders/"+path)
 	var err: String=""
+	var shots: Dictionary={}
+	var shot_dir:=OS.get_environment("TF_SHADER_FACTORIAL_PIXELS")
+	var node: Node=game.status
+	while node!=null and not node is CanvasLayer:
+		node=node.get_parent()
+	var layer:=node as CanvasLayer
+	if short_ci and layer!=null:
+		layer.hide()
+	if short_ci and not shot_dir.is_empty():
+		DirAccess.make_dir_recursive_absolute(shot_dir)
 	# A/B/A distinguishes shader cost from time drift; low-resolution and hidden
 	# controls are diagnostic only, restored before normal play resumes.
-	for case: String in ["A_current","B_old_shader","A_repeat","C_75pct","A_full_again","D_no_terrain","A_final"]:
+	for case: String in ["A_full","B_spec_grad","C_spec_implicit","D_old_implicit","E_old_grad","A_repeat","D_repeat"]:
 		if canceled:
 			err="canceled"
 			break
-		var use_old:=case=="B_old_shader"
-		if not _switch(material,OLD_SHADER if use_old else NEW_SHADER,params):
+		var selected: Shader=NEW_SHADER
+		match case:
+			"B_spec_grad": selected=SPEC_GRAD
+			"C_spec_implicit": selected=SPEC_IMPLICIT
+			"D_old_implicit","D_repeat": selected=OLD_SHADER
+			"E_old_grad": selected=OLD_GRAD
+		if not _switch(material,selected,params):
 			err="shader rebind failed"
 			break
-		vp.scaling_3d_scale=.75 if case=="C_75pct" else original_scale
-		terrain.visible=case!="D_no_terrain" and original_visibility
+		vp.scaling_3d_scale=original_scale
+		terrain.visible=original_visibility
 		game.status.text="Regresyon: "+case+" | ölçüm"
 		var warm_start:=Time.get_ticks_usec()
 		var warm_frames:=0
@@ -105,6 +127,13 @@ func run(game: Node3D, short_ci: bool=false) -> Dictionary:
 				break
 		if not err.is_empty():
 			break
+		if short_ci:
+			await game.get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			var shot:=vp.get_texture().get_image()
+			shots[case]=shot
+			if not shot_dir.is_empty():
+				shot.save_png(shot_dir.path_join(case+".png"))
 		var intervals:=PackedFloat64Array()
 		var cpu:=PackedFloat64Array()
 		var gpu:=PackedFloat64Array()
@@ -117,6 +146,8 @@ func run(game: Node3D, short_ci: bool=false) -> Dictionary:
 			var now:=Time.get_ticks_usec()
 			intervals.append(float(now-last)/1000.0)
 			last=now
+			if not short_ci and intervals.size()%30==0:
+				game.status.text="%s | %d FPS | %.1f/7 sn" % [case,Engine.get_frames_per_second(),float(now-start)/1000000.0]
 			var c:=RenderingServer.viewport_get_measured_render_time_cpu(rid)
 			var g:=RenderingServer.viewport_get_measured_render_time_gpu(rid)
 			if is_finite(c) and c>0.0:
@@ -136,6 +167,19 @@ func run(game: Node3D, short_ci: bool=false) -> Dictionary:
 		print("TF_REGRESSION_CASE ",case," frames=",intervals.size()," gpu_samples=",gpu.size())
 	# Always restore the exact reference state even after a rejected case.
 	var restored:=_switch(material,NEW_SHADER,params)
+	if short_ci and layer!=null:
+		layer.show()
+	if short_ci:
+		var diffs: Dictionary={}
+		for key in ["B_spec_grad","C_spec_implicit","D_old_implicit","E_old_grad","A_repeat","D_repeat"]:
+			var baseline: String="D_old_implicit" if key=="D_repeat" else "A_full"
+			diffs[key]=_pixel_diff(shots.get(baseline),shots.get(key))
+		report["pixel_diffs"]=diffs
+		print("TF_SHADER_FACTORIAL_PIXELS ",JSON.stringify(diffs))
+		if not diffs.A_repeat.exact or not diffs.D_repeat.exact:
+			err="repeat capture mismatch"
+		else:
+			print("TF_SHADER_FACTORIAL_REPEAT_OK")
 	vp.scaling_3d_scale=original_scale
 	terrain.visible=original_visibility
 	RenderingServer.viewport_set_measure_render_time(rid,false)
@@ -151,3 +195,26 @@ func run(game: Node3D, short_ci: bool=false) -> Dictionary:
 	report["ok"]=err.is_empty() and report["restored"] and report["cases"].size()==7
 	report["reason"]=err
 	return report
+
+static func _pixel_diff(a: Image,b: Image) -> Dictionary:
+	if a==null or b==null or a.get_size()!=b.get_size():
+		return {"exact":false,"reason":"missing image"}
+	var x:=a.duplicate() as Image
+	var y:=b.duplicate() as Image
+	x.convert(Image.FORMAT_RGBA8)
+	y.convert(Image.FORMAT_RGBA8)
+	var ax:=x.get_data()
+	var by:=y.get_data()
+	var changed:=0
+	var peak:=0
+	var sum:=0
+	for i in range(0,ax.size(),4):
+		var different:=false
+		for c in range(4):
+			var delta:=absi(int(ax[i+c])-int(by[i+c]))
+			peak=maxi(peak,delta)
+			sum+=delta
+			different=different or delta!=0
+		if different:
+			changed+=1
+	return {"exact":a.get_data()==b.get_data(),"changed_pixels":changed,"total_pixels":ax.size()/4,"max_rgba8_delta":peak,"mean_rgba8_delta":float(sum)/ax.size()}

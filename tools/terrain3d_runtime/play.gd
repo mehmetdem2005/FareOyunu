@@ -609,5 +609,5 @@ func _regression_ci() -> void:
 		get_tree().quit(1)
 		return
 	_write_regression_report(result)
-	print("TF_REGRESSION_OK cases=7 restored=true functional_only=true")
+	print("TF_SHADER_FACTORIAL_OK cases=7 restored=true functional_only=true")
 	get_tree().quit(0)
