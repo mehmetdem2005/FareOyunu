@@ -2,7 +2,7 @@ name: TerraForge unified PBR world quick validation
 on:
   push:
     branches: [integration/terraforge-unified]
-    paths: [".github/workflows/terraforge-unified-world-quick.yml"]
+    paths: [".github/workflows/terraforge-unified-world-quick.yml", "tools/terrain3d_runtime/shaders/world_surface_biome_pbr_direct_rf.gdshader", "tools/terrain3d_runtime/terrain_runtime.gd"]
   workflow_dispatch:
 permissions:
   contents: read

@@ -18,7 +18,7 @@ func _ready() -> void:
 	display.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	display.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	display.mouse_filter=Control.MOUSE_FILTER_STOP
-	display.custom_minimum_size=Vector2(120,120)
+	display.custom_minimum_size=Vector2(100,100)
 	display.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	display.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	add_child(display)
@@ -30,7 +30,7 @@ func _ensure_viewport() -> void:
 		return
 	viewport=SubViewport.new()
 	viewport.own_world_3d=true
-	viewport.size=Vector2i(256,256)
+	viewport.size=Vector2i(512,512)
 	viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	# Fixed-size render target: layout changes never reallocate a Vulkan viewport.
 	add_child(viewport)

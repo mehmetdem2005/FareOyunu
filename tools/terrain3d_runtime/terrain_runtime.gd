@@ -427,7 +427,7 @@ func load_default_biome_pbr() -> Error:
 	biome_arrays=next
 	material.call("set_shader_param","tf_biome_albedo_height",next[0])
 	material.call("set_shader_param","tf_biome_normal_roughness",next[1])
-	material.call("set_shader_param","tf_biome_relief",0.015)
+	material.call("set_shader_param","tf_biome_relief",0.035)
 	if material.call("get_shader_param","tf_biome_albedo_height")!=next[0] or material.call("get_shader_param","tf_biome_normal_roughness")!=next[1]:
 		return ERR_UNCONFIGURED
 	startup_phases_us["default_biome_pbr_load"]=Time.get_ticks_usec()-started

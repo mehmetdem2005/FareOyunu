@@ -432,7 +432,7 @@ func _set_material_preview_channel(channel: int, relief: float) -> void:
     if material!=null:
         var preview_active:=int(material.call("get_shader_param","tf_pbr_preview_slot"))>=0
         material.call("set_shader_param","tf_pbr_debug_channel",clampi(channel,0,4) if preview_active else 0)
-        material.call("set_shader_param","tf_pbr_relief",clampf(relief,0.0,0.05))
+        material.call("set_shader_param","tf_pbr_relief",clampf(relief,0.0,0.20))
 
 func _clear_material_preview() -> void:
     if is_instance_valid(_active):

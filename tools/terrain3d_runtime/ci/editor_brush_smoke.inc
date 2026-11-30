@@ -2210,6 +2210,24 @@ func _ci_material_sphere(terrain: Node3D, material: Object, assets: Object) -> b
         print("TF_SPHERE_DIAG invalid source or isolation packed=",studio.packed.size())
         _material_popup.hide()
         return false
+    browser._toggle_preview_size()
+    if browser.tabs.visible or not browser.studio.visible:
+        print("TF_SPHERE_DIAG expand failed")
+        return false
+    browser._toggle_preview_size()
+    if not browser.tabs.visible:
+        return false
+    browser.reset_material_defaults()
+    if not is_equal_approx(browser.relief_box.value,0.035) or not is_equal_approx(browser.relief_box.max_value,0.20):
+        return false
+    browser.relief_box.value=0.20
+    if not is_equal_approx(float(studio.surface.get_shader_parameter("height_strength")),0.20):
+        return false
+    _set_material_preview_channel(0,0.20)
+    if not is_equal_approx(float(material.call("get_shader_param","tf_pbr_relief")),0.20):
+        return false
+    _set_material_preview_channel(0,before_relief)
+    browser.relief_box.set_value_no_signal(before_relief)
     browser.channel_select.select(2)
     browser.map_boxes["normal"].button_pressed=true
     browser.refresh_sphere()
@@ -2229,7 +2247,7 @@ func _ci_material_sphere(terrain: Node3D, material: Object, assets: Object) -> b
     var changed: bool=valid and a.get_data()!=b.get_data()
     var draft_guard: bool=not browser.draft_can_apply()
     var isolated: bool=int(assets.call("get_texture_count"))==before_count and int(material.call("get_shader_param","tf_pbr_preview_slot"))==before_slot and float(material.call("get_shader_param","tf_pbr_relief"))==before_relief
-    var good: bool=changed and draft_guard and isolated and studio.viewport.size==Vector2i(256,256)
+    var good: bool=changed and draft_guard and isolated and studio.viewport.size==Vector2i(512,512)
     print("TF_SPHERE_DIAG valid=",valid," changed=",changed," guard=",draft_guard," isolated=",isolated," size=",studio.viewport.size," visible=",studio.is_visible_in_tree()," normal=",studio.surface.get_shader_parameter("use_normal")," channel=",studio.surface.get_shader_parameter("channel"))
     var output:=OS.get_environment("TF_MATERIAL_UI_DIR")
     if valid and not output.is_empty():
@@ -2242,5 +2260,5 @@ func _ci_material_sphere(terrain: Node3D, material: Object, assets: Object) -> b
     _material_popup.hide()
     browser.clear_preview()
     if good:
-        print("NATIVE_EDITOR_SPHERE_OK isolated=true normal_toggle_pixels=true draft_guard=true")
+        print("NATIVE_EDITOR_SPHERE_OK isolated=true normal_toggle_pixels=true draft_guard=true expand=true relief_range=true")
     return good

@@ -32,6 +32,13 @@ var advanced: Dictionary={}
 var tint_button: ColorPickerButton
 var draft_id: String=""
 var sphere_open:=false
+var workspace: BoxContainer
+var expand_button: Button
+var expanded_preview:=false
+var advanced_panel: VBoxContainer
+var advanced_button: Button
+const DEFAULT_RELIEF:=0.035
+const MAX_RELIEF:=0.20
 signal apply_requested(category: String,id: String,meters: float,depth: float,rough: float)
 signal clear_requested
 signal channel_requested(channel: int,relief: float)
@@ -58,24 +65,25 @@ func _ready() -> void:
 	heading.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	heading.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	header.add_child(heading)
+	expand_button=_button(header,"Küreyi büyüt",_toggle_preview_size)
 	_button(header,"Kapat",func(): close_requested.emit())
-	var workspace:=HBoxContainer.new()
+	workspace=BoxContainer.new()
 	workspace.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	add_child(workspace)
 	studio=SphereStudio.new()
-	studio.size_flags_stretch_ratio=.8
+	studio.size_flags_stretch_ratio=1.0
 	workspace.add_child(studio)
 	tabs=TabContainer.new()
 	tabs.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	tabs.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	tabs.size_flags_stretch_ratio=1.2
+	tabs.size_flags_stretch_ratio=1.0
 	workspace.add_child(tabs)
-	resized.connect(func(): studio.visible=size.x>=440 or tabs.current_tab==1)
-	tabs.tab_changed.connect(func(_tab: int): studio.visible=size.x>=440 or tabs.current_tab==1)
+	resized.connect(_layout_workspace)
+	tabs.tab_changed.connect(func(_tab: int): _layout_workspace())
 	var library:=_page("Katalog")
 	var settings:=_page("Doku")
 	var paint:=_page("Boya")
-	_note(library,"1. Materyal seç. Doku sekmesinde ayarla. Boya sekmesinde doğrudan fırçaya geç.")
+	_note(library,"Materyal seç, kürede incele, sonra boya.")
 	slots=OptionButton.new()
 	slots.fit_to_longest_item=false
 	slots.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -98,11 +106,12 @@ func _ready() -> void:
 	detail=_note(library,"Materyal seç.")
 	_button(library,"Doku ayarlarına geç",func(): tabs.current_tab=1)
 	_button(library,"Boyamaya geç",func(): tabs.current_tab=2)
-	_note(settings,"2. Küre üzerinde taslağı düzenle. Arazi yalnız açıkça uygula veya boyamayı başlat ile değişir.")
-	meters_box=_number(settings,"Doku genişliği (m)",0.02,200.0,0.02,2.0,"Bir doku tekrarının gerçek dünya genişliği. Küçük değer = daha sık tekrar.")
-	depth_box=_number(settings,"Normal şiddeti",0.0,2.0,0.05,1.0,"Işıkla görünen yüzey girinti çıkıntıları; geometri değişmez.")
-	rough_box=_number(settings,"Pürüzlülük farkı",-1.0,1.0,0.05,0.0,"Negatif daha parlak; pozitif daha mat.")
-	relief_box=_number(settings,"Kabartı (parallax)",0.0,0.05,0.001,0.015,"Görsel derinlik; tüm PBR materyalleri için ortak shader ayarı.")
+	_note(settings,"Temel yüzey ayarları")
+	_button(settings,"Varsayılan değerlere dön",reset_material_defaults)
+	meters_box=_number(settings,"Doku boyutu (m)",0.02,200.0,0.02,2.0,"Bir doku tekrarının dünya genişliği. Küçük değer = daha sık tekrar.")
+	depth_box=_number(settings,"Yüzey girinti çıkıntısı (Normal)",0.0,2.0,0.05,1.0,"0: düz, 1: kaynak harita, 2: güçlü. Geometri değişmez.")
+	rough_box=_number(settings,"Matlık / parlaklık farkı",-1.0,1.0,0.05,0.0,"0: özgün roughness haritası. Negatif: parlak, pozitif: mat.")
+	relief_box=_number(settings,"Görsel derinlik (Height)",0.0,MAX_RELIEF,0.005,DEFAULT_RELIEF,"0: kapalı, 0.035: önerilen, 0.20: abartılı deneysel. Gerçek geometri değil; araziye ortak ayar.")
 	channel_select=OptionButton.new()
 	for title: String in ["PBR (ışıklı)","Albedo (renk)","Normal","Roughness (pürüzlülük)","Height (derinlik)","AO","Metallic"]:
 		channel_select.add_item(title)
@@ -110,17 +119,20 @@ func _ready() -> void:
 	channel_select.item_selected.connect(func(_index: int): refresh_sphere())
 	for field: SpinBox in [meters_box,depth_box,rough_box,relief_box]:
 		field.value_changed.connect(func(_v: float): refresh_sphere())
-	_build_maps(settings)
 	triplanar_box=CheckBox.new()
 	triplanar_box.text="Dik yamaç kaplaması"
 	triplanar_box.tooltip_text="Triplanar: arazi genelinde ortak ayar; ilave GPU örnekleri kullanabilir."
 	# Terrain-wide projection is committed only on apply.
 	settings.add_child(triplanar_box)
-	_button(settings,"Araziye uygula / önizle",_emit_apply)
-	_button(settings,"Önizlemeyi kapat",func(): clear_requested.emit())
-	_button(settings,"Inspector: yüklü materyal",func(): inspect_requested.emit())
-	_note(settings,"Inspector yalnız yüklü Terrain3DTextureAsset kaynağını açar. Ölçek, normal ve roughness için bu paneli kullan. Slot ID ve doku dosyalarını değiştirme.")
-	_note(paint,"3. Fırça yarıçapını seç. Boyamayı başlat, panel kapanır. Arazide parmağını sürükle; Geri al / Yinele ana paneldedir.")
+	_button(settings,"Araziye uygula",_emit_apply)
+	_button(settings,"Arazi önizlemesini kapat",func(): clear_requested.emit())
+	_button(settings,"Inspector: materyali aç",func(): inspect_requested.emit())
+	advanced_button=_button(settings,"Gelişmiş ayarları aç",_toggle_advanced)
+	advanced_panel=VBoxContainer.new()
+	settings.add_child(advanced_panel)
+	_build_maps(advanced_panel)
+	advanced_panel.hide()
+	_note(paint,"Fırça boyutunu seç, boyamayı başlat.")
 	paint_radius=_number(paint,"Boyama yarıçapı (m)",0.5,4.0,0.25,2.0,"Şimdilik sert kenarlı boya; güç/opaklık uygulanmaz.")
 	_button(paint,"Materyal boyamayı başlat",func(): paint_requested.emit(false))
 	_note(paint,"Kurallı Boya: yalnız yükseklik ve eğim sınırına uyan hücreleri boyar.")
@@ -133,7 +145,7 @@ func _ready() -> void:
 	auto_preserve.button_pressed=true
 	paint.add_child(auto_preserve)
 	_button(paint,"Kurallı boyamayı başlat",func(): paint_requested.emit(true))
-	_note(paint,"En fazla 6 aktif materyal. Boya işlemi en fazla 4096 hücre; uzun hareketlerde yeniden dokun. Kaydetmek için ana TerraForge panelini kullan.")
+	_note(paint,"En fazla 6 aktif materyal. Geri al / Yinele ve Kaydet: Arazi paneli.")
 	loaded_label=_note(self,"Yüklü materyal yok.")
 	loaded_label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	loaded_label.autowrap_mode=TextServer.AUTOWRAP_OFF
@@ -144,6 +156,38 @@ func _ready() -> void:
 	if not categories.is_empty():
 		category_select.select(0)
 		select_category(0)
+	_layout_workspace()
+
+func _layout_workspace() -> void:
+	if not is_instance_valid(workspace) or not is_instance_valid(tabs) or not is_instance_valid(studio):
+		return
+	workspace.vertical=size.x<520
+	studio.visible=true
+	tabs.visible=not expanded_preview
+	studio.custom_minimum_size=Vector2(0,120 if workspace.vertical and not expanded_preview else 0)
+	if is_instance_valid(expand_button):
+		expand_button.text="Ayarları göster" if expanded_preview else "Küreyi büyüt"
+
+func _toggle_preview_size() -> void:
+	expanded_preview=not expanded_preview
+	_layout_workspace()
+
+func _toggle_advanced() -> void:
+	advanced_panel.visible=not advanced_panel.visible
+	advanced_button.text="Gelişmiş ayarları kapat" if advanced_panel.visible else "Gelişmiş ayarları aç"
+
+func reset_material_defaults() -> void:
+	_reset_maps()
+	var scale: Variant=_selected.get("scale_m")
+	# These are project presets, not manufacturer-provided physical dimensions.
+	var recommended: Dictionary={"dirt":2.6,"grass_ground":3.1,"damp_beach_sand":1.8,"rock_face":5.0}
+	meters_box.set_value_no_signal(float(scale) if scale!=null else float(recommended.get(selected_id(),2.0)))
+	depth_box.set_value_no_signal(1.0)
+	rough_box.set_value_no_signal(0.0)
+	relief_box.set_value_no_signal(DEFAULT_RELIEF)
+	triplanar_box.set_pressed_no_signal(false)
+	channel_select.select(0)
+	refresh_sphere()
 
 func _page(title: String) -> VBoxContainer:
 	var scroll:=ScrollContainer.new()
@@ -182,9 +226,23 @@ func _number(parent: Control,label_text: String,low: float,high: float,increment
 	value.max_value=high
 	value.step=increment
 	value.value=initial
-	value.custom_minimum_size.y=36
+	value.custom_minimum_size.y=44
 	value.tooltip_text=hint
-	row.add_child(value)
+	var line:=HBoxContainer.new()
+	row.add_child(line)
+	var slider:=HSlider.new()
+	slider.min_value=low
+	slider.max_value=high
+	slider.step=increment
+	slider.value=initial
+	slider.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	slider.custom_minimum_size.y=40
+	line.add_child(slider)
+	line.add_child(value)
+	slider.value_changed.connect(func(v: float): value.value=v)
+	value.value_changed.connect(func(v: float): slider.set_value_no_signal(v))
+	# Also keep display synchronized when loaded assets use set_value_no_signal.
+	value.set_meta("tf_slider",slider)
 	return value
 
 func _emit_apply() -> void:
@@ -237,10 +295,7 @@ func select_material(index: int) -> void:
 	_selected=entries[index].duplicate(true)
 	if draft_id!=selected_id():
 		draft_id=selected_id()
-		_reset_maps()
-	meters_box.value=float(_selected.get("scale_m",2.0)) if _selected.get("scale_m")!=null else 2.0
-	depth_box.value=1.0
-	rough_box.value=0.0
+		reset_material_defaults()
 	reload_preview()
 	selected_changed.emit()
 	refresh_sphere()
@@ -255,7 +310,9 @@ func reload_preview() -> void:
 	var path:=folder.path_join("preview.png")
 	if sphere_open:
 		var loaded: bool=studio.load_catalog(folder)
-		studio.visible=loaded and (size.x>=440 or tabs.current_tab==1)
+		studio.visible=true
+		if not loaded:
+			loaded_label.text="Küre dokusu yüklenemedi."
 	# Only decode one small preview. No full GPU array or downloads.
 	if FileAccess.file_exists(path):
 		var image:=Image.new()
@@ -273,6 +330,8 @@ func selected_id() -> String:
 	return str(_selected.get("id",""))
 
 func clear_preview() -> void:
+	expanded_preview=false
+	_layout_workspace()
 	sphere_open=false
 	studio.set_open(false)
 	if is_instance_valid(preview):
@@ -284,7 +343,7 @@ func _build_maps(parent: Control) -> void:
 		var row:=VBoxContainer.new()
 		parent.add_child(row)
 		var toggle:=CheckBox.new()
-		toggle.text=key.capitalize()
+		toggle.text=str({"albedo":"Renk (Albedo)","normal":"Girinti çıkıntı (Normal)","roughness":"Matlık (Roughness)","height":"Derinlik (Height)","ao":"Ortam gölgesi (AO)","metallic":"Metaliklik","detail":"Ek ince doku"}[key])
 		toggle.button_pressed=key in ["albedo","normal","roughness","height"]
 		row.add_child(toggle)
 		map_boxes[key]=toggle
@@ -350,6 +409,10 @@ func _reset_maps() -> void:
 func refresh_sphere() -> void:
 	if not is_instance_valid(studio) or meters_box==null or channel_select==null or advanced.is_empty() or tint_button==null:
 		return
+	for field: SpinBox in [meters_box,depth_box,rough_box,relief_box]:
+		var slider:=field.get_meta("tf_slider",null) as HSlider
+		if slider!=null:
+			slider.set_value_no_signal(field.value)
 	studio.set_value("tiling",2.0/maxf(meters_box.value,.02))
 	studio.set_value("normal_strength",depth_box.value)
 	studio.set_value("rough_offset",rough_box.value)

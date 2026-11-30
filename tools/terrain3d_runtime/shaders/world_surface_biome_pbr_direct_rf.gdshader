@@ -320,7 +320,7 @@ uniform float far_texture_skip_start_m : hint_range(16.0, 512.0, 1.0) = 64.0;
 // Auto biome PBR, independently loaded arrays (soil, grass, sand, rock).
 uniform sampler2DArray tf_biome_albedo_height : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2DArray tf_biome_normal_roughness : filter_linear_mipmap, repeat_enable;
-uniform float tf_biome_relief : hint_range(0.0,0.05) = 0.015;
+uniform float tf_biome_relief : hint_range(0.0,0.20,0.005) = 0.035;
 uniform int tf_biome_debug = 0;
 
 void tf_biome_sample(int layer, float meters, vec2 pos, vec2 dx, vec2 dy, vec3 tangent_view, out vec4 ah, out vec4 nr) {
@@ -330,7 +330,8 @@ void tf_biome_sample(int layer, float meters, vec2 pos, vec2 dx, vec2 dy, vec3 t
 	ah = textureGrad(tf_biome_albedo_height, vec3(uv,float(layer)),gx,gy);
 	if (tf_biome_relief > 0.0 && tf_biome_debug == 0) {
 		vec2 shift=vec2(tangent_view.x,-tangent_view.y)/max(abs(tangent_view.z),0.35);
-		uv+=clamp(shift*(ah.a-0.5)*tf_biome_relief,vec2(-0.05),vec2(0.05));
+		float offset_limit=max(0.05,tf_biome_relief*0.75);
+		uv+=clamp(shift*(ah.a-0.5)*tf_biome_relief,vec2(-offset_limit),vec2(offset_limit));
 		ah=textureGrad(tf_biome_albedo_height,vec3(uv,float(layer)),gx,gy);
 	}
 	nr=textureGrad(tf_biome_normal_roughness,vec3(uv,float(layer)),gx,gy);

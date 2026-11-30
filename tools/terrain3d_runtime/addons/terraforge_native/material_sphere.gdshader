@@ -30,7 +30,7 @@ uniform float normal_strength=1.0;
 uniform bool flip_green=false;
 uniform float rough_offset=0.0;
 uniform float rough_multiplier=1.0;
-uniform float height_strength=0.015;
+uniform float height_strength : hint_range(0.0,0.20,0.005)=0.035;
 uniform bool invert_height=false;
 uniform float ao_strength=1.0;
 uniform float metallic_strength=0.0;
@@ -46,7 +46,8 @@ void fragment(){
  h=invert_height?1.0-h:h;
  if(use_height && height_strength>0.0 && channel==0){
   vec3 tv=vec3(dot(VIEW,TANGENT),dot(VIEW,BINORMAL),dot(VIEW,NORMAL));
-  uv+=clamp(tv.xy/max(abs(tv.z),.35)*(h-.5)*height_strength,vec2(-.05),vec2(.05));
+  float limit=max(.05,height_strength*.75);
+  uv+=clamp(tv.xy/max(abs(tv.z),.35)*(h-.5)*height_strength,vec2(-limit),vec2(limit));
   a=textureGrad(packed_a,uv,dx,dy);
  }
  vec4 nr=textureGrad(packed_n,uv,dx,dy);

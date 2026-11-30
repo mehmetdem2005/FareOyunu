@@ -2,7 +2,7 @@ name: TerraForge unified editor quick gate
 on:
   push:
     branches: [integration/terraforge-unified]
-    paths: [".github/workflows/terraforge-editor-quick.yml"]
+    paths: [".github/workflows/terraforge-editor-quick.yml", "tools/terrain3d_runtime/addons/terraforge_native/**", "tools/terrain3d_runtime/ci/editor_brush_smoke.inc"]
   workflow_dispatch:
 permissions:
   contents: read

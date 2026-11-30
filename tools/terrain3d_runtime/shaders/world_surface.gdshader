@@ -74,7 +74,7 @@ uniform bool tf_exact_pbr_skip = true;
 uniform float tf_relief_far_start : hint_range(0.0, 100.0, 1.0) = 24.0;
 uniform bool tf_relief_footprint_fade = true;
 uniform bool tf_triplanar_enabled = false;
-uniform float tf_pbr_relief : hint_range(0.0, 0.05, 0.001) = 0.015;
+uniform float tf_pbr_relief : hint_range(0.0, 0.20, 0.005) = 0.015;
 uniform float blend_sharpness : hint_range(0, 1) = 0.5;
 group_uniforms;
 
@@ -618,7 +618,8 @@ void fragment() {
 			vec3 world_view = normalize((INV_VIEW_MATRIX * vec4(VIEW,0.0)).xyz);
 			vec3 tangent_view = transpose(TBN)*world_view;
 			vec2 shift = vec2(tangent_view.x,-tangent_view.y)/max(abs(tangent_view.z),0.35);
-			material_uv += clamp(shift*(ah.a-0.5)*relief_effect*(1.0-side_mix),vec2(-0.05),vec2(0.05));
+			float offset_limit=max(0.05,relief_effect*0.75);
+			material_uv += clamp(shift*(ah.a-0.5)*relief_effect*(1.0-side_mix),vec2(-offset_limit),vec2(offset_limit));
 			ah = textureGrad(_texture_array_albedo, vec3(material_uv,float(id)),grad_x,grad_y);
 		}
 		vec4 nr = textureGrad(_texture_array_normal, vec3(material_uv,float(id)),grad_x,grad_y);
