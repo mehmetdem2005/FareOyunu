@@ -24,6 +24,11 @@ func _ci_editor_brush_smoke() -> void:
         get_tree().quit(1)
         return
     print("NATIVE_EDITOR_TR_UI_OK")
+    if is_instance_valid(_material_browser.studio.viewport):
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: sphere allocated before first open")
+        get_tree().quit(1)
+        return
+    print("TF_SPHERE_LAZY_OK before_terrain=true")
     _create_terrain(4)
     await get_tree().process_frame
     if not is_instance_valid(_active):

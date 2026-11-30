@@ -259,7 +259,7 @@ func reload_preview() -> void:
 	# Only decode one small preview. No full GPU array or downloads.
 	if FileAccess.file_exists(path):
 		var image:=Image.new()
-		if image.load(path)!=OK:
+		if image.load_png_from_buffer(FileAccess.get_file_as_bytes(path))!=OK:
 			image=null
 		if image!=null and not image.is_empty():
 			if image.get_size()!=Vector2i(128,128):

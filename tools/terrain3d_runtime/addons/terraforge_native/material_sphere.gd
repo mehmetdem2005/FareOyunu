@@ -8,11 +8,13 @@ var packed: Array[Texture2D]=[]
 var custom: Dictionary={}
 var folder_loaded: String=""
 var opened:=false
+var display: TextureRect
+var pending_values: Dictionary={}
 
 func _ready() -> void:
 	size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	size_flags_vertical=Control.SIZE_EXPAND_FILL
-	var display:=TextureRect.new()
+	display=TextureRect.new()
 	display.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	display.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	display.mouse_filter=Control.MOUSE_FILTER_STOP
@@ -20,6 +22,12 @@ func _ready() -> void:
 	display.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	display.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	add_child(display)
+	display.gui_input.connect(_orbit)
+
+# No secondary 3D render target exists during editor startup or terrain creation.
+func _ensure_viewport() -> void:
+	if is_instance_valid(viewport):
+		return
 	viewport=SubViewport.new()
 	viewport.own_world_3d=true
 	viewport.size=Vector2i(256,256)
@@ -58,10 +66,16 @@ func _ready() -> void:
 	sun.light_energy=1.6
 	sun.shadow_enabled=false
 	viewport.add_child(sun)
-	display.gui_input.connect(_orbit)
+	# Set default maps, then replay pre-open draft parameters without overwriting them.
+	var queued:=pending_values.duplicate()
+	pending_values.clear()
 	reset_maps()
+	for key in queued:
+		surface.set_shader_parameter(key,queued[key])
 
 func _orbit(event: InputEvent) -> void:
+	if not opened or not is_instance_valid(sphere):
+		return
 	var delta:=Vector2.ZERO
 	if event is InputEventScreenDrag:
 		delta=event.relative
@@ -75,15 +89,19 @@ func _orbit(event: InputEvent) -> void:
 func set_open(value: bool) -> void:
 	opened=value
 	if opened:
+		_ensure_viewport()
 		redraw()
-	else:
+	elif is_instance_valid(viewport):
 		viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
 
 func redraw() -> void:
-	if opened and packed.size()==2:
+	if opened and is_instance_valid(viewport) and packed.size()==2:
 		viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func load_catalog(folder: String) -> bool:
+	if not opened:
+		return false
+	_ensure_viewport()
 	if folder==folder_loaded and packed.size()==2:
 		return true
 	var next: Array[Texture2D]=[]
@@ -103,6 +121,9 @@ func load_catalog(folder: String) -> bool:
 	return true
 
 func set_value(key: String,value: Variant) -> void:
+	if not is_instance_valid(surface):
+		pending_values[key]=value
+		return
 	surface.set_shader_parameter(key,value)
 	redraw()
 
@@ -128,6 +149,10 @@ func set_map(key: String,path: String) -> String:
 
 func reset_map(key: String) -> void:
 	custom.erase(key)
+	if not is_instance_valid(surface):
+		pending_values.erase("map_"+key)
+		pending_values["custom_"+key]=false
+		return
 	var im:=Image.create(2,2,false,Image.FORMAT_RGBA8)
 	im.fill(Color(.5,.5,1,1) if key=="normal" else Color.WHITE)
 	im.generate_mipmaps(key=="normal")
