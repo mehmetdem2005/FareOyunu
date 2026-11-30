@@ -68,16 +68,16 @@ Mevcut 7 LOD teorik örnek aralıkları 25 cm, 50 cm, 1 m, 2 m, 4 m, 8 m, 16 m. 
 Geometri fazı yalnız tekrar kullanılabilir terrain araçları içindir; boya ayrı faz. Test dünyası veya dört ada nihai içerik üretimi değildir.
 
 ## P2.0 — Profesyonel materyal ve boyama (10 adım)
-- [ ] 2.0.1 Gerçek 1K PBR materyalleri.
-- [ ] 2.0.2 Normal ve roughness haritaları.
+- [x] 2.0.1 Gerçek 1K PBR materyalleri. (1K PBR 20 CC0 materials, 40 packed mip chains; Android validation open).
+- [x] 2.0.2 Normal ve roughness haritaları. (Actual normal/roughness pixel proof 46304976990; single-step relief retained; Android validation open).
 - [ ] 2.0.3 Eğim/yükseklik tabanlı boyama.
-- [ ] 2.0.4 Triplanar doku projeksiyonu.
+- [x] 2.0.4 Triplanar doku projeksiyonu. (Slope-gated default-off triplanar shader/UI 46310932899; Android validation open).
 - [ ] 2.0.5 Height-based texture blending.
 - [ ] 2.0.6 Doku tekrarının azaltılması.
 - [ ] 2.0.7 Mikro ve makro doku katmanları.
 - [ ] 2.0.8 Uzakta sadeleştirilmiş materyaller.
 - [ ] 2.0.9 Mobil doku sıkıştırması.
-- [ ] 2.0.10 Editörde arazi boyama araçları.
+- [x] 2.0.10 Editörde arazi boyama araçları. (Native solid live paint, undo/redo, exact dirty control layers, persistence 46304877905; Android validation open).
 Örnek materyaller: toprak, kaya, çam iğneleri, yosun, çakıl. 1K hedef; gerçek kaynak ve lisans kaydı korunur.
 
 ## P3.0 — Koşullu editör genişletmesi
@@ -138,3 +138,6 @@ CI46060711674 5/5 PASS, Ridge/Valley signed cross-region + undo, 16 region save/
 
 ## P1.9 quality incident — Smooth ineffective and tools stall (user report)
 Base e81d532 Turkish mobile tool hints; P1.9.2 prior CI46062182559 PASS, 23/43 technical. User reports weak Smooth, other tools low quality and stalls. Existing four-neighbor .25m mean independent of brush radius; native call per sample and GDScript per-sample readback/upload bottleneck candidates (not device profiled). Add native_patch/brush_batch.py applied after pack_rf.py: bounded C++ plan basic 0..3, integer global grid, Smooth summed-area normalized neighborhood radius .35*brush radius (box filter, no detail cutoff beyond explicit edit), stronger blend power/6, no invalid/hole samples or writes; 180k halo table bound. C++ write batch validates all values before write, readback + rollback on mismatch, sparse actual results, changed layer upload and native snap preserved. Undo uses earliest values; no old worker, RF storage, collision/LOD unchanged. Native batch API required matching binaries. Ridge/Valley smooth broader shoulders + bounded 65k world-noise cache, Flow/Thermal global delta scaling rather than rejection on concentrated sediment (mass preserved subject RF rounding). All advanced calculation still synchronous GDScript; full layer upload and raycast may remain bottlenecks. No measured Android performance improvement; no 'all tools perfect' claim. CI gate visible broad-hill smooth delta >.25m, 24m brush halo >=8m, lower/flatten undo, prior ridge/weather and save/reopen. P1.9.3–4 paused until quality gate. P1.7 experimental branch not merged. No benchmark loop; limited function timings reported.
+
+## 30 Kasım 2026 — güncel sayım
+29/43 implementation/package goals, 14 open including 4 conditional streaming. Production Godot 4.8 RC1 Mobile Vulkan only supersedes historical Compatibility notes. Triplanar UI 46310932899 PASS, flat pixel delta0, slope .0122679859. Detile 46310999178 PASS effect .00356269765 but weak repeat metric .000549981; no promotion yet. Micro/macro 46311760139 fails near threshold .001 (actual .000259459), macro .00798061, far0. Height blending pixel PASS but intermittent engine mip error remains. Current device FPS unknown. Solid painting complete for bounded first release; soft blending UI, automatic slope/elevation and large strokes separate open work. Historical 43-step plan not expanded silently.

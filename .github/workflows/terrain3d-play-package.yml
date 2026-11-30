@@ -1,7 +1,7 @@
 name: TerraForge Godot 4.8 packaged PBR library
 on:
   push:
-    branches: [experiment/terraforge-pbr-triplanar]
+    branches: [fix/terraforge-rf-mobile-packed, experiment/terraforge-pbr-triplanar]
     paths: ["tools/terrain3d_runtime/**", "addons/terra_forge/**", ".github/workflows/terrain3d-play-package.yml"]
   workflow_dispatch:
 permissions:
@@ -305,6 +305,7 @@ jobs:
           grep -q 'NATIVE_EDITOR_PBR_SLOT_OK' "$RUNNER_TEMP/native-editor-brush.log"
           grep -q 'NATIVE_EDITOR_PBR_CHANNELS_OK' "$RUNNER_TEMP/native-editor-brush.log"
           grep -q 'NATIVE_EDITOR_TRIPLANAR_OK' "$RUNNER_TEMP/native-editor-brush.log"
+          grep -q 'NATIVE_EDITOR_TRIPLANAR_UI_OK' "$RUNNER_TEMP/native-editor-brush.log"
           grep -q 'NATIVE_EDITOR_CONTROL_PAINT_OK' "$RUNNER_TEMP/native-editor-brush.log"
           grep -q 'NATIVE_EDITOR_CONTROL_DIRTY_OK' "$RUNNER_TEMP/native-editor-brush.log"
           grep -q 'NATIVE_EDITOR_PAINT_LIVE_OK' "$RUNNER_TEMP/native-editor-brush.log"
