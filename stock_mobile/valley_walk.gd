@@ -2,6 +2,7 @@ extends Node3D
 const DIR:="res://valley_data"
 const BoundsGuard=preload("res://walk_shader_bounds.gd")
 const Stick=preload("res://walk_touch.gd")
+const Diagnostic=preload("res://stock_fixed_ab.gd")
 const TEST_SECONDS:=45.0
 const WARMUP:=3.0
 var terrain: Terrain3D
@@ -52,6 +53,8 @@ var input_events:=0
 var ci_input_checked:=false
 var ground_misses:=0
 var report_profiles: Array[Dictionary]=[]
+var diagnostic: RefCounted
+var diagnostic_button: Button
 
 func _ready() -> void:
 	Engine.max_fps=60
@@ -117,6 +120,8 @@ func _ready() -> void:
 	last_tick=Time.get_ticks_usec()
 	if ci:
 		start()
+	elif OS.get_environment("STOCK_WALK_DIAG_CI")=="1":
+		diagnostic.run.call_deferred()
 
 func _build_ui() -> void:
 	var canvas:=CanvasLayer.new()
@@ -146,9 +151,13 @@ func _build_ui() -> void:
 		profile_choice.add_item(label)
 	v.add_child(profile_choice)
 	profile_choice.item_selected.connect(_profile_changed)
-	_button(v,"Başlangıca dön",_spawn)
+	_button(v,"Başlangıca dön",func():
+		if diagnostic==null or not diagnostic.active:
+			_spawn())
 	stick=Stick.new()
 	canvas.add_child(stick)
+	diagnostic=Diagnostic.new(self)
+	diagnostic_button=_button(v,"Otomatik darboğaz testi",diagnostic.run)
 
 func _button(parent: Control,title: String,callback: Callable) -> Button:
 	var b:=Button.new()
@@ -184,7 +193,7 @@ func _profile_changed(index: int) -> void:
 	status.text="Profil %d hazır. Aynı başlangıç noktasından test et."%index
 
 func _input(event: InputEvent) -> void:
-	if is_instance_valid(stick) and stick.consume(event):
+	if is_instance_valid(stick) and (diagnostic==null or not diagnostic.active) and stick.consume(event):
 		input_events+=1
 		get_viewport().set_input_as_handled()
 
@@ -247,7 +256,7 @@ func _ci_touch_test() -> void:
 		get_tree().quit(1)
 
 func start() -> void:
-	if running:
+	if running or (diagnostic!=null and diagnostic.active):
 		return
 	frames.clear()
 	seconds.clear()
@@ -255,6 +264,7 @@ func start() -> void:
 	ground_misses=0
 	input_events=0
 	profile_choice.disabled=true
+	diagnostic_button.disabled=true
 	elapsed=0.0
 	second_elapsed=0.0
 	second_frames=0
@@ -289,7 +299,8 @@ func _process(_delta: float) -> void:
 	display_elapsed+=dt
 	if ci and running and measure_clock!=0 and not ci_input_checked:
 		_ci_touch_test()
-	_walk(dt/1000.0)
+	if diagnostic==null or not diagnostic.active:
+		_walk(dt/1000.0)
 	if running:
 		if measure_clock==0:
 			warmup_frames+=1
@@ -338,6 +349,7 @@ func finish() -> void:
 	start_button.disabled=false
 	stop_button.disabled=true
 	profile_choice.disabled=false
+	diagnostic_button.disabled=false
 	var sorted: Array[float]=frames.duplicate()
 	sorted.sort()
 	if sorted.is_empty():

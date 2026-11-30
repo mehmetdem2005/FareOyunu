@@ -39,7 +39,7 @@ jobs:
           set -euo pipefail
           curl -fL --retry 3 https://github.com/TokisanGames/Terrain3D/releases/download/v1.1.0-stable/Terrain3D_v1.1.0-stable.zip -o "$RUNNER_TEMP/terrain.zip"
           mkdir -p "$RUNNER_TEMP/project"
-          cp stock_mobile/{project.godot,workspace.tscn,smoke.gd,bake_mountain.gd,mountain_test.gd,mountain_test.tscn,stock_shader_bounds.gd,bake_valley.gd,valley_walk.gd,valley_walk.tscn,walk_touch.gd,walk_shader_bounds.gd} "$RUNNER_TEMP/project/"
+          cp stock_mobile/{project.godot,workspace.tscn,smoke.gd,bake_mountain.gd,mountain_test.gd,mountain_test.tscn,stock_shader_bounds.gd,bake_valley.gd,valley_walk.gd,valley_walk.tscn,walk_touch.gd,walk_shader_bounds.gd,stock_fixed_ab.gd,stock_lightweight_benchmark.gdshader} "$RUNNER_TEMP/project/"
           python3 stock_mobile/install.py "$RUNNER_TEMP/terrain.zip" "$RUNNER_TEMP/project"
       - name: Import and verify size on real Mobile Vulkan
         env:
@@ -69,6 +69,11 @@ jobs:
           STOCK_WALK_CI=1 timeout 150s xvfb-run -a godot --path "$p" res://valley_walk.tscn --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/walk.log"
           grep -q "STOCK_WALK_INPUT_OK true" "$RUNNER_TEMP/walk.log"
           grep -q STOCK_BENCH_REPORT "$RUNNER_TEMP/walk.log"
+          if [ "${{ matrix.godot }}" = "4.8-rc1" ] && [ "${{ matrix.mode }}" = "normal" ]; then
+            STOCK_WALK_DIAG_CI=1 timeout 240s xvfb-run -a godot --path "$p" res://valley_walk.tscn --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/fixed-ab.log"
+            grep -q "STOCK_DIAG_DONE cases=10 saved=true complete=true" "$RUNNER_TEMP/fixed-ab.log"
+            if grep -Eqi 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|Index p_mipmap.*out of bounds' "$RUNNER_TEMP/fixed-ab.log"; then exit 1; fi
+          fi
           if grep -Eqi 'SCRIPT ERROR:|Parse Error:|STOCK_SMOKE_FAIL|STOCK_MOUNTAIN_FAIL|STOCK_BENCH_FAIL|Index p_mipmap.*out of bounds|Shader compilation failed|switching to OpenGL' "$RUNNER_TEMP/"{import,smoke,bake,benchmark,valley-bake,walk}.log; then exit 1; fi
           rm -rf "$p/terrain_data" "$p/smoke.gd" "$p/smoke.gd.uid" "$p/bake_mountain.gd" "$p/bake_mountain.gd.uid" "$p/bake_valley.gd" "$p/bake_valley.gd.uid"
       - name: Build clean version-specific Godot import cache
