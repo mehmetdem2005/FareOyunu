@@ -1,0 +1,53 @@
+name: TerraForge full world no Swappy diagnostic
+on:
+  push:
+    branches: [experiment/terraforge-no-swappy-full-world]
+    paths: [".github/workflows/terraforge-no-swappy-full-world.yml"]
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: TF-Regresyon-B-Fixed-Swappy
+          run-id: 46374320609
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/reference
+      - name: Verify and change only Android frame pacing
+        shell: bash
+        run: |
+          set -euo pipefail
+          src="$RUNNER_TEMP/reference"
+          dst="$RUNNER_TEMP/TF-FullWorld-NoSwappy"
+          test -s "$src/project.godot"
+          test -s "$src/play.tscn"
+          test -s "$src/world/world.json"
+          cp -a "$src" "$dst"
+          python3 - "$src" "$dst" <<'PY'
+          from pathlib import Path
+          import hashlib, sys
+          src,dst=map(Path,sys.argv[1:])
+          p=dst/'project.godot'
+          original=p.read_bytes()
+          key=b'window/frame_pacing/android/enable_frame_pacing=true'
+          assert original.count(key)==1
+          assert b'window/frame_pacing/android/swappy_mode=0' in original
+          p.write_bytes(original.replace(key,b'window/frame_pacing/android/enable_frame_pacing=false'))
+          def inventory(root):
+              return {str(f.relative_to(root)):hashlib.file_digest(f.open('rb'),'sha256').hexdigest() for f in root.rglob('*') if f.is_file()}
+          a,b=inventory(src),inventory(dst)
+          assert a.keys()==b.keys()
+          assert [k for k in a if a[k]!=b[k]]==['project.godot']
+          print('TF_FULLWORLD_ONLY_PACING_CHANGED files=',len(a),'world_manifest=',b['world/world.json'])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TF-FullWorld-NoSwappy
+          path: ${{ runner.temp }}/TF-FullWorld-NoSwappy/
+          include-hidden-files: true
+          if-no-files-found: error
