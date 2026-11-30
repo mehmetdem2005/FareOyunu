@@ -106,8 +106,10 @@ func run_native() -> void:
 	var failure: String=""
 	var poses: Array[Vector3]=[Vector3(280,55,PI),Vector3(256,256,PI*.25),Vector3(3,3,PI),Vector3(509,509,0),Vector3(127.75,128,PI*.5)]
 	var images: Array[Image]=[]
-	for mode in [0,1,2,3,0]:
-		status.text="Native A/B: %d/5 · mode %d"%[rows.size()+1,mode]
+	# The bake computes exact RF region height ranges; this route never edits them.
+	terrain.set_meta("stock_static_bounds_verified",true)
+	for mode in [0,1,2,3,7,0]:
+		status.text="Native A/B: %d/6 · mode %d"%[rows.size()+1,mode]
 		terrain.set_meta("stock_native_mode",mode)
 		# Full image comparison; UI hidden, no readback in timing interval.
 		panel.hide()
@@ -166,26 +168,29 @@ func run_native() -> void:
 		var row: Dictionary={"mode":mode,"fps":1000.0/mean,"frame_mean_ms":mean,"p95_ms":diagnostic._p95(frames_ms),"max_ms":frames_ms.max(),"primitives_mean":diagnostic._avg(primitives),"draws_mean":diagnostic._avg(draws),"physics_mean_ms":diagnostic._avg(physics),"gpu_ms":diagnostic._avg(gpu_ms),"gpu_n":gpu_ms.size(),"cpu_ms":diagnostic._avg(cpu_ms),"native":stats,"transform_writes_delta":int(stats.get("transform_writes",0))-int(initial.get("transform_writes",0)),"transform_skipped_delta":int(stats.get("transform_skipped",0))-int(initial.get("transform_skipped",0)),"frame_ms":frames_ms}
 		rows.append(row)
 		print("STOCK_NATIVE_CASE ",JSON.stringify(row))
-		if mode in [1,3] and row.transform_skipped_delta<=0:
+		if mode in [1,3,7] and row.transform_skipped_delta<=0:
 			failure="no redundant transforms skipped"
-		if mode in [2,3] and int(stats.get("culled",0))<=0:
+		if mode in [2,3,7] and int(stats.get("culled",0))<=0:
 			failure="no empty segments culled"
+		if mode==7 and int(stats.get("local_bounds",0))<=0:
+			failure="no local height bounds applied"
 		if not failure.is_empty():
 			break
 	terrain.set_meta("stock_native_mode",0)
+	terrain.remove_meta("stock_static_bounds_verified")
 	_profile_changed(saved_profile)
 	terrain.collision_mode=saved_collision
 	camera.global_transform=saved_pose
 	yaw=saved_yaw
 	pitch=saved_pitch
 	RenderingServer.viewport_set_measure_render_time(rid,false)
-	var result: Dictionary={"schema":"stock-native-ab-v1","complete":rows.size()==5 and failure.is_empty(),"failure":failure,"cases":rows,"visuals":visuals,"device":OS.get_model_name(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[vp.size.x,vp.size.y],"world":fixture,"ci_software":native_ci}
+	var result: Dictionary={"schema":"stock-native-ab-v1","complete":rows.size()==6 and failure.is_empty(),"failure":failure,"cases":rows,"visuals":visuals,"device":OS.get_model_name(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[vp.size.x,vp.size.y],"world":fixture,"ci_software":native_ci}
 	report_text=JSON.stringify(result)
 	var file:=FileAccess.open("user://Terrain3D_native_ab.json",FileAccess.WRITE)
 	if file!=null:
 		file.store_string(report_text)
 		file.close()
-	status.text="Native A/B: "+str(rows.size())+"/5 · JSON kopyala"
+	status.text="Native A/B: "+str(rows.size())+"/6 · JSON kopyala"
 	start_button.disabled=false
 	profile_choice.disabled=false
 	diagnostic_button.disabled=false

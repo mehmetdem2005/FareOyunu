@@ -14,6 +14,7 @@ edit("src/terrain_3d_mesher.h", [
 	// Explicit opt-in experiment; never enabled in editor or ocean.
 	Dictionary _mobile_transforms;
 	Dictionary _mobile_visibility;
+	Dictionary _mobile_local_bounds;
 	PackedInt32Array _mobile_region_map;
 	int _mobile_mode = 0;
 	uint64_t _mobile_writes = 0;
@@ -21,10 +22,11 @@ edit("src/terrain_3d_mesher.h", [
 	uint64_t _mobile_snap_count = 0;""")
 ])
 edit("src/terrain_3d_mesher.cpp", [
-    ('#include <godot_cpp/classes/rendering_server.hpp>', '#include <godot_cpp/classes/rendering_server.hpp>\n#include <godot_cpp/classes/engine.hpp>'),
+    ('#include <godot_cpp/classes/rendering_server.hpp>', '#include <godot_cpp/classes/rendering_server.hpp>\n#include <godot_cpp/classes/engine.hpp>\n#include <cmath>'),
     ('_clipmap_rids.clear();', '''_clipmap_rids.clear();
 	_mobile_transforms.clear();
 	_mobile_visibility.clear();
+	_mobile_local_bounds.clear();
 	_mobile_region_map.clear();
 	_mobile_mode = 0;
 	_mobile_writes = _mobile_skipped = _mobile_snap_count = 0;'''),
@@ -33,7 +35,11 @@ edit("src/terrain_3d_mesher.cpp", [
 	const bool probe = !Engine::get_singleton()->is_editor_hint() &&
 			_terrain->get_mesher() == this && _terrain->has_meta("stock_native_mode");
 	int mode = probe ? int(_terrain->get_meta("stock_native_mode", 0)) : 0;
-	mode = CLAMP(mode, 0, 3);
+	mode = CLAMP(mode, 0, 7);
+	// Local bounds apply only to explicitly opted-in immutable terrain.
+	if (!(mode & 2) || !bool(_terrain->get_meta("stock_static_bounds_verified", false))) {
+		mode &= 3;
+	}
 	// Culling is valid only for finite NONE background, no tessellation.
 	// Do not hide clipmap segments with any procedural background.
 	if (_tessellation_level != 0 || _terrain->get_material().is_null() ||
@@ -45,6 +51,7 @@ edit("src/terrain_3d_mesher.cpp", [
 		_mobile_mode = mode;
 		_mobile_transforms.clear();
 		_mobile_visibility.clear();
+		_mobile_local_bounds.clear();
 		_mobile_region_map.clear();
 		_mobile_writes = _mobile_skipped = _mobile_snap_count = 0;
 	}
@@ -67,6 +74,7 @@ edit("src/terrain_3d_mesher.cpp", [
     ('if (MAX(std::abs(_last_target_position.x - target_pos_2d.x), std::abs(_last_target_position.y - target_pos_2d.y)) < vertex_spacing) {','if (!mode_changed && !region_changed && MAX(std::abs(_last_target_position.x - target_pos_2d.x), std::abs(_last_target_position.y - target_pos_2d.y)) < vertex_spacing) {'),
     ('Vector3 pos = V3_ZERO;\n\tfor (int lod', '''Vector3 pos = V3_ZERO;
 	int culled = 0;
+	int local_bounds = 0;
 	int total = 0;
 	const bool terrain_visible = _terrain->is_visible_in_tree();
 	const real_t region_world = _terrain->get_region_size() * _vertex_spacing;
@@ -116,6 +124,43 @@ edit("src/terrain_3d_mesher.cpp", [
 								}
 							}
 						}
+						// Every stock instance inherits the whole world's height
+						// span. Use the union of regions in its padded footprint.
+						if ((mode & 4) && keep) {
+							real_t lo = 0.f, hi = 0.f;
+							bool valid = true;
+							for (int z = z0; z <= z1 && valid; z++) {
+								for (int x = x0; x <= x1; x++) {
+									if (region_map[(z+16)*32+x+16] <= 0) continue;
+									const Ref<Terrain3DRegion> region = _terrain->get_data()->get_region(Vector2i(x,z));
+									if (region.is_null()) { valid = false; break; }
+									const Vector2 range = region->get_height_range();
+									if (!std::isfinite(range.x) || !std::isfinite(range.y) || range.x > range.y) { valid = false; break; }
+									lo = MIN(lo, range.x);
+									hi = MAX(hi, range.y);
+								}
+							}
+							if (valid) {
+								const real_t margin = MAX(1.f, _terrain->get_cull_margin());
+								const real_t local_pad = pad / lod_scale.x;
+								const AABB local(Vector3(-local_pad, lo-margin, -local_pad),
+										Vector3(bounds.size.x+2.f*local_pad, hi-lo+2.f*margin, bounds.size.z+2.f*local_pad));
+								if (!_mobile_local_bounds.has(rid) || AABB(_mobile_local_bounds[rid]) != local) {
+									RS->instance_set_custom_aabb(rid, local);
+									_mobile_local_bounds[rid] = local;
+								}
+								local_bounds++;
+							} else {
+								RS->instance_set_custom_aabb(rid, AABB());
+								_mobile_local_bounds.erase(rid);
+							}
+						} else if (mode_changed || _mobile_local_bounds.has(rid)) {
+							RS->instance_set_custom_aabb(rid, AABB());
+							_mobile_local_bounds.erase(rid);
+						}
+					}
+					if (mode_changed && !(mode & 4)) {
+						RS->instance_set_custom_aabb(rid, AABB());
 					}
 					const bool show = keep && terrain_visible;
 					if (!_mobile_visibility.has(rid) || bool(_mobile_visibility[rid]) != show) {
@@ -135,6 +180,7 @@ edit("src/terrain_3d_mesher.cpp", [
 		stats["mode"] = mode;
 		stats["instances"] = total;
 		stats["culled"] = culled;
+		stats["local_bounds"] = local_bounds;
 		stats["transform_writes"] = int64_t(_mobile_writes);
 		stats["transform_skipped"] = int64_t(_mobile_skipped);
 		stats["snaps"] = int64_t(_mobile_snap_count);

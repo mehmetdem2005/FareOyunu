@@ -90,8 +90,8 @@ jobs:
           timeout 180s xvfb-run -a godot --path "$p" --script res://bake_valley.gd --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/native-bake.log"
           grep -q STOCK_VALLEY_BAKED "$RUNNER_TEMP/native-bake.log"
           STOCK_NATIVE_CI=1 timeout 240s xvfb-run -a godot --path "$p" res://native_walk.tscn --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/native-ab.log"
-          grep -q "STOCK_NATIVE_DONE cases=5 complete=true saved=true" "$RUNNER_TEMP/native-ab.log"
-          test "$(grep -c STOCK_NATIVE_VISUAL "$RUNNER_TEMP/native-ab.log")" = 20
+          grep -q "STOCK_NATIVE_DONE cases=6 complete=true saved=true" "$RUNNER_TEMP/native-ab.log"
+          test "$(grep -c STOCK_NATIVE_VISUAL "$RUNNER_TEMP/native-ab.log")" = 25
           if grep -Eqi 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|STOCK_BENCH_FAIL|switching to OpenGL' "$RUNNER_TEMP/"native-*.log; then exit 1; fi
           rm -f "$p/bake_valley.gd" "$p/bake_valley.gd.uid"
           rm -rf "$p/.godot"
