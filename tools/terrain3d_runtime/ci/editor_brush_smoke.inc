@@ -1811,6 +1811,10 @@ func _ci_editor_brush_smoke() -> void:
         push_error("NATIVE_EDITOR_BRUSH_FAIL: persistent slot1 paint")
         get_tree().quit(1)
         return
+    if not _ci_auto_slope_paint(_active):
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: auto slope paint")
+        get_tree().quit(1)
+        return
     print("NATIVE_EDITOR_CONTROL_PERSIST_READY slots=2 seam=true")
     _save_active()
     if not _raw_status.begins_with("Terrain and scene saved;") or _brush.last_snapshot_path.is_empty() or str(_active.get("data_directory"))!=previous_directory or _active.get("data").get_instance_id()!=previous_data_id:
@@ -2018,3 +2022,49 @@ func _ci_pbr_skip_pixels(terrain: Node3D, material: Object) -> bool:
         return false
     print("NATIVE_EDITOR_PBR_SKIP_OK")
     return true
+
+func _ci_auto_slope_paint(terrain: Node3D) -> bool:
+    var auto_paint=preload("res://addons/terraforge_native/auto_slope_paint.gd")
+    var solid=preload("res://addons/terraforge_native/control_paint.gd")
+    var data: Object=terrain.get("data")
+    var flat:=Vector2i(400,400)
+    var slope:=Vector2i(420,400)
+    var manual:=Vector2i(440,400)
+    var high:=Vector2i(460,400)
+    var cells: Array[Vector2i]=[flat,slope,manual,high,Vector2i(-9999,-9999)]
+    var original: Dictionary={}
+    var original_words: Dictionary={}
+    for center in [flat,slope,manual,high]:
+        var key: Vector2i=center
+        var pos:=Vector3(key.x*.25,0,key.y*.25)
+        original_words[key]=int(data.call("get_control",pos))
+        data.call("set_control",pos,0 if key==manual else 1)
+        for z in range(-1,2):
+            for x in range(-1,2):
+                var k:=key+Vector2i(x,z)
+                var p:=Vector3(k.x*.25,0,k.y*.25)
+                original[k]=float(data.call("get_height",p))
+                var height:=12.0 if key==high else (float(x)*.5 if key==slope else 0.0)
+                data.call("set_height",p,height)
+    data.call("update_maps",0,true,false)
+    data.call("update_maps",1,true,false)
+    var rules: Array[Dictionary]=[
+        {"slot":1,"min_h":-100.0,"max_h":100.0,"min_slope":45.0,"max_slope":90.0},
+        {"slot":1,"min_h":10.0,"max_h":100.0,"min_slope":0.0,"max_slope":90.0},
+        {"slot":0,"min_h":-100.0,"max_h":100.0,"min_slope":0.0,"max_slope":90.0}]
+    var result: Dictionary=auto_paint.plan(terrain,cells,rules)
+    var delta: Dictionary=result["changes"]
+    var good: bool=result["ok"] and delta.size()==3 and not delta.has(manual) and delta.has(flat) and delta.has(slope) and delta.has(high)
+    if good:
+        good=((int(delta[flat][1])>>27)&31)==0 and ((int(delta[slope][1])>>27)&31)==1 and ((int(delta[high][1])>>27)&31)==1
+    if good:
+        good=solid.apply(terrain,delta) and solid.apply(terrain,delta,true)
+    for key: Vector2i in original:
+        data.call("set_height",Vector3(key.x*.25,0,key.y*.25),original[key])
+    for key: Vector2i in original_words:
+        data.call("set_control",Vector3(key.x*.25,0,key.y*.25),original_words[key])
+    data.call("update_maps",0,true,false)
+    data.call("update_maps",1,true,false)
+    if good:
+        print("NATIVE_EDITOR_AUTO_PAINT_OK flat=true steep=true height=true manual_preserved=true missing_skipped=true undo=true")
+    return good
