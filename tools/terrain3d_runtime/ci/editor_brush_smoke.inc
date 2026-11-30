@@ -29,6 +29,21 @@ func _ci_editor_brush_smoke() -> void:
         get_tree().quit(1)
         return
     print("TF_SPHERE_LAZY_OK before_terrain=true")
+    _bind_workspace_preview_environment()
+    var camera_count:=0
+    for i in range(4):
+        var viewport:=get_editor_interface().get_editor_viewport_3d(i)
+        if viewport!=null and viewport.get_camera_3d()!=null:
+            if viewport.get_camera_3d().environment!=tf_env.environment:
+                push_error("NATIVE_EDITOR_BRUSH_FAIL: workspace camera environment")
+                get_tree().quit(1)
+                return
+            camera_count+=1
+    if camera_count==0:
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: no editor cameras")
+        get_tree().quit(1)
+        return
+    print("TF_EDITOR_PREVIEW_ENV_OK cameras=",camera_count," glow=false")
     _create_terrain(4)
     await get_tree().process_frame
     if not is_instance_valid(_active):

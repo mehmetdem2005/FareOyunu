@@ -52,6 +52,7 @@ jobs:
           PY
           TF_MATERIAL_UI_DIR="$RUNNER_TEMP/material-ui" TF_TRIPLANAR_DIR="$RUNNER_TEMP/triplanar-pixels" timeout 150s xvfb-run -a godot --path "$p" --editor res://terraforge_workspace.tscn --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/editor-run.log"
           grep -q 'TF_SPHERE_LAZY_OK' "$RUNNER_TEMP/editor-run.log"
+          grep -q 'TF_EDITOR_PREVIEW_ENV_OK' "$RUNNER_TEMP/editor-run.log"
           grep -q 'NATIVE_EDITOR_SPHERE_OK' "$RUNNER_TEMP/editor-run.log"
           grep -q 'NATIVE_EDITOR_INSPECTOR_PAINT_OK' "$RUNNER_TEMP/editor-run.log"
           grep -q 'NATIVE_EDITOR_BRUSH_OK' "$RUNNER_TEMP/editor-run.log"

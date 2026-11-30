@@ -36,6 +36,7 @@ var _sculpt_radius:=8.0
 var _paint_radius:=2.0
 var _material_reload_settings:=true
 var _paint_inspector: EditorInspectorPlugin
+var _preview_camera_overrides: Dictionary={}
 var _status: Label
 var _stats_label: Label
 var _tool_select: OptionButton
@@ -386,8 +387,10 @@ func _enter_tree() -> void:
     scene_changed.connect(_on_scene_changed)
     set_process(true)
     call_deferred("_on_selection_changed")
+    call_deferred("_bind_workspace_preview_environment")
 
 func _exit_tree() -> void:
+    _restore_workspace_preview_environment()
     if _paint_inspector!=null:
         remove_inspector_plugin(_paint_inspector)
         _paint_inspector=null
@@ -952,8 +955,10 @@ func _set_active(node: Node3D) -> void:
     _set_status("Native terrain selected" if node != null else "Create terrain or select an existing one.")
 
 func _on_scene_changed(_root: Node) -> void:
+    _restore_workspace_preview_environment()
     _set_active(null)
     call_deferred("_on_selection_changed")
+    call_deferred("_bind_workspace_preview_environment")
 
 func _on_selection_changed() -> void:
     for node in get_editor_interface().get_selection().get_selected_nodes():
@@ -1001,6 +1006,7 @@ func _create_terrain(side: int) -> void:
     if not root is Node3D or not ClassDB.can_instantiate("Terrain3D"):
         _set_status("Open a Node3D scene; native extension required.")
         return
+    _bind_workspace_preview_environment()
     var terrain := ClassDB.instantiate("Terrain3D") as Node3D
     var material := ClassDB.instantiate("Terrain3DMaterial") as Resource
     if terrain == null or material == null:
@@ -1785,3 +1791,34 @@ func inspector_open_materials(terrain: Node3D) -> void:
     if is_instance_valid(terrain) and _handles(terrain) and not _brush.advanced_busy():
         _set_active(terrain)
         _show_material_browser()
+
+# Godot Mobile's default editor preview environment enables glow. Avoid its
+# shared postprocess blur buffers in the explicitly no-glow TerraForge workspace.
+# Do not change project settings or any custom scene environment.
+func _bind_workspace_preview_environment() -> void:
+    if RenderingServer.get_current_rendering_method()!="mobile":
+        return
+    var root:=get_editor_interface().get_edited_scene_root()
+    if root==null or root.scene_file_path!="res://terraforge_workspace.tscn":
+        return
+    var world:=root.get_node_or_null("TerraForgePreviewEnvironment") as WorldEnvironment
+    if world==null or world.environment==null or world.environment.glow_enabled or world.camera_attributes!=null:
+        return
+    for i in range(4):
+        var view:=get_editor_interface().get_editor_viewport_3d(i)
+        if view==null:
+            continue
+        var camera:=view.get_camera_3d()
+        if camera==null:
+            continue
+        var key:=camera.get_instance_id()
+        if not _preview_camera_overrides.has(key):
+            _preview_camera_overrides[key]={"camera":weakref(camera),"previous":camera.environment,"bound":world.environment}
+        camera.environment=world.environment
+
+func _restore_workspace_preview_environment() -> void:
+    for state: Dictionary in _preview_camera_overrides.values():
+        var camera: Camera3D=state["camera"].get_ref() as Camera3D
+        if is_instance_valid(camera) and camera.environment==state["bound"]:
+            camera.environment=state["previous"]
+    _preview_camera_overrides.clear()
