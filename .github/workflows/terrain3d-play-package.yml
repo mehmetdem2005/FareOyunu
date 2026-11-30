@@ -1,7 +1,7 @@
 name: TerraForge Godot 4.8 packaged PBR library
 on:
   push:
-    branches: [fix/terraforge-rf-mobile-packed, experiment/terraforge-auto-slope-paint]
+    branches: [experiment/terraforge-material-workspace-ui]
     paths: ["tools/terrain3d_runtime/**", "addons/terra_forge/**", ".github/workflows/terrain3d-play-package.yml"]
   workflow_dispatch:
 permissions:
@@ -302,6 +302,7 @@ jobs:
           grep -q 'NATIVE_EDITOR_CURVED_OK' "$RUNNER_TEMP/native-editor-brush.log"
           grep -q 'NATIVE_EDITOR_CURVED_UI_OK' "$RUNNER_TEMP/native-editor-brush.log"
           grep -q 'NATIVE_EDITOR_MATERIAL_BROWSER_OK' "$RUNNER_TEMP/native-editor-brush.log"
+          grep -q 'NATIVE_EDITOR_MATERIAL_WORKSPACE_OK' "$RUNNER_TEMP/native-editor-brush.log"
           grep -q 'NATIVE_EDITOR_PBR_SLOT_OK' "$RUNNER_TEMP/native-editor-brush.log"
           grep -q 'NATIVE_EDITOR_PBR_CHANNELS_OK' "$RUNNER_TEMP/native-editor-brush.log"
           grep -q 'NATIVE_EDITOR_TRIPLANAR_OK' "$RUNNER_TEMP/native-editor-brush.log"

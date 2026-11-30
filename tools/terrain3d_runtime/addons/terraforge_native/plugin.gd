@@ -32,6 +32,8 @@ var _brush_button: CheckButton
 var _popup: PopupPanel
 var _material_popup: PopupPanel
 var _material_browser: VBoxContainer
+var _sculpt_radius:=8.0
+var _paint_radius:=2.0
 var _status: Label
 var _stats_label: Label
 var _tool_select: OptionButton
@@ -160,14 +162,20 @@ func _enter_tree() -> void:
     _material_popup.name="TerraForgeMaterialLibrary"
     _toolbar.add_child(_material_popup)
     _material_browser=preload("res://addons/terraforge_native/material_browser.gd").new()
-    var material_scroll:=ScrollContainer.new()
-    material_scroll.custom_minimum_size=Vector2(280,260)
-    _material_popup.add_child(material_scroll)
-    material_scroll.add_child(_material_browser)
+    var material_margin:=MarginContainer.new()
+    for edge: String in ["margin_left","margin_top","margin_right","margin_bottom"]:
+        material_margin.add_theme_constant_override(edge,10)
+    _material_popup.add_child(material_margin)
+    material_margin.add_child(_material_browser)
     _material_browser.apply_requested.connect(_apply_material_preview)
     _material_browser.clear_requested.connect(_clear_material_preview)
     _material_browser.channel_requested.connect(_set_material_preview_channel)
     _material_browser.triplanar_requested.connect(_set_triplanar)
+    _material_browser.paint_requested.connect(_start_material_paint)
+    _material_browser.inspect_requested.connect(_inspect_material_asset)
+    _material_browser.close_requested.connect(_material_popup.hide)
+    _material_browser.selected_changed.connect(_sync_catalog_asset)
+    _material_browser.slot_requested.connect(_select_loaded_material)
     _material_popup.popup_hide.connect(_material_browser.clear_preview)
 
     var tool_row: HBoxContainer = HBoxContainer.new()
@@ -389,22 +397,29 @@ func _exit_tree() -> void:
         _toolbar.queue_free()
     _active = null
 
-func _apply_material_preview(category: String,id: String,meters: float,depth: float,rough: float) -> void:
+func _apply_material_preview(category: String,id: String,meters: float,depth: float,rough: float) -> bool:
     if not is_instance_valid(_active) or _brush.advanced_busy() or _stroke_active:
         _material_browser.detail.text="Önce araziyi seç ve fırça işlemini bitir."
-        return
+        _material_browser.loaded_label.text=_material_browser.detail.text
+        return false
     var result: String=preload("res://addons/terraforge_native/material_slot.gd").apply(_active,category,id,meters,depth,rough)
-    if result.is_empty():
-        _paint_slot=int(_active.get("material").call("get_shader_param","tf_pbr_preview_slot"))
-        _set_material_preview_channel(_material_browser.channel_select.selected,_material_browser.relief_box.value)
-    _material_browser.detail.text=result if not result.is_empty() else "Native PBR önizleme açık: "+id
+    if not result.is_empty():
+        _material_browser.loaded_label.text=result
+        _material_browser.detail.text=result
+        return false
+    _paint_slot=int(_active.get("material").call("get_shader_param","tf_pbr_preview_slot"))
+    _set_material_preview_channel(_material_browser.channel_select.selected,_material_browser.relief_box.value)
+    _refresh_material_slots()
+    _material_browser.loaded_label.text="Uygulandı: "+id+" | Önizleme açık"
+    return true
 
 func _set_material_preview_channel(channel: int, relief: float) -> void:
     if not is_instance_valid(_active):
         return
     var material: Object=_active.get("material")
     if material!=null:
-        material.call("set_shader_param","tf_pbr_debug_channel",clampi(channel,0,4))
+        var preview_active:=int(material.call("get_shader_param","tf_pbr_preview_slot"))>=0
+        material.call("set_shader_param","tf_pbr_debug_channel",clampi(channel,0,4) if preview_active else 0)
         material.call("set_shader_param","tf_pbr_relief",clampf(relief,0.0,0.05))
 
 func _clear_material_preview() -> void:
@@ -413,19 +428,101 @@ func _clear_material_preview() -> void:
         if material!=null:
             material.call("set_shader_param","tf_pbr_preview_slot",-1)
             material.call("set_shader_param","tf_pbr_debug_channel",0)
-    _material_browser.detail.text="Önizleme kapalı; arazi boyaması değişmedi."
+    _material_browser.loaded_label.text="Önizleme kapalı; arazi boyaması değişmedi."
 
 func _show_material_browser() -> void:
+    _finish_stroke()
+    _toggle_brush(false)
     _popup.hide()
+    if not is_instance_valid(_active):
+        _on_selection_changed()
     var enabled:=false
     if is_instance_valid(_active):
         var material: Object=_active.get("material")
         if material!=null:
             enabled=bool(material.call("get_shader_param","tf_triplanar_enabled"))
+            _material_browser.relief_box.set_value_no_signal(float(material.call("get_shader_param","tf_pbr_relief")))
+            _material_browser.channel_select.select(clampi(int(material.call("get_shader_param","tf_pbr_debug_channel")),0,4))
     _material_browser.triplanar_box.set_pressed_no_signal(enabled)
-    _material_browser.select_category(maxi(0,_material_browser.category_select.selected))
+    _material_browser.paint_radius.set_value_no_signal(_paint_radius)
+    _material_browser.reload_preview()
+    _refresh_material_slots()
     var screen_size: Vector2i=get_editor_interface().get_base_control().get_window().size
-    _material_popup.popup_centered(Vector2i(mini(300,maxi(260,screen_size.x-16)),mini(510,maxi(180,screen_size.y-16))))
+    _material_popup.popup_centered(_material_browser.popup_dimensions(screen_size))
+
+func _find_catalog_asset() -> Object:
+    if not is_instance_valid(_active):
+        return null
+    var assets: Object=_active.get("assets")
+    if assets==null:
+        return null
+    var expected: String="TF:"+_material_browser.selected_id()
+    for i in range(int(assets.call("get_texture_count"))):
+        var asset: Object=assets.call("get_texture_asset",i)
+        if asset!=null and str(asset.call("get_asset_name"))==expected:
+            return asset
+    return null
+
+func _refresh_material_slots() -> void:
+    var names: Array[String]=[]
+    var selected: int=-1
+    if is_instance_valid(_active):
+        var assets: Object=_active.get("assets")
+        if assets!=null:
+            for i in range(int(assets.call("get_texture_count"))):
+                var asset: Object=assets.call("get_texture_asset",i)
+                var name_text: String=str(asset.call("get_asset_name")) if asset!=null else "Boş"
+                names.append(name_text.trim_prefix("TF:"))
+                if name_text=="TF:"+_material_browser.selected_id():
+                    selected=i
+    _material_browser.set_loaded_slots(names,selected)
+    _material_browser.loaded_label.text="Yüklü slot %d / 6 | %s"%[names.size(),"Seçili: "+names[selected] if selected>=0 else "Seçili materyal henüz yüklenmedi"]
+
+func _sync_catalog_asset() -> void:
+    var asset: Object=_find_catalog_asset()
+    if asset!=null:
+        _material_browser.meters_box.set_value_no_signal(2.0/maxf(float(asset.call("get_uv_scale")),0.001))
+        _material_browser.depth_box.set_value_no_signal(float(asset.call("get_normal_depth")))
+        _material_browser.rough_box.set_value_no_signal(float(asset.call("get_roughness")))
+    _refresh_material_slots()
+
+func _select_loaded_material(slot: int) -> void:
+    if not is_instance_valid(_active):
+        return
+    var assets: Object=_active.get("assets")
+    if assets==null or slot<0 or slot>=int(assets.call("get_texture_count")):
+        return
+    var asset: Object=assets.call("get_texture_asset",slot)
+    if asset!=null:
+        _material_browser.select_catalog_id(str(asset.call("get_asset_name")).trim_prefix("TF:"))
+
+func _inspect_material_asset() -> void:
+    var asset: Object=_find_catalog_asset()
+    if asset==null:
+        _material_browser.loaded_label.text="Önce Önizle / Uygula ile materyali yükle."
+        return
+    _finish_stroke()
+    _toggle_brush(false)
+    _material_popup.hide()
+    get_editor_interface().inspect_object(asset,"",true)
+
+func _start_material_paint(rule_mode: bool) -> bool:
+    _finish_stroke()
+    if rule_mode and (_material_browser.auto_min_h.value>_material_browser.auto_max_h.value or _material_browser.auto_min_slope.value>_material_browser.auto_max_slope.value):
+        _material_browser.loaded_label.text="Alt sınır üst sınırdan büyük olamaz."
+        return false
+    if not _apply_material_preview(_material_browser.selected_category(),_material_browser.selected_id(),_material_browser.meters_box.value,_material_browser.depth_box.value,_material_browser.rough_box.value):
+        return false
+    _clear_material_preview()
+    var tool:=10 if rule_mode else 9
+    _tool_select.select(tool)
+    _on_tool_changed(tool)
+    _radius.value=clampf(_material_browser.paint_radius.value,0.5,4.0)
+    _material_popup.hide()
+    _toggle_brush(true)
+    _last_input_result="Boyama açık: "+_material_browser.selected_id()+". Arazide sürükle."
+    _set_status(_last_input_result)
+    return true
 
 func _toggle_popup() -> void:
     if _popup.visible:
@@ -450,7 +547,9 @@ func _toggle_popup() -> void:
     _popup.popup(Rect2i(Vector2i(x, y), Vector2i(width, height)))
 
 func _radius_changed(value: float) -> void:
-    _radius_display.text = "%.1fm" % value
+    _radius_display.text = "%.2fm" % value
+    if _current_tool in [9,10]:
+        _paint_radius=value
 
 func _strength_changed(value: float) -> void:
     _strength_display.text = "%.1f" % value
@@ -630,6 +729,22 @@ func _view_profile_changed(index: int) -> void:
 
 func _on_tool_changed(tool: int) -> void:
     _finish_stroke()
+    var old_paint:=_current_tool in [9,10]
+    var new_paint:=tool in [9,10]
+    if new_paint and not old_paint:
+        _sculpt_radius=_radius.value
+        _radius.min_value=0.5
+        _radius.max_value=4.0
+        _radius.step=0.25
+        _radius.value=clampf(_paint_radius,0.5,4.0)
+    elif old_paint and not new_paint:
+        _paint_radius=_radius.value
+        _radius.min_value=1.0
+        _radius.max_value=36.0
+        _radius.step=0.5
+        _radius.value=_sculpt_radius
+    _strength.editable=not new_paint
+    _strength.tooltip_text="Sert kenarlı boya: güç kullanılmıyor." if new_paint else "Seçili aracın etki gücü."
     _current_tool = tool
     _advanced_row.visible = tool in [2,6,7,8]
     _advanced_label.text = "Yükselti" if tool==6 else ("Yöntem" if tool in [2,8] else "Şekil")
@@ -647,6 +762,8 @@ func _on_tool_changed(tool: int) -> void:
         _set_status("Damga: dokun ve bırak. Yarıçap 7 m veya daha küçük.")
     elif tool==8:
         _set_status("Weather: touch area, release to apply one pass.")
+    elif new_paint:
+        _set_status("Boyama: Materyaller > Boya ile materyal seç ve başlat.")
     else:
         _set_status("Ridge/Valley: draw a path, release to apply." if tool in [4,5] else "Brush ON: drag to edit native heights.")
 

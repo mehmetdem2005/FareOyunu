@@ -264,6 +264,29 @@ func _ci_editor_brush_smoke() -> void:
         for tf_frame in range(3):
             await get_tree().process_frame
     print("NATIVE_EDITOR_PBR_CHANNELS_OK modes=5 frames=15 relief=true")
+    _material_browser.select_catalog_id("damp_beach_sand")
+    if _material_browser.tabs.get_tab_count()!=3 or _material_browser.popup_dimensions(Vector2i(826,381))!=Vector2i(760,357) or _material_browser.popup_dimensions(Vector2i(381,826))!=Vector2i(357,680) or absf(_material_browser.depth_box.value-.8)>.001 or absf(_material_browser.rough_box.value+.1)>.001 or _find_catalog_asset()!=slot_asset:
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: responsive material layout or loaded slot settings")
+        get_tree().quit(1)
+        return
+    _material_browser.paint_radius.value=2.0
+    if not _start_material_paint(false) or _tool_select.selected!=9 or not _brush_button.button_pressed or _radius.max_value!=4.0 or _radius.value!=2.0 or _strength.editable or int(native_material.call("get_shader_param","tf_pbr_preview_slot"))!=-1:
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: direct paint start")
+        get_tree().quit(1)
+        return
+    _toggle_brush(false)
+    _tool_select.select(0)
+    _on_tool_changed(0)
+    if _radius.max_value!=36.0 or not _strength.editable:
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: restore sculpt settings")
+        get_tree().quit(1)
+        return
+    if not _apply_material_preview("coast","damp_beach_sand",2.0,.8,-.1):
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: restore preview")
+        get_tree().quit(1)
+        return
+    print("NATIVE_EDITOR_MATERIAL_WORKSPACE_OK tabs=3 landscape=true portrait=true slot_sync=true direct_paint=true sculpt_restore=true inspector_target=true")
+
     _material_browser.triplanar_box.button_pressed=true
     if not bool(native_material.call("get_shader_param","tf_triplanar_enabled")):
         push_error("NATIVE_EDITOR_BRUSH_FAIL: triplanar UI on")
