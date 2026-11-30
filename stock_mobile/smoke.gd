@@ -1,5 +1,6 @@
 extends SceneTree
 const Setup=preload("res://addons/terrain_3d/src/mobile_size_setup.gd")
+const MobileProfile=preload("res://addons/terrain_3d/src/mobile_shader_profile.gd")
 func _initialize() -> void:
 	call_deferred("run")
 func run() -> void:
@@ -18,5 +19,13 @@ func run() -> void:
 		push_error("STOCK_SMOKE_FAIL existing grid overwritten")
 		quit(1)
 		return
+	var m: Dictionary=MobileProfile.apply(t)
+	if not m.get("ok",false) or not t.material.shader_override_enabled or t.material.max_regions!=64:
+		push_error("STOCK_SMOKE_FAIL mobile profile "+str(m))
+		quit(1)
+		return
+	await process_frame
+	await process_frame
+	print("STOCK_MOBILE_GRID_OK ",m)
 	print("STOCK_SIZE_OK ",result," regions=",t.data.get_region_count()," finite_background=true")
 	quit()

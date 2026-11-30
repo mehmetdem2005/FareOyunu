@@ -1,6 +1,7 @@
 extends RefCounted
 const Guard=preload("res://walk_shader_bounds.gd")
 const Light=preload("res://stock_lightweight_benchmark.gdshader")
+const MobileProfile=preload("res://addons/terrain_3d/src/mobile_shader_profile.gd")
 var host: Node3D
 var results: Array[Dictionary]=[]
 var active:=false
@@ -48,6 +49,7 @@ func run() -> void:
 		{"id":"A_full_fast","mesh":48,"lod":7,"scale":1.0,"visible":true,"collision":1,"shader":"fast"},
 		{"id":"B_full_original_guard","mesh":48,"lod":7,"scale":1.0,"visible":true,"collision":1,"shader":"original"},
 		{"id":"C_lightweight","mesh":48,"lod":7,"scale":1.0,"visible":true,"collision":1,"shader":"light"},
+		{"id":"M_mobile","mesh":48,"lod":7,"scale":1.0,"visible":true,"collision":1,"shader":"mobile"},
 		{"id":"A_repeat","mesh":48,"lod":7,"scale":1.0,"visible":true,"collision":1,"shader":"fast"},
 		{"id":"D_mesh32_lod8","mesh":32,"lod":8,"scale":1.0,"visible":true,"collision":1,"shader":"fast"},
 		{"id":"E_mesh16_lod9","mesh":16,"lod":9,"scale":1.0,"visible":true,"collision":1,"shader":"fast"},
@@ -63,7 +65,12 @@ func run() -> void:
 		t.mesh_lods=int(c.lod)
 		t.collision_mode=int(c.collision)
 		vp.scaling_3d_scale=float(c.scale)
-		if c.shader=="light":
+		if c.shader=="mobile":
+			var m: Dictionary=MobileProfile.apply(t)
+			if not m.get("ok",false):
+				failure="mobile profile "+str(m)
+				break
+		elif c.shader=="light":
 			if t.data.get_region_count()!=16 or t.region_size!=512 or t.assets.get_texture_count()!=1:
 				failure="lightweight fixture mismatch"
 				break
@@ -80,7 +87,7 @@ func run() -> void:
 				break
 		t.visible=bool(c.visible)
 		host.camera.global_transform=pose
-		host.status.text="Teşhis: "+str(c.id)+" / 10"
+		host.status.text="Teşhis: "+str(c.id)+" / 11"
 		var warm:=Time.get_ticks_usec()
 		var n:=0
 		while Time.get_ticks_usec()-warm<(1000000 if ci else 2500000) or n<8:
@@ -129,7 +136,7 @@ func run() -> void:
 	if file!=null:
 		file.store_string(host.report_text)
 		file.close()
-	host.status.text="Teşhis tamam: "+str(results.size())+"/10 · JSON kopyala"
+	host.status.text="Teşhis tamam: "+str(results.size())+"/11 · JSON kopyala"
 	host.start_button.disabled=false
 	host.profile_choice.disabled=false
 	host.diagnostic_button.disabled=false

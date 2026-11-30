@@ -17,8 +17,10 @@ with zipfile.ZipFile(archive) as z:
         dest.parent.mkdir(parents=True,exist_ok=True)
         dest.write_bytes(z.read(entry))
 addon=root/"addons"/"terrain_3d"
-for name in ["mobile_size_setup.gd","mobile_editor_tools.gd"]:
+for name in ["mobile_size_setup.gd","mobile_editor_tools.gd","mobile_shader_profile.gd"]:
     shutil.copyfile(pathlib.Path(__file__).parent/name,addon/"src"/name)
+(addon/"extras"/"shaders").mkdir(parents=True,exist_ok=True)
+shutil.copyfile(pathlib.Path(__file__).parent/"mobile_safe.gdshader",addon/"extras"/"shaders"/"mobile_safe.gdshader")
 p=addon/"src"/"editor_plugin.gd"
 s=p.read_text()
 def edit(a,b):

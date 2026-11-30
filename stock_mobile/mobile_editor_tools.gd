@@ -1,6 +1,7 @@
 @tool
 extends RefCounted
 const Setup=preload("res://addons/terrain_3d/src/mobile_size_setup.gd")
+const MobileProfile=preload("res://addons/terrain_3d/src/mobile_shader_profile.gd")
 var plugin: EditorPlugin
 var dialog: ConfirmationDialog
 var target: Terrain3D
@@ -98,6 +99,10 @@ func _create() -> void:
 func prepare_empty(t: Terrain3D) -> void:
 	if is_instance_valid(t) and t.data!=null and t.data.get_region_count()==0 and t.data_directory.is_empty():
 		t.material.world_background=Terrain3DMaterial.NONE
+		if not t.material.shader_override_enabled:
+			var configured: Dictionary=MobileProfile.apply(t)
+			if not configured.get("ok",false):
+				push_warning("Mobil shader: "+str(configured))
 
 func toggle_pick() -> void:
 	if trace_active:

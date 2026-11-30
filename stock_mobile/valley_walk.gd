@@ -3,6 +3,7 @@ const DIR:="res://valley_data"
 const BoundsGuard=preload("res://walk_shader_bounds.gd")
 const Stick=preload("res://walk_touch.gd")
 const Diagnostic=preload("res://stock_fixed_ab.gd")
+const MobileProfile=preload("res://addons/terrain_3d/src/mobile_shader_profile.gd")
 const TEST_SECONDS:=45.0
 const WARMUP:=3.0
 var terrain: Terrain3D
@@ -102,12 +103,13 @@ func _ready() -> void:
 	if pick!=null:
 		pick.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	if diagnostic_mode!="unmodified":
-		shader_guard=BoundsGuard.apply(terrain.material,terrain.data.get_region_count(),true)
+		shader_guard=MobileProfile.apply(terrain)
 		if not shader_guard.get("ok",false):
 			push_error("STOCK_BENCH_FAIL shader guard "+str(shader_guard))
 			get_tree().quit(1)
 			return
 		print("STOCK_SHADER_BOUNDS_OK ",JSON.stringify(shader_guard))
+		print("STOCK_MOBILE_DEFAULT_OK ",shader_guard.get("profile",""))
 	load_us=Time.get_ticks_usec()-begin
 	camera=$Camera3D
 	if terrain.data.get_region_count()!=16 or terrain.region_size!=512:
@@ -147,7 +149,7 @@ func _build_ui() -> void:
 	stop_button.disabled=true
 	copy_button.disabled=true
 	profile_choice=OptionButton.new()
-	for label in ["48 / 7 · hızlı sınır kontrolü","48 / 7 · eski sınır kontrolü","16 / 9 · LOD deneyi","48 / 7 · arazi çizimi yok","48 / 7 · fizik yok"]:
+	for label in ["Mobil · 48 / 7 (varsayılan)","Masaüstü · referans","Mobil · 16 / 9 LOD deneyi","Mobil · arazi çizimi yok","Mobil · fizik yok"]:
 		profile_choice.add_item(label)
 	v.add_child(profile_choice)
 	profile_choice.item_selected.connect(_profile_changed)
@@ -186,7 +188,7 @@ func _profile_changed(index: int) -> void:
 	terrain.collision_mode=0 if index==4 else 1
 	terrain.mesh_size=16 if index==2 else 48
 	terrain.mesh_lods=9 if index==2 else 7
-	shader_guard=BoundsGuard.apply(terrain.material,terrain.data.get_region_count(),index!=1)
+	shader_guard=BoundsGuard.apply(terrain.material,terrain.data.get_region_count(),true) if index==1 else MobileProfile.apply(terrain)
 	if not shader_guard.get("ok",false):
 		push_error("STOCK_BENCH_FAIL profile shader")
 	_spawn()
