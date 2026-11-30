@@ -15,8 +15,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: TF-FullWorld-FastNormal
-          run-id: 46401989092
+          name: TerraForge-Unified-PBR-FullWorld
+          run-id: 46430349532
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/world
       - uses: solarlabyrinth/action-setup-godot@v3

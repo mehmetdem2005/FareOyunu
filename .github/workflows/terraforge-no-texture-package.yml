@@ -1,0 +1,53 @@
+name: TerraForge complete texture-free overwrite
+on:
+  push:
+    branches: [integration/terraforge-unified]
+    paths: [".github/workflows/terraforge-no-texture-package.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  overlay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: TerraForge-Unified-PBR-FullWorld
+          run-id: 46430349532
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/project
+      - uses: actions/download-artifact@v4
+        with:
+          name: TerraForge-Overwrite-SourceScale
+          run-id: 46438109465
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/verified-patch
+      - name: Reconstruct verified complete project without re-downloading textures for the user
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/project"
+          patch="$RUNNER_TEMP/verified-patch"
+          python3 - "$p" "$patch" <<'PY'
+          import hashlib,json,pathlib,shutil,sys
+          p,patch=map(pathlib.Path,sys.argv[1:])
+          m=json.loads((patch/"TF_UPDATE_MANIFEST.json").read_text())
+          assert m["base_run"]==46430349532
+          for item in m["files"]:
+              rel=pathlib.Path(item["path"])
+              assert not rel.is_absolute() and ".." not in rel.parts
+              source=patch/rel
+              assert hashlib.sha256(source.read_bytes()).hexdigest()==item["sha256"]
+              current=pathlib.Path("tools/terrain3d_runtime")/rel
+              assert current.read_bytes()==source.read_bytes()
+              shutil.copy2(source,p/rel)
+          PY
+          python3 tools/terrain3d_runtime/ci/package_without_textures.py "$p" "$RUNNER_TEMP/overlay"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TerraForge-Complete-Without-Textures
+          path: ${{ runner.temp }}/overlay/
+          include-hidden-files: true
+          if-no-files-found: error

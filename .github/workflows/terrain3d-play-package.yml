@@ -367,6 +367,15 @@ jobs:
           path: ${{ runner.temp }}/TerraForge-Play-Godot/
           include-hidden-files: true
 
+      - name: Create complete texture-free overwrite package
+        run: python3 tools/terrain3d_runtime/ci/package_without_textures.py "$RUNNER_TEMP/TerraForge-Play-Godot" "$RUNNER_TEMP/TerraForge-Without-Textures"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TerraForge-Complete-Without-Textures
+          path: ${{ runner.temp }}/TerraForge-Without-Textures/
+          include-hidden-files: true
+          if-no-files-found: error
+
       - name: Upload triplanar images
         if: always()
         uses: actions/upload-artifact@v4
