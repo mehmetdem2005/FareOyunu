@@ -358,6 +358,7 @@ jobs:
           grep -q '"regions_checked":64' "$RUNNER_TEMP/unified-world.log"
           grep -q 'TF_BIOME_OK materials=4 arrays=2 levels=88 exact_ci=true' "$RUNNER_TEMP/unified-world.log"
           grep -q 'TF_BIOME_CHANNEL_PIXELS_OK modes=4 repeat=true' "$RUNNER_TEMP/unified-world.log"
+          grep -q 'TF_NATIVE_PICK_TARGET_OK size=(10, 10) normalized_sample=0.25' "$RUNNER_TEMP/native-editor-brush.log"
           grep -q 'TF_INSPECTOR_FULL_PAINT_OK actual_buttons=true popup_required=false' "$RUNNER_TEMP/native-editor-brush.log"
           grep -q 'NATIVE_EDITOR_INSPECTOR_PAINT_OK' "$RUNNER_TEMP/native-editor-brush.log"
           grep -q 'TF_REGRESSION_OK cases=7 restored=true functional_only=true' "$RUNNER_TEMP/unified-world.log"

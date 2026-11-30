@@ -47,6 +47,13 @@ func _ci_editor_brush_smoke() -> void:
     _ci_render_viewports("before_create")
     _create_terrain(4)
     _ci_render_viewports("after_create")
+    var picker:=_active.get_node_or_null("MouseViewport") as SubViewport if is_instance_valid(_active) else null
+    var expected_picker_size:=Vector2i(2,2) if OS.get_environment("TF_LEGACY_NATIVE_FIXTURE")=="1" else Vector2i(10,10)
+    if picker==null or picker.size!=expected_picker_size:
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: native picker target size")
+        get_tree().quit(1)
+        return
+    print("TF_NATIVE_PICK_TARGET_OK size=",picker.size," normalized_sample=0.25 legacy_fixture=",OS.get_environment("TF_LEGACY_NATIVE_FIXTURE")=="1")
     for tf_layout_frame in range(4):
         await get_tree().process_frame
         _ci_render_viewports("create_frame_%d"%tf_layout_frame)

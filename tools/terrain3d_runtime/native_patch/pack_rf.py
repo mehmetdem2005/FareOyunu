@@ -63,4 +63,15 @@ edit("src/terrain_3d_data.cpp", [
     ("_generated_height_maps.create(_height_maps);", "_generated_height_maps.create(_height_maps, tf_packed_rf);"),
     ("_generated_control_maps.create(_control_maps);", "_generated_control_maps.create(_control_maps, tf_packed_rf);"),
 ])
+# Godot Mobile allocates raster blur weight buffers when a depth-reading
+# spatial shader requests the back buffer. A 2x2 viewport can have only
+# one allocated mip level; the renderer also requests mip 1.
+# 10x10 preserves the original normalized pixel centre (0.25, 0.25):
+# (0+0.5)/2 == (2+0.5)/10. The orthographic camera size, layers,
+# depth encoding and CPU ray path remain unchanged.
+edit("src/terrain_3d.cpp", [
+    ("_mouse_vp->set_size(V2I(2));", "_mouse_vp->set_size(V2I(10));"),
+    ("Color screen_depth = vp_img->get_pixel(0, 0);", "Color screen_depth = vp_img->get_pixel(2, 2);"),
+])
+print("TERRAFORGE_MOUSE_PICK_TARGET_PATCH_APPLIED size=10 sample=2")
 print("TERRAFORGE_RF_UPLOAD_PATCH_APPLIED")
