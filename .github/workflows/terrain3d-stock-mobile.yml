@@ -1,0 +1,50 @@
+name: Terrain3D official mobile baseline
+on:
+  push:
+    branches: [terrain3d/stock-mobile]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  stock:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        godot: ["4.7.2", "4.8-rc1"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: ${{ matrix.godot }}
+          export-templates: false
+          name: godot
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers
+      - name: Download official binary
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 https://github.com/TokisanGames/Terrain3D/releases/download/v1.1.0-stable/Terrain3D_v1.1.0-stable.zip -o "$RUNNER_TEMP/terrain.zip"
+          mkdir -p "$RUNNER_TEMP/project"
+          cp stock_mobile/{project.godot,workspace.tscn,smoke.gd} "$RUNNER_TEMP/project/"
+          python3 stock_mobile/install.py "$RUNNER_TEMP/terrain.zip" "$RUNNER_TEMP/project"
+      - name: Import and verify size on real Mobile Vulkan
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/project"
+          export VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
+          timeout 120s xvfb-run -a godot --path "$p" --editor --import --quit --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/import.log"
+          timeout 90s xvfb-run -a godot --path "$p" --script res://smoke.gd --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/smoke.log"
+          grep -q STOCK_SIZE_OK "$RUNNER_TEMP/smoke.log"
+          if grep -Eqi 'SCRIPT ERROR:|Parse Error:|STOCK_SMOKE_FAIL|Index p_mipmap.*out of bounds|Shader compilation failed|switching to OpenGL' "$RUNNER_TEMP/"{import,smoke}.log; then exit 1; fi
+          rm -rf "$p/.godot" "$p/terrain_data" "$p/smoke.gd" "$p/smoke.gd.uid"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Terrain3D-stock-logs-${{ matrix.godot }}
+          path: ${{ runner.temp }}/*.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Terrain3D-Stock-Mobile-${{ matrix.godot }}
+          path: ${{ runner.temp }}/project

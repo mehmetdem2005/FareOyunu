@@ -1,0 +1,14 @@
+config_version=5
+[application]
+config/name="Terrain3D Stock Mobile"
+run/main_scene="res://workspace.tscn"
+config/features=PackedStringArray("4.7", "Mobile")
+[display]
+window/frame_pacing/android/enable_frame_pacing=false
+window/size/viewport_width=960
+window/size/viewport_height=540
+[rendering]
+renderer/rendering_method="mobile"
+renderer/rendering_method.mobile="mobile"
+[editor_plugins]
+enabled=PackedStringArray("res://addons/terrain_3d/plugin.cfg")
