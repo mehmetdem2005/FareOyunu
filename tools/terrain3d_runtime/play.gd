@@ -304,13 +304,24 @@ func request_load() -> void:
 	var result: Error = await next.prepare_baked_regions(world_info,512,spacing)
 	if result == OK:
 		source_label.text = "Native arazi hazırlanıyor..."
-		result = next.initialize(camera,player,spacing,"world",512,true)
+		result = next.initialize(camera,player,spacing,"world",512,true,true)
 	if result == OK:
 		result = next.load_baked_regions()
 	if result != OK:
 		next.free()
 		fail_load("Terrain3D aktarımı başarısız: " + str(result))
 		return
+	if RenderingServer.get_current_rendering_method()!="mobile" or RenderingServer.get_current_rendering_driver_name()!="vulkan":
+		next.free()
+		fail_load("Direct RF deneyi yalnız Vulkan")
+		return
+	var rf_check: Dictionary = await _check_direct_rf(next.terrain)
+	if not rf_check.get("ok",false):
+		push_error("TF_DIRECT_RF_FAIL "+str(rf_check))
+		next.free()
+		fail_load("Direct RF veri doğrulaması başarısız; dünya açılmadı")
+		return
+	print("TF_DIRECT_RF_OK ",JSON.stringify(rf_check))
 	var height: float = next.surface_height(player.position)
 	if not is_finite(height):
 		next.free()
@@ -611,3 +622,28 @@ func _regression_ci() -> void:
 	_write_regression_report(result)
 	print("TF_REGRESSION_OK cases=7 restored=true functional_only=true")
 	get_tree().quit(0)
+
+func _check_direct_rf(terrain: Node3D) -> Dictionary:
+	var data: Object=terrain.get("data")
+	var locations: Array=data.call("get_region_locations")
+	if locations.size()!=64:
+		return {"ok":false,"reason":"unexpected region count","count":locations.size()}
+	var ci: bool="--tf-regression-ci" in OS.get_cmdline_user_args()
+	var selected: Array=locations if ci else [locations[0],locations[locations.size() >> 1],locations[-1]]
+	var checked:=0
+	await RenderingServer.frame_post_draw
+	for location in selected:
+		var region: Resource=data.call("get_region",location)
+		var layer:=int(data.call("get_region_id",location))
+		if region==null or layer<0:
+			return {"ok":false,"location":str(location),"reason":"missing region"}
+		var cpu_h: Image=region.call("get_height_map")
+		var cpu_c: Image=region.call("get_control_map")
+		var gpu_h:=RenderingServer.texture_2d_layer_get(data.call("get_height_maps_rid"),layer)
+		var gpu_c:=RenderingServer.texture_2d_layer_get(data.call("get_control_maps_rid"),layer)
+		if cpu_h==null or cpu_c==null or gpu_h==null or gpu_c==null or cpu_h.get_format()!=Image.FORMAT_RF or cpu_c.get_format()!=Image.FORMAT_RF or gpu_h.get_format()!=Image.FORMAT_RF or gpu_c.get_format()!=Image.FORMAT_RF or cpu_h.get_data()!=gpu_h.get_data() or cpu_c.get_data()!=gpu_c.get_data():
+			return {"ok":false,"location":str(location),"reason":"RF byte or format mismatch","checked":checked}
+		checked+=1
+		if checked%4==0:
+			await get_tree().process_frame
+	return {"ok":true,"regions_checked":checked,"total_regions":locations.size(),"ci":ci}

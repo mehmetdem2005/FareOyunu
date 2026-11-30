@@ -1,0 +1,67 @@
+name: TerraForge direct RF full world candidate
+on:
+  push:
+    branches: [experiment/terraforge-direct-rf-full-world]
+    paths: [".github/workflows/terraforge-direct-rf.yml", "tools/terrain3d_runtime/**"]
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: TF-FullWorld-NoSwappy
+          run-id: 46389297110
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/direct
+      - uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.8-rc1
+          export-templates: false
+          name: godot
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers
+      - name: Replace only play fixture code, retain native binaries and world
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/direct"
+          test -s "$p/world/world.json"
+          grep -q 'window/frame_pacing/android/enable_frame_pacing=false' "$p/project.godot"
+          (cd "$p"; find world addons -type f -print0 | sort -z | xargs -0 sha256sum) > "$RUNNER_TEMP/world-native.sha256"
+          cp tools/terrain3d_runtime/{play.gd,terrain_runtime.gd,regression_probe.gd} "$p/"
+          cp tools/terrain3d_runtime/shaders/{world_surface_direct_rf.gdshader,world_surface_reference_direct_rf.gdshader} "$p/shaders/"
+          (cd "$p"; sha256sum -c "$RUNNER_TEMP/world-native.sha256" > /dev/null)
+      - name: Native full-world direct RF gate and seven-case smoke
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/direct"
+          export VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
+          test -s "$VK_DRIVER_FILES"
+          godot --version
+          timeout 120s xvfb-run -a godot --path "$p" --editor --import --quit --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/direct-import.log"
+          timeout 240s xvfb-run -a godot --path "$p" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --resolution 960x540 res://play.tscn -- --tf-regression-ci 2>&1 | tee "$RUNNER_TEMP/direct-run.log"
+          grep -q 'TF_DIRECT_RF_OK' "$RUNNER_TEMP/direct-run.log"
+          grep -q '"regions_checked":64' "$RUNNER_TEMP/direct-run.log"
+          grep -q 'TF_REGRESSION_OK cases=7 restored=true functional_only=true' "$RUNNER_TEMP/direct-run.log"
+          if grep -Eqi 'SCRIPT ERROR:|Parse Error:|TF_DIRECT_RF_FAIL|TF_REGRESSION_FAIL|Shader compilation failed|switching to OpenGL|Index p_mipmap.*out of bounds' "$RUNNER_TEMP/direct-import.log" "$RUNNER_TEMP/direct-run.log"; then exit 1; fi
+          rm -rf "$p/.godot" "$p/reports"
+          (cd "$p"; sha256sum -c "$RUNNER_TEMP/world-native.sha256" > /dev/null)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TF-FullWorld-DirectRF-NoSwappy
+          path: ${{ runner.temp }}/direct/
+          include-hidden-files: true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: TF-direct-rf-logs
+          path: |
+            ${{ runner.temp }}/direct-import.log
+            ${{ runner.temp }}/direct-run.log
+            ${{ runner.temp }}/world-native.sha256

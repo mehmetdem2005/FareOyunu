@@ -1,8 +1,8 @@
 extends RefCounted
 # Explicit stationary diagnostic, only used in experiment package.
 # No automatic quality changes; no native geometry, height, control or collision edits.
-const OLD_SHADER=preload("res://shaders/world_surface_reference.gdshader")
-const NEW_SHADER=preload("res://shaders/world_surface.gdshader")
+const OLD_SHADER=preload("res://shaders/world_surface_reference_direct_rf.gdshader")
+const NEW_SHADER=preload("res://shaders/world_surface_direct_rf.gdshader")
 const SETTINGS=["textures_enabled","far_exact_texture_skip","far_texture_skip_start_m","soil_tex","rock_tex","sand_tex","grass_tex"]
 const PBR=["tf_pbr_preview_slot","tf_active_material_count","tf_control_paint_enabled","tf_pbr_debug_channel","tf_pbr_relief","tf_triplanar_enabled","tf_exact_pbr_skip","tf_relief_far_start","tf_relief_footprint_fade"]
 var running:=false
@@ -80,7 +80,7 @@ func run(game: Node3D, short_ci: bool=false) -> Dictionary:
 	game.recorder.active=false
 	game.player.velocity=Vector3.ZERO
 	RenderingServer.viewport_set_measure_render_time(rid,true)
-	var report: Dictionary={"schema":1,"build":"TF_R0_VULKAN_0b5c1c4e","engine":Engine.get_version_info(),"renderer":RenderingServer.get_current_rendering_method(),"driver":RenderingServer.get_current_rendering_driver_name(),"gpu":RenderingServer.get_video_adapter_name(),"gpu_api":RenderingServer.get_video_adapter_api_version(),"os":OS.get_name(),"device":OS.get_model_name(),"frame_pacing_setting":ProjectSettings.get_setting("display/window/frame_pacing/android/enable_frame_pacing"),"swappy_mode_setting":ProjectSettings.get_setting("display/window/frame_pacing/android/swappy_mode"),"vsync_actual":original_vsync,"fps_cap":original_fps,"refresh_hz":DisplayServer.screen_get_refresh_rate(),"viewport":[original_size.x,original_size.y],"camera":str(original_pose),"player":str(original_player),"camera_far":original_far,"regions":region_count,"spacing":terrain.get("vertex_spacing"),"lods":terrain.get("mesh_lods"),"mesh_size":terrain.get("mesh_size"),"world_manifest_sha256":FileAccess.get_sha256("res://world/world.json"),"old_shader_sha256":FileAccess.get_sha256("res://shaders/world_surface_reference.gdshader"),"new_shader_sha256":FileAccess.get_sha256("res://shaders/world_surface.gdshader"),"cases":[],"ok":false,"ci_functional_only":short_ci}
+	var report: Dictionary={"schema":1,"build":"TF_DIRECT_RF_VULKAN_V1","engine":Engine.get_version_info(),"renderer":RenderingServer.get_current_rendering_method(),"driver":RenderingServer.get_current_rendering_driver_name(),"gpu":RenderingServer.get_video_adapter_name(),"gpu_api":RenderingServer.get_video_adapter_api_version(),"os":OS.get_name(),"device":OS.get_model_name(),"frame_pacing_setting":ProjectSettings.get_setting("display/window/frame_pacing/android/enable_frame_pacing"),"swappy_mode_setting":ProjectSettings.get_setting("display/window/frame_pacing/android/swappy_mode"),"vsync_actual":original_vsync,"fps_cap":original_fps,"refresh_hz":DisplayServer.screen_get_refresh_rate(),"viewport":[original_size.x,original_size.y],"camera":str(original_pose),"player":str(original_player),"camera_far":original_far,"regions":region_count,"spacing":terrain.get("vertex_spacing"),"lods":terrain.get("mesh_lods"),"mesh_size":terrain.get("mesh_size"),"world_manifest_sha256":FileAccess.get_sha256("res://world/world.json"),"old_shader_sha256":FileAccess.get_sha256("res://shaders/world_surface_reference_direct_rf.gdshader"),"new_shader_sha256":FileAccess.get_sha256("res://shaders/world_surface_direct_rf.gdshader"),"cases":[],"ok":false,"ci_functional_only":short_ci}
 	var err: String=""
 	# A/B/A distinguishes shader cost from time drift; low-resolution and hidden
 	# controls are diagnostic only, restored before normal play resumes.
@@ -117,6 +117,8 @@ func run(game: Node3D, short_ci: bool=false) -> Dictionary:
 			var now:=Time.get_ticks_usec()
 			intervals.append(float(now-last)/1000.0)
 			last=now
+			if not short_ci and intervals.size()%30==0:
+				game.status.text="%s | %d FPS | %.1f/7 sn" % [case,Engine.get_frames_per_second(),float(now-start)/1000000.0]
 			var c:=RenderingServer.viewport_get_measured_render_time_cpu(rid)
 			var g:=RenderingServer.viewport_get_measured_render_time_gpu(rid)
 			if is_finite(c) and c>0.0:
