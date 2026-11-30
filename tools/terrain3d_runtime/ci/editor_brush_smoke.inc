@@ -285,7 +285,7 @@ func _ci_editor_brush_smoke() -> void:
             await get_tree().process_frame
     print("NATIVE_EDITOR_PBR_CHANNELS_OK modes=5 frames=15 relief=true")
     _material_browser.select_catalog_id("damp_beach_sand")
-    if _material_browser.tabs.get_tab_count()!=3 or _material_browser.popup_dimensions(Vector2i(826,381))!=Vector2i(760,357) or _material_browser.popup_dimensions(Vector2i(381,826))!=Vector2i(357,680) or absf(_material_browser.depth_box.value-.8)>.001 or absf(_material_browser.rough_box.value+.1)>.001 or _find_catalog_asset()!=slot_asset:
+    if _material_browser.tabs.get_tab_count()!=3 or _material_browser.popup_dimensions(Vector2i(826,381))!=Vector2i(814,369) or _material_browser.popup_dimensions(Vector2i(381,826))!=Vector2i(369,814) or absf(_material_browser.depth_box.value-.8)>.001 or absf(_material_browser.rough_box.value+.1)>.001 or _find_catalog_asset()!=slot_asset:
         push_error("NATIVE_EDITOR_BRUSH_FAIL: responsive material layout or loaded slot settings")
         get_tree().quit(1)
         return
@@ -358,6 +358,19 @@ func _ci_editor_brush_smoke() -> void:
     _material_browser.tabs.current_tab=0
     _material_popup.hide()
     print("NATIVE_EDITOR_MATERIAL_POPUP_OK size=",_material_popup.size," screen=",tf_screen)
+    if not _source_inspector._can_handle(slot_asset):
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: source inspector resource")
+        get_tree().quit(1)
+        return
+    var source_folder: String=_source_inspector._folder("damp_beach_sand")
+    if not source_folder.is_empty():
+        for kind: String in ["albedo","normal","roughness","height","ao"]:
+            var source_image: Image=_source_inspector.source_image(source_folder,kind)
+            if source_image==null or source_image.get_format()!=Image.FORMAT_RGB8 or source_image.get_size()!=Vector2i(128,128):
+                push_error("NATIVE_EDITOR_BRUSH_FAIL: opaque source preview "+kind)
+                get_tree().quit(1)
+                return
+        print("TF_SOURCE_INSPECTOR_OK original_maps=5 opaque=true")
     if not await _ci_material_sphere(_active,native_material,native_assets):
         push_error("NATIVE_EDITOR_BRUSH_FAIL: isolated sphere")
         get_tree().quit(1)

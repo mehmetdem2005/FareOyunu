@@ -10,7 +10,7 @@ func _parse_begin(object: Object) -> void:
 	var terrain:=object as Node3D
 	var panel:=VBoxContainer.new()
 	var heading:=Label.new()
-	heading.text="TerraForge | Materyal Boyama"
+	heading.text="TerraForge • Boyama"
 	panel.add_child(heading)
 	var data: Dictionary=owner_plugin.call("inspector_paint_settings",terrain)
 	if data.is_empty():
@@ -33,14 +33,18 @@ func _parse_begin(object: Object) -> void:
 	var rule:=CheckBox.new()
 	rule.text="Eğim / yükseklik kuralları"
 	panel.add_child(rule)
-	var lo:=_number(panel,"Min yükseklik",-10000,10000,0.5,float(data.min_h))
-	var hi:=_number(panel,"Max yükseklik",-10000,10000,0.5,float(data.max_h))
-	var slo:=_number(panel,"Min eğim (°)",0,90,1,float(data.min_slope))
-	var shi:=_number(panel,"Max eğim (°)",0,90,1,float(data.max_slope))
+	var rules:=VBoxContainer.new()
+	panel.add_child(rules)
+	rules.hide()
+	rule.toggled.connect(func(on: bool): rules.visible=on)
+	var lo:=_number(rules,"Min yükseklik",-10000,10000,0.5,float(data.min_h))
+	var hi:=_number(rules,"Max yükseklik",-10000,10000,0.5,float(data.max_h))
+	var slo:=_number(rules,"Min eğim (°)",0,90,1,float(data.min_slope))
+	var shi:=_number(rules,"Max eğim (°)",0,90,1,float(data.max_slope))
 	var preserve:=CheckBox.new()
 	preserve.text="Mevcut boyayı koru (kurallı)"
 	preserve.button_pressed=bool(data.preserve)
-	panel.add_child(preserve)
+	rules.add_child(preserve)
 	var status:=Label.new()
 	status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	status.text="Sert kenarlı boya; opaklık henüz yok."

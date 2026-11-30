@@ -39,6 +39,9 @@ var expand_button: Button
 var expanded_preview:=false
 var advanced_panel: VBoxContainer
 var advanced_button: Button
+var preview_heading: Label
+var footer: HBoxContainer
+var preview_column: VBoxContainer
 const DEFAULT_RELIEF:=0.035
 const MAX_RELIEF:=0.20
 signal apply_requested(category: String,id: String,meters: float,depth: float,rough: float)
@@ -70,11 +73,16 @@ func _ready() -> void:
 	expand_button=_button(header,"Küreyi büyüt",_toggle_preview_size)
 	_button(header,"Kapat",func(): close_requested.emit())
 	workspace=BoxContainer.new()
+	workspace.add_theme_constant_override("separation",12)
 	workspace.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	add_child(workspace)
+	preview_column=VBoxContainer.new()
+	preview_column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	preview_column.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	workspace.add_child(preview_column)
+	preview_heading=_note(preview_column,"3B Önizleme · Döndürmek için sürükle")
 	studio=SphereStudio.new()
-	studio.size_flags_stretch_ratio=1.0
-	workspace.add_child(studio)
+	preview_column.add_child(studio)
 	tabs=TabContainer.new()
 	tabs.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	tabs.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -107,7 +115,7 @@ func _ready() -> void:
 	library.add_child(preview)
 	detail=_note(library,"Materyal seç.")
 	source_info=_note(library,"Kaynak bilgisi")
-	_button(library,"Orijinal PBR dosyaları",_show_original_sources)
+	_button(library,"Kaynak dosyaların yolunu kopyala",_show_original_sources)
 	_button(library,"Doku ayarlarına geç",func(): tabs.current_tab=1)
 	_button(library,"Boyamaya geç",func(): tabs.current_tab=2)
 	_note(settings,"Temel yüzey ayarları")
@@ -128,9 +136,8 @@ func _ready() -> void:
 	triplanar_box.tooltip_text="Triplanar: arazi genelinde ortak ayar; ilave GPU örnekleri kullanabilir."
 	# Terrain-wide projection is committed only on apply.
 	settings.add_child(triplanar_box)
-	_button(settings,"Araziye uygula",_emit_apply)
 	_button(settings,"Arazi önizlemesini kapat",func(): clear_requested.emit())
-	_button(settings,"Inspector: materyali aç",func(): inspect_requested.emit())
+	_button(settings,"Inspector: kaynak haritaları",func(): inspect_requested.emit())
 	advanced_button=_button(settings,"Gelişmiş ayarları aç",_toggle_advanced)
 	advanced_panel=VBoxContainer.new()
 	settings.add_child(advanced_panel)
@@ -150,6 +157,12 @@ func _ready() -> void:
 	paint.add_child(auto_preserve)
 	_button(paint,"Kurallı boyamayı başlat",func(): paint_requested.emit(true))
 	_note(paint,"En fazla 6 aktif materyal. Geri al / Yinele ve Kaydet: Arazi paneli.")
+	footer=HBoxContainer.new()
+	add_child(footer)
+	var apply:=_button(footer,"Uygula",_emit_apply)
+	apply.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	var begin:=_button(footer,"Boya",func(): paint_requested.emit(false))
+	begin.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	loaded_label=_note(self,"Yüklü materyal yok.")
 	loaded_label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	loaded_label.autowrap_mode=TextServer.AUTOWRAP_OFF
@@ -165,10 +178,19 @@ func _ready() -> void:
 func _layout_workspace() -> void:
 	if not is_instance_valid(workspace) or not is_instance_valid(tabs) or not is_instance_valid(studio):
 		return
-	workspace.vertical=size.x<520
+	workspace.vertical=size.x<420 or size.y>size.x*1.15
 	studio.visible=true
 	tabs.visible=not expanded_preview
-	studio.custom_minimum_size=Vector2(0,120 if workspace.vertical and not expanded_preview else 0)
+	footer.visible=not expanded_preview
+	preview_heading.visible=expanded_preview or not workspace.vertical
+	if expanded_preview:
+		preview_column.custom_minimum_size=Vector2.ZERO
+	elif workspace.vertical:
+		preview_column.custom_minimum_size=Vector2(0,clampf(size.y*.32,100,230))
+	else:
+		preview_column.custom_minimum_size=Vector2(clampf(size.x*.36,135,440),0)
+	preview_column.size_flags_stretch_ratio=1.0
+	tabs.size_flags_stretch_ratio=1.25
 	if is_instance_valid(expand_button):
 		expand_button.text="Ayarları göster" if expanded_preview else "Küreyi büyüt"
 
@@ -218,7 +240,7 @@ func _note(parent: Control, message: String) -> Label:
 func _button(parent: Control, title: String, action: Callable) -> Button:
 	var button:=Button.new()
 	button.text=title
-	button.custom_minimum_size.y=40
+	button.custom_minimum_size.y=44
 	button.pressed.connect(action)
 	parent.add_child(button)
 	return button
@@ -238,16 +260,18 @@ func _number(parent: Control,label_text: String,low: float,high: float,increment
 	var line:=HBoxContainer.new()
 	row.add_child(line)
 	var slider:=HSlider.new()
-	slider.min_value=low
-	slider.max_value=high
-	slider.step=increment
-	slider.value=initial
+	var logarithmic: bool=low>0.0 and high/low>=100.0
+	slider.min_value=0.0 if logarithmic else low
+	slider.max_value=1.0 if logarithmic else high
+	slider.step=0.001 if logarithmic else increment
+	slider.value=log(initial/low)/log(high/low) if logarithmic else initial
 	slider.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	slider.custom_minimum_size.y=40
 	line.add_child(slider)
 	line.add_child(value)
-	slider.value_changed.connect(func(v: float): value.value=v)
-	value.value_changed.connect(func(v: float): slider.set_value_no_signal(v))
+	slider.value_changed.connect(func(v: float): value.value=low*pow(high/low,v) if logarithmic else v)
+	value.value_changed.connect(func(v: float): slider.set_value_no_signal(log(maxf(v,low)/low)/log(high/low) if logarithmic else v))
+	value.set_meta("tf_logarithmic",logarithmic)
 	# Also keep display synchronized when loaded assets use set_value_no_signal.
 	value.set_meta("tf_slider",slider)
 	return value
@@ -278,7 +302,7 @@ func set_loaded_slots(names: Array[String],selected: int) -> void:
 	slots.select(selected+1 if selected>=0 and selected<names.size() else 0)
 
 static func popup_dimensions(screen: Vector2i) -> Vector2i:
-	return Vector2i(maxi(1,mini(760,screen.x-24)),maxi(1,mini(680,screen.y-24)))
+	return Vector2i(maxi(1,screen.x-12),maxi(1,screen.y-12))
 
 func select_category(index: int) -> void:
 	if index<0 or index>=categories.size():
@@ -426,7 +450,7 @@ func refresh_sphere() -> void:
 	for field: SpinBox in [meters_box,depth_box,rough_box,relief_box]:
 		var slider:=field.get_meta("tf_slider",null) as HSlider
 		if slider!=null:
-			slider.set_value_no_signal(field.value)
+			slider.set_value_no_signal(log(maxf(field.value,field.min_value)/field.min_value)/log(field.max_value/field.min_value) if bool(field.get_meta("tf_logarithmic",false)) else field.value)
 	studio.set_value("tiling",2.0/maxf(meters_box.value,.02))
 	studio.set_value("normal_strength",depth_box.value)
 	studio.set_value("rough_offset",rough_box.value)

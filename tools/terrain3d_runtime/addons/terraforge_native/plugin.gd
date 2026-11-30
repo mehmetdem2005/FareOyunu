@@ -36,6 +36,7 @@ var _sculpt_radius:=8.0
 var _paint_radius:=2.0
 var _material_reload_settings:=true
 var _paint_inspector: EditorInspectorPlugin
+var _source_inspector: EditorInspectorPlugin
 var _preview_camera_overrides: Dictionary={}
 var _status: Label
 var _stats_label: Label
@@ -131,6 +132,11 @@ func _enter_tree() -> void:
     _brush_button.tooltip_text = "Araziyi şekillendirmek için aç; kamerayı hareket ettirmek için kapat."
     _brush_button.toggled.connect(_toggle_brush)
     _toolbar.add_child(_brush_button)
+    var quick_materials:=Button.new()
+    quick_materials.text="Doku"
+    quick_materials.tooltip_text="Materyal stüdyosunu aç"
+    quick_materials.pressed.connect(_show_material_browser)
+    _toolbar.add_child(quick_materials)
     # Godot's supported 3D toolbar container, NOT its large bottom panel.
     add_control_to_container(EditorPlugin.CONTAINER_SPATIAL_EDITOR_MENU, _toolbar)
 
@@ -140,7 +146,11 @@ func _enter_tree() -> void:
     var content: VBoxContainer = VBoxContainer.new()
     content.custom_minimum_size = Vector2(290, 0)
     content.add_theme_constant_override("separation", 7)
-    _popup.add_child(content)
+    var tool_scroll:=ScrollContainer.new()
+    tool_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+    _popup.add_child(tool_scroll)
+    content.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+    tool_scroll.add_child(content)
 
     var header: HBoxContainer = HBoxContainer.new()
     content.add_child(header)
@@ -161,6 +171,10 @@ func _enter_tree() -> void:
     materials_button.text="Materyal"
     materials_button.pressed.connect(_show_material_browser)
     header.add_child(materials_button)
+    var close_tools:=Button.new()
+    close_tools.text="Kapat"
+    close_tools.pressed.connect(_popup.hide)
+    header.add_child(close_tools)
     _material_popup=PopupPanel.new()
     _material_popup.name="TerraForgeMaterialLibrary"
     _toolbar.add_child(_material_popup)
@@ -183,6 +197,9 @@ func _enter_tree() -> void:
     _paint_inspector=preload("res://addons/terraforge_native/paint_inspector.gd").new()
     _paint_inspector.owner_plugin=self
     add_inspector_plugin(_paint_inspector)
+    _source_inspector=preload("res://addons/terraforge_native/source_inspector.gd").new()
+    _source_inspector.owner_plugin=self
+    add_inspector_plugin(_source_inspector)
 
     var tool_row: HBoxContainer = HBoxContainer.new()
     content.add_child(tool_row)
@@ -199,12 +216,12 @@ func _enter_tree() -> void:
     _tool_select.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     tool_row.add_child(_tool_select)
     var undo_button: Button = Button.new()
-    undo_button.text = "↶"
+    undo_button.text = "Geri al"
     undo_button.tooltip_text = "Son arazi işlemini geri al."
     undo_button.pressed.connect(_undo)
     tool_row.add_child(undo_button)
     var redo_button: Button = Button.new()
-    redo_button.text = "↷"
+    redo_button.text = "Yinele"
     redo_button.tooltip_text = "Geri alınan işlemi yinele."
     redo_button.pressed.connect(_redo)
     tool_row.add_child(redo_button)
@@ -346,6 +363,7 @@ func _enter_tree() -> void:
     # One small contextual row instead of another tall mobile dock.
     _layer_row = HBoxContainer.new()
     _layer_row.add_theme_constant_override("separation", 3)
+    _layer_row.hide() # unavailable layer system must not occupy mobile screen
     content.add_child(_layer_row)
     _layer_enable = Button.new()
     _layer_enable.text = "Katmanlar"
@@ -372,6 +390,7 @@ func _enter_tree() -> void:
     _layer_restore.disabled = true
     _layer_row.add_child(_layer_restore)
     _refresh_layer_ui()
+    _layer_row.hide()
 
     _stats_label = Label.new()
     _stats_label.text = "Bölge: -"
@@ -391,6 +410,9 @@ func _enter_tree() -> void:
 
 func _exit_tree() -> void:
     _restore_workspace_preview_environment()
+    if _source_inspector!=null:
+        remove_inspector_plugin(_source_inspector)
+        _source_inspector=null
     if _paint_inspector!=null:
         remove_inspector_plugin(_paint_inspector)
         _paint_inspector=null
@@ -557,8 +579,8 @@ func _toggle_popup() -> void:
         return
     var window_size: Vector2i = get_editor_interface().get_base_control().get_window().size
     var button_position: Vector2i = Vector2i(_menu_button.get_screen_position())
-    var width: int = mini(300, maxi(240, window_size.x - 16))
-    var required_height: int = 390 if _advanced_row.visible else 355
+    var width: int = mini(440, maxi(240, window_size.x - 16))
+    var required_height: int = 490 if _advanced_row.visible else 450
     var height: int = mini(required_height, maxi(180, window_size.y - 16))
     var x: int = clampi(button_position.x, 0, maxi(0, window_size.x - width))
     var y: int = clampi(
@@ -1822,3 +1844,9 @@ func _restore_workspace_preview_environment() -> void:
         if is_instance_valid(camera) and camera.environment==state["bound"]:
             camera.environment=state["previous"]
     _preview_camera_overrides.clear()
+
+func inspector_open_source_material(id: String) -> void:
+    _show_material_browser()
+    _material_browser.select_catalog_id(id)
+    _material_browser.tabs.current_tab=1
+    _material_browser.refresh_sphere()
