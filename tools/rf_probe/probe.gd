@@ -162,7 +162,7 @@ func _shader_case(control: bool) -> Dictionary:
 	mat.set_shader_parameter("negative_control",true)
 	var neg:=await _shader_count(vp)
 	vp.queue_free()
-	var exact:=neg.red==1 and neg.green==255
+	var exact: bool = neg.red==1 and neg.green==255
 	for count in counts:
 		exact=exact and count.red==0 and count.green==256
 	return {"control":control,"exact":exact,"cases":counts,"negative_control":neg}
