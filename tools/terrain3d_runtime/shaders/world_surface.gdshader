@@ -70,6 +70,8 @@ uniform int tf_pbr_preview_slot = -1;
 uniform bool tf_control_paint_enabled = false;
 uniform int tf_active_material_count = 0;
 uniform int tf_pbr_debug_channel = 0;
+uniform bool tf_height_blend_enabled = false;
+uniform float tf_height_blend_strength : hint_range(0.0, 2.0, 0.05) = 1.0;
 uniform bool tf_exact_pbr_skip = true;
 uniform float tf_relief_far_start : hint_range(0.0, 100.0, 1.0) = 24.0;
 uniform bool tf_relief_footprint_fade = true;
@@ -507,6 +509,8 @@ void fragment() {
 	vec3 tf_dpdx = dFdx(v_vertex);
 	vec3 tf_dpdy = dFdy(v_vertex);
 	int tf_slot = tf_pbr_preview_slot;
+	int tf_overlay = -1;
+	float tf_blend = 0.0;
 	// Only explicit manual cells switch from the original procedural surface.
 	if (tf_slot < 0 && tf_control_paint_enabled && tf_active_material_count > 0) {
 		ivec3 tf_coord = get_index_coord(v_vertex.xz * _vertex_density);
@@ -516,9 +520,17 @@ void fragment() {
 				int tf_id = DECODE_BASE(tf_control);
 				if (tf_id >= 0 && tf_id < tf_active_material_count) {
 					tf_slot = tf_id;
+					if (tf_height_blend_enabled) {
+						tf_overlay = int((tf_control >> 22u) & 31u);
+						tf_blend = DECODE_BLEND(tf_control);
+					}
 				}
 			}
 		}
+	}
+	if (tf_blend >= 1.0 && tf_overlay >= 0 && tf_overlay < tf_active_material_count) {
+		tf_slot = tf_overlay;
+		tf_overlay = -1;
 	}
 	bool tf_has_pbr = tf_slot >= 0 && tf_slot < tf_active_material_count && tf_slot < 32;
 	// Terrain3D injection contract: preserve all upstream fragment locals and outputs.
@@ -670,8 +682,73 @@ void fragment() {
 			ALBEDO = ah.rgb;
 			ROUGHNESS = clamp(nr.a+_texture_roughness_mod_array[id],0.0,1.0);
 		}
+		float normal_depth = _texture_normal_depth_array[id];
+		if (tf_overlay >= 0 && tf_overlay < tf_active_material_count && tf_overlay < 32 && tf_overlay != id && tf_blend > 0.0) {
+			float os = _texture_uv_scale_array[tf_overlay]*0.5;
+			vec2 ouv = tf_uv*os;
+			vec2 odx = tf_dx*os;
+			vec2 ody = tf_dy*os;
+			vec4 oa = textureGrad(_texture_array_albedo,vec3(ouv,float(tf_overlay)),odx,ody);
+			float oe = tf_pbr_relief;
+			if (tf_relief_footprint_fade) {
+				float fp = max(length(odx),length(ody))*1024.0;
+				float fw = smoothstep(tf_relief_far_start,tf_relief_far_start+24.0,distance(v_vertex,v_camera_pos));
+				oe *= 1.0-fw*smoothstep(4.0,16.0,fp);
+			}
+			if (oe > 0.0 && tf_pbr_debug_channel == 0 && side_mix < 1.0) {
+				vec3 tv = transpose(TBN)*normalize((INV_VIEW_MATRIX*vec4(VIEW,0.0)).xyz);
+				vec2 shift = vec2(tv.x,-tv.y)/max(abs(tv.z),0.35);
+				ouv += clamp(shift*(oa.a-0.5)*oe*(1.0-side_mix),vec2(-0.05),vec2(0.05));
+				oa = textureGrad(_texture_array_albedo,vec3(ouv,float(tf_overlay)),odx,ody);
+			}
+			vec4 onr = textureGrad(_texture_array_normal,vec3(ouv,float(tf_overlay)),odx,ody);
+			vec2 oxy = onr.rg*2.0-1.0;
+			oxy *= inversesqrt(max(1.0,dot(oxy,oxy)));
+			vec3 on = vec3(oxy,sqrt(max(0.0,1.0-dot(oxy,oxy))));
+			if (side_mix > 0.0) {
+				vec2 sw = pow(abs(geo_n.xz),vec2(4.0));
+				sw /= max(sw.x+sw.y,0.000001);
+				float sx = geo_n.x < 0.0 ? -1.0 : 1.0;
+				float sz = geo_n.z < 0.0 ? -1.0 : 1.0;
+				vec4 sa = vec4(0.0);
+				vec4 sn = vec4(0.0);
+				vec3 detail = vec3(0.0);
+				if (sw.x > 0.0) {
+					vec2 uv = vec2(-sx*v_vertex.z,v_vertex.y)*os;
+					vec2 dx = vec2(-sx*tf_dpdx.z,tf_dpdx.y)*os;
+					vec2 dy = vec2(-sx*tf_dpdy.z,tf_dpdy.y)*os;
+					vec4 a = textureGrad(_texture_array_albedo,vec3(uv,float(tf_overlay)),dx,dy);
+					vec4 r = textureGrad(_texture_array_normal,vec3(uv,float(tf_overlay)),dx,dy);
+					sa += a*sw.x; sn += r*sw.x;
+					vec2 q = r.rg*2.0-1.0;
+					detail += vec3(0.0,q.y,-sx*q.x)*sw.x;
+				}
+				if (sw.y > 0.0) {
+					vec2 uv = vec2(sz*v_vertex.x,v_vertex.y)*os;
+					vec2 dx = vec2(sz*tf_dpdx.x,tf_dpdx.y)*os;
+					vec2 dy = vec2(sz*tf_dpdy.x,tf_dpdy.y)*os;
+					vec4 a = textureGrad(_texture_array_albedo,vec3(uv,float(tf_overlay)),dx,dy);
+					vec4 r = textureGrad(_texture_array_normal,vec3(uv,float(tf_overlay)),dx,dy);
+					sa += a*sw.y; sn += r*sw.y;
+					vec2 q = r.rg*2.0-1.0;
+					detail += vec3(sz*q.x,q.y,0.0)*sw.y;
+				}
+				oa = mix(oa,sa,side_mix);
+				onr = mix(onr,sn,side_mix);
+				vec3 d = mix(TBN[0]*on.x+TBN[1]*on.y,detail,side_mix);
+				d -= geo_n*dot(d,geo_n);
+				on = normalize(transpose(TBN)*normalize(geo_n+d));
+			}
+			float weight = clamp(tf_blend+(oa.a-ah.a)*tf_height_blend_strength*tf_blend*(1.0-tf_blend),0.0,1.0);
+			ah = mix(ah,oa,weight);
+			nr = mix(nr,onr,weight);
+			n = normalize(mix(n,on,weight));
+			normal_depth = mix(normal_depth,_texture_normal_depth_array[tf_overlay],weight);
+			ALBEDO = ah.rgb;
+			ROUGHNESS = mix(ROUGHNESS,clamp(onr.a+_texture_roughness_mod_array[tf_overlay],0.0,1.0),weight);
+		}
 		NORMAL_MAP = n*0.5+0.5;
-		NORMAL_MAP_DEPTH = _texture_normal_depth_array[id];
+		NORMAL_MAP_DEPTH = normal_depth;
 		// Diagnostic views use emission and zero albedo: independent of editor lighting.
 		if (tf_pbr_debug_channel > 0) {
 			vec3 debug_value = ah.rgb;
