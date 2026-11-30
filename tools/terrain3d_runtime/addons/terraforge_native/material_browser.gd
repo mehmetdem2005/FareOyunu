@@ -42,6 +42,8 @@ var advanced_button: Button
 var preview_heading: Label
 var footer: HBoxContainer
 var preview_column: VBoxContainer
+var layout_ready:=false
+var layout_target:=Vector2.ZERO
 const DEFAULT_RELIEF:=0.035
 const MAX_RELIEF:=0.20
 signal apply_requested(category: String,id: String,meters: float,depth: float,rough: float)
@@ -66,7 +68,8 @@ func _ready() -> void:
 	var header:=HBoxContainer.new()
 	add_child(header)
 	var heading:=Label.new()
-	heading.text="TerraForge | Materyaller"
+	heading.text="Materyaller"
+	heading.custom_minimum_size.x=0
 	heading.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	heading.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	header.add_child(heading)
@@ -80,7 +83,7 @@ func _ready() -> void:
 	preview_column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	preview_column.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	workspace.add_child(preview_column)
-	preview_heading=_note(preview_column,"3B Önizleme · Döndürmek için sürükle")
+	preview_heading=_note(preview_column,"3B · Sürükle ve döndür")
 	studio=SphereStudio.new()
 	preview_column.add_child(studio)
 	tabs=TabContainer.new()
@@ -88,8 +91,6 @@ func _ready() -> void:
 	tabs.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	tabs.size_flags_stretch_ratio=1.0
 	workspace.add_child(tabs)
-	resized.connect(_layout_workspace)
-	tabs.tab_changed.connect(func(_tab: int): _layout_workspace())
 	var library:=_page("Katalog")
 	var settings:=_page("Doku")
 	var paint:=_page("Boya")
@@ -173,22 +174,31 @@ func _ready() -> void:
 	if not categories.is_empty():
 		category_select.select(0)
 		select_category(0)
+	layout_ready=true
+	resized.connect(_layout_workspace)
+	tabs.tab_changed.connect(func(_tab: int): _layout_workspace())
+	_layout_workspace()
+
+func prepare_layout(target: Vector2) -> void:
+	layout_target=target
 	_layout_workspace()
 
 func _layout_workspace() -> void:
-	if not is_instance_valid(workspace) or not is_instance_valid(tabs) or not is_instance_valid(studio):
+	if not layout_ready or not is_instance_valid(footer) or not is_instance_valid(workspace) or not is_instance_valid(tabs) or not is_instance_valid(studio):
 		return
-	workspace.vertical=size.x<420 or size.y>size.x*1.15
+	# Use the requested window interior, not the container's expanding minimum size.
+	var available:=layout_target if layout_target.x>0.0 else size
+	workspace.vertical=available.x<470 and available.y>available.x*1.1
 	studio.visible=true
 	tabs.visible=not expanded_preview
 	footer.visible=not expanded_preview
-	preview_heading.visible=expanded_preview or not workspace.vertical
+	preview_heading.visible=expanded_preview or (not workspace.vertical and available.y>=280)
 	if expanded_preview:
 		preview_column.custom_minimum_size=Vector2.ZERO
 	elif workspace.vertical:
-		preview_column.custom_minimum_size=Vector2(0,clampf(size.y*.32,100,230))
+		preview_column.custom_minimum_size=Vector2(0,clampf(available.y*.24,100,180))
 	else:
-		preview_column.custom_minimum_size=Vector2(clampf(size.x*.36,135,440),0)
+		preview_column.custom_minimum_size=Vector2(clampf(available.x*.32,100,330),0)
 	preview_column.size_flags_stretch_ratio=1.0
 	tabs.size_flags_stretch_ratio=1.25
 	if is_instance_valid(expand_button):

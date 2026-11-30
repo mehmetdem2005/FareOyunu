@@ -182,7 +182,12 @@ func _enter_tree() -> void:
     var material_margin:=MarginContainer.new()
     for edge: String in ["margin_left","margin_top","margin_right","margin_bottom"]:
         material_margin.add_theme_constant_override(edge,10)
-    _material_popup.add_child(material_margin)
+    # A plain bounded root prevents a scroll page minimum from inflating the popup.
+    var material_root:=Control.new()
+    material_root.clip_contents=true
+    _material_popup.add_child(material_root)
+    material_root.add_child(material_margin)
+    material_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     material_margin.add_child(_material_browser)
     _material_browser.apply_requested.connect(_apply_material_preview)
     _material_browser.clear_requested.connect(_clear_material_preview)
@@ -492,7 +497,10 @@ func _show_material_browser() -> void:
     else:
         _refresh_material_slots()
     var screen_size: Vector2i=get_editor_interface().get_base_control().get_window().size
-    _material_popup.popup_centered(_material_browser.popup_dimensions(screen_size))
+    var desired: Vector2i=_material_browser.popup_dimensions(screen_size)
+    _material_browser.prepare_layout(Vector2(desired)-Vector2(32,32))
+    _material_popup.popup_centered_clamped(desired,0.94)
+    _material_browser.prepare_layout(Vector2(_material_popup.size)/_material_popup.content_scale_factor-Vector2(32,32))
     _material_browser.open_sphere()
 
 func _find_catalog_asset() -> Object:

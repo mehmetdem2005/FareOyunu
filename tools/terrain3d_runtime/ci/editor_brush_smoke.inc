@@ -340,8 +340,13 @@ func _ci_editor_brush_smoke() -> void:
     for frame in range(3):
         await RenderingServer.frame_post_draw
     var tf_screen: Vector2i=get_editor_interface().get_base_control().get_window().size
+    print("TF_MATERIAL_LAYOUT popup=",_material_popup.size," screen=",tf_screen," browser=",_material_browser.size," tabs=",_material_browser.tabs.size," sphere=",_material_browser.studio.display.size," min=",_material_browser.get_combined_minimum_size()," visible=",_material_popup.visible)
     if not _material_popup.visible or _material_popup.size.x>tf_screen.x or _material_popup.size.y>tf_screen.y or _material_browser.tabs.size.y<=0:
         push_error("NATIVE_EDITOR_BRUSH_FAIL: material popup actual bounds")
+        get_tree().quit(1)
+        return
+    if _material_browser.studio.display.size.x<100.0 or _material_browser.studio.display.size.y<100.0 or not _material_browser.footer.visible or not _material_browser.footer.get_global_rect().end.y<=_material_browser.get_global_rect().end.y+1.0:
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: material preview or action footer clipped")
         get_tree().quit(1)
         return
     var tf_ui_dir:=OS.get_environment("TF_MATERIAL_UI_DIR")
