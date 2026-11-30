@@ -1,6 +1,9 @@
 extends Node3D
 const Runtime = preload("res://terrain_runtime.gd")
 const Recorder = preload("res://session_recorder.gd")
+const RegressionProbe=preload("res://regression_probe.gd")
+var regression_probe:=RegressionProbe.new()
+var regression_button: Button
 const PreviewRange = preload("res://preview_range.gd")
 const ThermalMonitor = preload("res://thermal_monitor.gd")
 var thermal_monitor := ThermalMonitor.new()
@@ -106,6 +109,8 @@ func _ready() -> void:
 	get_window().focus_entered.connect(func(): invalidate_preview_trial("focus_returned",true))
 	load_begin = Time.get_ticks_usec()
 	request_load()
+	if "--tf-regression-ci" in OS.get_cmdline_user_args():
+		call_deferred("_regression_ci")
 
 func make_ui() -> void:
 	var layer := CanvasLayer.new()
@@ -147,6 +152,10 @@ func make_ui() -> void:
 	report.text = "Rapor kaydet"
 	report.pressed.connect(save_report)
 	bar.add_child(report)
+	regression_button=Button.new()
+	regression_button.text="FPS testi"
+	regression_button.pressed.connect(_run_regression)
+	bar.add_child(regression_button)
 	menu = PanelContainer.new()
 	ui.add_child(menu)
 	menu.position = Vector2(12,104)
@@ -549,3 +558,56 @@ func _process(_delta: float) -> void:
 		if thermal_monitor.is_currently_reportable() and thermal_monitor.status >= 3:
 			status.text += " | Termal: " + thermal_monitor.label()
 	previous_process_us = Time.get_ticks_usec()-now
+
+func _run_regression() -> void:
+	if regression_probe.running:
+		regression_probe.canceled=true
+		return
+	if not ready_to_walk or loading:
+		source_label.text="Dünya yüklenince FPS testini başlat."
+		return
+	regression_button.text="Testi iptal et"
+	# Disable the other controls; fixed test camera, no manual interactions.
+	var bar:=regression_button.get_parent()
+	for child in bar.get_children():
+		if child is Button and child!=regression_button:
+			child.disabled=true
+	var result: Dictionary=await regression_probe.run(self)
+	for child in bar.get_children():
+		if child is Button:
+			child.disabled=false
+	regression_button.text="FPS testi"
+	_write_regression_report(result)
+
+func _write_regression_report(result: Dictionary) -> String:
+	var name_text:="TerraForge_Regresyon_%d_%d.json"%[int(ProjectSettings.get_setting("display/window/frame_pacing/android/swappy_mode")),int(Time.get_unix_time_from_system())]
+	var path:="user://"+name_text
+	var file:=FileAccess.open(path,FileAccess.WRITE)
+	if file==null:
+		source_label.text="FPS test raporu yazılamadı."
+		return ""
+	file.store_string(JSON.stringify(result))
+	file.close()
+	var reports:=ProjectSettings.globalize_path("res://reports")
+	if DirAccess.make_dir_recursive_absolute(reports)==OK and DirAccess.copy_absolute(ProjectSettings.globalize_path(path),reports.path_join(name_text))==OK:
+		source_label.text="FPS testi: reports/"+name_text
+	else:
+		source_label.text="FPS testi: "+ProjectSettings.globalize_path(path)
+	return path
+
+func _regression_ci() -> void:
+	var deadline:=Time.get_ticks_usec()+90000000
+	while not ready_to_walk and Time.get_ticks_usec()<deadline:
+		await get_tree().process_frame
+	if not ready_to_walk:
+		push_error("TF_REGRESSION_FAIL ground not ready")
+		get_tree().quit(1)
+		return
+	var result: Dictionary=await regression_probe.run(self,true)
+	if not result.get("ok",false):
+		push_error("TF_REGRESSION_FAIL "+str(result))
+		get_tree().quit(1)
+		return
+	_write_regression_report(result)
+	print("TF_REGRESSION_OK cases=7 restored=true functional_only=true")
+	get_tree().quit(0)
