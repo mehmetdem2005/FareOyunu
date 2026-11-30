@@ -17,7 +17,7 @@ var _prepared_region_size := 0
 var _prepared_spacing := 0.0
 var startup_io: Dictionary = {}
 
-func initialize(camera: Camera3D, collision_target: Node3D, spacing: float, profile: String = "lean", region_samples: int = REGION_SIZE, baked: bool = false, direct_rf: bool = false) -> Error:
+func initialize(camera: Camera3D, collision_target: Node3D, spacing: float, profile: String = "lean", region_samples: int = REGION_SIZE, baked: bool = false, direct_rf: bool = false, fast_fixture: bool = false) -> Error:
 	var phase := Time.get_ticks_usec()
 	if profile not in ["reference", "lean", "lean_lod4", "world"]:
 		return ERR_INVALID_PARAMETER
@@ -52,7 +52,10 @@ func initialize(camera: Camera3D, collision_target: Node3D, spacing: float, prof
 		# Configure the resource before native initialization. Setters store settings
 		# while uninitialized, and Terrain3D initializes the final shader on entry.
 		var prepared := ClassDB.instantiate("Terrain3DMaterial") as Resource
-		var world_shader := load("res://shaders/world_surface_direct_rf.gdshader" if direct_rf else "res://shaders/world_surface.gdshader") as Shader
+		var shader_path := "res://shaders/world_surface.gdshader"
+		if direct_rf:
+			shader_path = "res://shaders/world_surface_reference_direct_rf.gdshader" if fast_fixture else "res://shaders/world_surface_direct_rf.gdshader"
+		var world_shader := load(shader_path) as Shader
 		if prepared == null or world_shader == null:
 			terrain.free()
 			terrain = null

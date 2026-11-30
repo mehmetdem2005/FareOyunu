@@ -304,7 +304,7 @@ func request_load() -> void:
 	var result: Error = await next.prepare_baked_regions(world_info,512,spacing)
 	if result == OK:
 		source_label.text = "Native arazi hazırlanıyor..."
-		result = next.initialize(camera,player,spacing,"world",512,true,true)
+		result = next.initialize(camera,player,spacing,"world",512,true,true,true)
 	if result == OK:
 		result = next.load_baked_regions()
 	if result != OK:
@@ -315,7 +315,14 @@ func request_load() -> void:
 		next.free()
 		fail_load("Direct RF deneyi yalnız Vulkan")
 		return
+	if int(next.terrain.get("assets").call("get_texture_count"))!=0:
+		next.free()
+		fail_load("Hızlı oyun adayı yalnız boyanmamış deneme dünyası içindir")
+		return
+	source_label.text = "GPU veri bütünlüğü doğrulanıyor..."
+	var rf_start := Time.get_ticks_usec()
 	var rf_check: Dictionary = await _check_direct_rf(next.terrain)
+	var rf_wall_us := Time.get_ticks_usec()-rf_start
 	if not rf_check.get("ok",false):
 		push_error("TF_DIRECT_RF_FAIL "+str(rf_check))
 		next.free()
@@ -338,6 +345,9 @@ func request_load() -> void:
 	recorder.event("fps_cap",Engine.max_fps)
 	var phases := backend.startup_phases_us.duplicate()
 	phases["manifest_and_spawn_setup"] = manifest_us
+	phases["direct_rf_validation_total"] = rf_wall_us
+	recorder.event("direct_rf_validation",rf_check)
+	recorder.event("normal_play_shader",{"variant":"historical_direct_rf","sha256":FileAccess.get_sha256("res://shaders/world_surface_reference_direct_rf.gdshader"),"fixture_only":true})
 	# CPU wall-clock calls, not GPU completion timestamps. Recorded once, not per frame.
 	recorder.event("startup_phases_us",phases)
 	recorder.event("startup_io",backend.startup_io)
@@ -631,7 +641,10 @@ func _check_direct_rf(terrain: Node3D) -> Dictionary:
 	var ci: bool="--tf-regression-ci" in OS.get_cmdline_user_args()
 	var selected: Array=locations if ci else [locations[0],locations[locations.size() >> 1],locations[-1]]
 	var checked:=0
+	var wait_start:=Time.get_ticks_usec()
 	await RenderingServer.frame_post_draw
+	var wait_us:=Time.get_ticks_usec()-wait_start
+	var samples: Array=[]
 	for location in selected:
 		var region: Resource=data.call("get_region",location)
 		var layer:=int(data.call("get_region_id",location))
@@ -639,11 +652,17 @@ func _check_direct_rf(terrain: Node3D) -> Dictionary:
 			return {"ok":false,"location":str(location),"reason":"missing region"}
 		var cpu_h: Image=region.call("get_height_map")
 		var cpu_c: Image=region.call("get_control_map")
+		var start_h:=Time.get_ticks_usec()
 		var gpu_h:=RenderingServer.texture_2d_layer_get(data.call("get_height_maps_rid"),layer)
+		var h_us:=Time.get_ticks_usec()-start_h
+		var start_c:=Time.get_ticks_usec()
 		var gpu_c:=RenderingServer.texture_2d_layer_get(data.call("get_control_maps_rid"),layer)
+		var c_us:=Time.get_ticks_usec()-start_c
+		var compare_start:=Time.get_ticks_usec()
 		if cpu_h==null or cpu_c==null or gpu_h==null or gpu_c==null or cpu_h.get_format()!=Image.FORMAT_RF or cpu_c.get_format()!=Image.FORMAT_RF or gpu_h.get_format()!=Image.FORMAT_RF or gpu_c.get_format()!=Image.FORMAT_RF or cpu_h.get_data()!=gpu_h.get_data() or cpu_c.get_data()!=gpu_c.get_data():
 			return {"ok":false,"location":str(location),"reason":"RF byte or format mismatch","checked":checked}
+		samples.append({"location":str(location),"height_readback_us":h_us,"control_readback_us":c_us,"compare_us":Time.get_ticks_usec()-compare_start})
 		checked+=1
 		if checked%4==0:
 			await get_tree().process_frame
-	return {"ok":true,"regions_checked":checked,"total_regions":locations.size(),"ci":ci}
+	return {"ok":true,"regions_checked":checked,"total_regions":locations.size(),"ci":ci,"first_render_wait_us":wait_us,"samples":samples}

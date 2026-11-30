@@ -1,7 +1,7 @@
-name: TerraForge direct RF full world candidate
+name: TerraForge fast normal play full world
 on:
   push:
-    branches: [experiment/terraforge-direct-rf-full-world]
+    branches: [experiment/terraforge-fast-normal-play]
     paths: [".github/workflows/terraforge-direct-rf.yml", "tools/terrain3d_runtime/**"]
   workflow_dispatch:
 permissions:
@@ -15,8 +15,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: TF-FullWorld-NoSwappy
-          run-id: 46389297110
+          name: TF-FullWorld-DirectRF-NoSwappy
+          run-id: 46393196876
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/direct
       - uses: solarlabyrinth/action-setup-godot@v3
@@ -54,13 +54,13 @@ jobs:
           (cd "$p"; sha256sum -c "$RUNNER_TEMP/world-native.sha256" > /dev/null)
       - uses: actions/upload-artifact@v4
         with:
-          name: TF-FullWorld-DirectRF-NoSwappy
+          name: TF-FullWorld-FastNormal
           path: ${{ runner.temp }}/direct/
           include-hidden-files: true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: TF-direct-rf-logs
+          name: TF-fast-normal-logs
           path: |
             ${{ runner.temp }}/direct-import.log
             ${{ runner.temp }}/direct-run.log
