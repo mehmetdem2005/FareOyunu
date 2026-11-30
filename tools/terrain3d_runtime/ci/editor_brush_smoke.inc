@@ -44,8 +44,12 @@ func _ci_editor_brush_smoke() -> void:
         get_tree().quit(1)
         return
     print("TF_EDITOR_PREVIEW_ENV_OK cameras=",camera_count," glow=false")
+    _ci_render_viewports("before_create")
     _create_terrain(4)
-    await get_tree().process_frame
+    _ci_render_viewports("after_create")
+    for tf_layout_frame in range(4):
+        await get_tree().process_frame
+        _ci_render_viewports("create_frame_%d"%tf_layout_frame)
     if not is_instance_valid(_active):
         push_error("NATIVE_EDITOR_BRUSH_FAIL: create terrain: " + _status.text)
         get_tree().quit(1)
@@ -353,7 +357,8 @@ func _ci_editor_brush_smoke() -> void:
         return
     var tf_stop:=tf_inspector_panel.get_node("StopPaint") as Button
     tf_stop.pressed.emit()
-    if _brush_button.button_pressed or int(native_material.call("get_shader_param","tf_pbr_preview_slot"))!=-1:
+    if _brush_button.button_pressed or int(native_material.call("get_shader_param","tf_pbr_preview_slot"))!=-1 or _touch_session or _stroke_active:
+        print("TF_INSPECTOR_STOP_STATE pressed=",_brush_button.button_pressed," slot=",native_material.call("get_shader_param","tf_pbr_preview_slot")," touch=",_touch_session," stroke=",_stroke_active)
         tf_inspector_panel.free()
         push_error("NATIVE_EDITOR_BRUSH_FAIL: Inspector UI stop")
         get_tree().quit(1)
@@ -2329,3 +2334,19 @@ func _ci_material_sphere(terrain: Node3D, material: Object, assets: Object) -> b
     if good:
         print("NATIVE_EDITOR_SPHERE_OK isolated=true normal_toggle_pixels=true draft_guard=true expand=true relief_range=true")
     return good
+
+# Diagnostic only: no viewport settings or renderer quality changed. Identify
+# transient tiny render targets around the reproducible failing phase.
+func _ci_render_viewports(phase: String) -> void:
+    var stack: Array[Node]=[get_tree().root]
+    var rows: Array[String]=[]
+    while not stack.is_empty():
+        var n: Node=stack.pop_back()
+        for child in n.get_children(true):
+            stack.append(child)
+        if n is SubViewport:
+            var vp:=n as SubViewport
+            var cam:=vp.get_camera_3d()
+            if cam!=null and not vp.disable_3d:
+                rows.append("%s size=%s scale=%.3f update=%d glow=%s"%[str(vp.get_path()),str(vp.size),vp.scaling_3d_scale,vp.render_target_update_mode,str(cam.environment.glow_enabled) if cam.environment!=null else "world"])
+    print("TF_RENDER_VIEWPORT_TRACE ",phase," ",rows)

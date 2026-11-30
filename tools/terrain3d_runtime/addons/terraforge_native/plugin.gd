@@ -1158,6 +1158,9 @@ func _toggle_brush(enabled: bool) -> void:
         _set_status("Create or select native terrain first.")
         return
     if not enabled:
+        # Programmatic callers (Inspector, material popup) do not emit a toggle.
+        # The input-forwarding guard reads button_pressed, not its label.
+        _brush_button.set_pressed_no_signal(false)
         _finish_stroke()
         _brush.cancel_advanced()
         _touch_session = false
@@ -1911,6 +1914,7 @@ func inspector_paint_action(terrain: Node3D,action: String) -> String:
     if action=="stop":
         _toggle_brush(false)
         _clear_material_preview()
+        _set_status("Boyama durduruldu; kamera hareketi açık.")
     elif action=="undo" or action=="redo":
         _paint_undo_redo(action=="undo")
     elif action=="save":
