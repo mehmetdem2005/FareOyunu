@@ -75,7 +75,7 @@ Geometri fazı yalnız tekrar kullanılabilir terrain araçları içindir; boya 
 - [ ] 2.0.5 Height-based texture blending.
 - [ ] 2.0.6 Doku tekrarının azaltılması.
 - [ ] 2.0.7 Mikro ve makro doku katmanları.
-- [ ] 2.0.8 Uzakta sadeleştirilmiş materyaller.
+- [x] 2.0.8 Uzakta sadeleştirilmiş materyaller. (46358283561 exact skip 6 pixel pairs and distant relief endpoint; Android GPU timing open).
 - [ ] 2.0.9 Mobil doku sıkıştırması.
 - [x] 2.0.10 Editörde arazi boyama araçları. (Native solid live paint, undo/redo, exact dirty control layers, persistence 46304877905; Android validation open).
 Örnek materyaller: toprak, kaya, çam iğneleri, yosun, çakıl. 1K hedef; gerçek kaynak ve lisans kaydı korunur.
@@ -141,3 +141,6 @@ Base e81d532 Turkish mobile tool hints; P1.9.2 prior CI46062182559 PASS, 23/43 t
 
 ## 30 Kasım 2026 — güncel sayım
 29/43 implementation/package goals, 14 open including 4 conditional streaming. Production Godot 4.8 RC1 Mobile Vulkan only supersedes historical Compatibility notes. Triplanar UI 46310932899 PASS, flat pixel delta0, slope .0122679859. Detile 46310999178 PASS effect .00356269765 but weak repeat metric .000549981; no promotion yet. Micro/macro 46311760139 fails near threshold .001 (actual .000259459), macro .00798061, far0. Height blending pixel PASS but intermittent engine mip error remains. Current device FPS unknown. Solid painting complete for bounded first release; soft blending UI, automatic slope/elevation and large strokes separate open work. Historical 43-step plan not expanded silently.
+
+## 30 Kasım — P2.0.8 release candidate
+30/43 implementation/package goals; 13 open including 4 conditional streaming. 46358283561 5/5 PASS, 6 full-image pairs exact including procedural path, far relief full fade exact against no-relief reference. Prior production 46358190823 PASS. Enable exact skip and subpixel distant relief fade by default in next production candidate; near relief unaffected, no geometry changes. Theoretical 6→2 reads in relevant default procedural/PBR subpath, not total shader reads or FPS. Dirty history 1835→873us across uncontrolled runs; no causal performance conclusion. Prior package 15350046034 retained until production retest; engine mip intermittent not closed. User can continue with previous verified package. 
