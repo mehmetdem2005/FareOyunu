@@ -285,6 +285,35 @@ func _ci_editor_brush_smoke() -> void:
         push_error("NATIVE_EDITOR_BRUSH_FAIL: restore preview")
         get_tree().quit(1)
         return
+    var inspector_data: Dictionary=inspector_paint_settings(_active)
+    if inspector_data.get("names",[]).size()!=int(native_assets.call("get_texture_count")):
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: inspector slots")
+        get_tree().quit(1)
+        return
+    var inspector_bad: String=inspector_begin_paint(_active,{"slot":0,"rule":true,"min_h":10.0,"max_h":-10.0})
+    if inspector_bad.is_empty():
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: inspector invalid rule accepted")
+        get_tree().quit(1)
+        return
+    var inspector_result: String=inspector_begin_paint(_active,{"slot":0,"radius":3.0,"rule":true,"min_h":-20.0,"max_h":80.0,"min_slope":10.0,"max_slope":60.0,"preserve":false})
+    if not inspector_result.is_empty() or _tool_select.selected!=10 or not _brush_button.button_pressed or _radius.value!=3.0 or _material_browser.auto_min_h.value!=-20.0 or _material_browser.auto_max_slope.value!=60.0 or _material_browser.auto_preserve.button_pressed:
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: inspector paint bridge")
+        get_tree().quit(1)
+        return
+    _toggle_brush(false)
+    _tool_select.select(0)
+    _on_tool_changed(0)
+    _material_browser.auto_min_h.set_value_no_signal(-10000.0)
+    _material_browser.auto_max_h.set_value_no_signal(10000.0)
+    _material_browser.auto_min_slope.set_value_no_signal(0.0)
+    _material_browser.auto_max_slope.set_value_no_signal(90.0)
+    _material_browser.auto_preserve.set_pressed_no_signal(true)
+    _paint_radius=2.0
+    if not _apply_material_preview("coast","damp_beach_sand",2.0,.8,-.1):
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: inspector restore preview")
+        get_tree().quit(1)
+        return
+    print("NATIVE_EDITOR_INSPECTOR_PAINT_OK rule_reject=true radius=true native_slot=true")
     print("NATIVE_EDITOR_MATERIAL_WORKSPACE_OK tabs=3 landscape=true portrait=true slot_sync=true direct_paint=true sculpt_restore=true inspector_target=true")
     # Actual popup sizing/layout, not only the pure dimension helper.
     _show_material_browser()

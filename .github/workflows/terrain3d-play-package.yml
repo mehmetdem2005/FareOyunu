@@ -352,10 +352,12 @@ jobs:
           set -euo pipefail
           p="$RUNNER_TEMP/TerraForge-Play-Godot"
           timeout 120s xvfb-run -a godot --path "$p" --editor --import --quit --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/unified-import.log"
-          timeout 240s xvfb-run -a godot --path "$p" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --resolution 960x540 res://play.tscn -- --tf-regression-ci 2>&1 | tee "$RUNNER_TEMP/unified-world.log"
+          TF_BIOME_PIXEL_DIR="$RUNNER_TEMP/biome-pixels" timeout 240s xvfb-run -a godot --path "$p" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --resolution 960x540 res://play.tscn -- --tf-regression-ci 2>&1 | tee "$RUNNER_TEMP/unified-world.log"
           grep -q 'TF_DIRECT_RF_OK' "$RUNNER_TEMP/unified-world.log"
           grep -q '"regions_checked":64' "$RUNNER_TEMP/unified-world.log"
           grep -q 'TF_BIOME_OK materials=4 arrays=2 levels=88 exact_ci=true' "$RUNNER_TEMP/unified-world.log"
+          grep -q 'TF_BIOME_CHANNEL_PIXELS_OK modes=4 repeat=true' "$RUNNER_TEMP/unified-world.log"
+          grep -q 'NATIVE_EDITOR_INSPECTOR_PAINT_OK' "$RUNNER_TEMP/native-editor-brush.log"
           grep -q 'TF_REGRESSION_OK cases=7 restored=true functional_only=true' "$RUNNER_TEMP/unified-world.log"
           if grep -Eqi 'SCRIPT ERROR:|Parse Error:|TF_BIOME_FAIL|TF_DIRECT_RF_FAIL|TF_REGRESSION_FAIL|Shader compilation failed|switching to OpenGL|Index p_mipmap.*out of bounds' "$RUNNER_TEMP/unified-import.log" "$RUNNER_TEMP/unified-world.log"; then exit 1; fi
           rm -rf "$p/.godot" "$p/reports"
@@ -391,3 +393,4 @@ jobs:
           path: |
             ${{ runner.temp }}/unified-import.log
             ${{ runner.temp }}/unified-world.log
+            ${{ runner.temp }}/biome-pixels/*.png

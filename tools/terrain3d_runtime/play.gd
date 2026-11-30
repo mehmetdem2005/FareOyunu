@@ -320,6 +320,11 @@ func request_load() -> void:
 		next.free()
 		fail_load("Hızlı oyun adayı yalnız boyanmamış deneme dünyası içindir")
 		return
+	source_label.text="Varsayılan PBR materyalleri yükleniyor..."
+	if next.load_default_biome_pbr()!=OK:
+		next.free()
+		fail_load("Varsayılan PBR materyalleri yüklenemedi.")
+		return
 	source_label.text = "GPU veri bütünlüğü doğrulanıyor..."
 	var rf_start := Time.get_ticks_usec()
 	var rf_check: Dictionary = await _check_direct_rf(next.terrain)
@@ -330,11 +335,6 @@ func request_load() -> void:
 		fail_load("Direct RF veri doğrulaması başarısız; dünya açılmadı")
 		return
 	print("TF_DIRECT_RF_OK ",JSON.stringify(rf_check))
-	source_label.text="Varsayılan PBR materyalleri yükleniyor..."
-	if next.load_default_biome_pbr()!=OK:
-		next.free()
-		fail_load("Varsayılan PBR materyalleri yüklenemedi.")
-		return
 	var height: float = next.surface_height(player.position)
 	if not is_finite(height):
 		next.free()
@@ -630,6 +630,10 @@ func _regression_ci() -> void:
 		push_error("TF_REGRESSION_FAIL ground not ready")
 		get_tree().quit(1)
 		return
+	if not await _ci_biome_channels():
+		push_error("TF_BIOME_FAIL channel render verification")
+		get_tree().quit(1)
+		return
 	var result: Dictionary=await regression_probe.run(self,true)
 	if not result.get("ok",false):
 		push_error("TF_REGRESSION_FAIL "+str(result))
@@ -672,3 +676,50 @@ func _check_direct_rf(terrain: Node3D) -> Dictionary:
 		if checked%4==0:
 			await get_tree().process_frame
 	return {"ok":true,"regions_checked":checked,"total_regions":locations.size(),"ci":ci,"first_render_wait_us":wait_us,"samples":samples}
+
+func _ci_biome_channels() -> bool:
+	var material: Object=backend.terrain.get("material")
+	var node: Node=status
+	while node!=null and not node is CanvasLayer:
+		node=node.get_parent()
+	var ui:=node as CanvasLayer
+	var prior_process:=is_processing()
+	var prior_physics:=is_physics_processing()
+	var prior_recording: bool=recorder.active
+	set_process(false)
+	set_physics_process(false)
+	recorder.active=false
+	if ui!=null:
+		ui.hide()
+	var images: Array[Image]=[]
+	var out:=OS.get_environment("TF_BIOME_PIXEL_DIR")
+	if not out.is_empty():
+		DirAccess.make_dir_recursive_absolute(out)
+	var names:=["pbr","albedo","normal","roughness","height","pbr_repeat"]
+	for i in range(names.size()):
+		material.call("set_shader_param","tf_biome_debug",i if i<5 else 0)
+		for frame in range(5):
+			await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+		var shot:=get_viewport().get_texture().get_image()
+		if shot==null or shot.is_empty():
+			break
+		images.append(shot)
+		if not out.is_empty():
+			shot.save_png(out.path_join(names[i]+".png"))
+	material.call("set_shader_param","tf_biome_debug",0)
+	if ui!=null:
+		ui.show()
+	set_process(prior_process)
+	set_physics_process(prior_physics)
+	recorder.active=prior_recording
+	recorder.skip_next=true
+	last_frame=0
+	if images.size()!=6 or images[0].get_data()!=images[5].get_data():
+		return false
+	for i in range(1,5):
+		for j in range(i+1,5):
+			if images[i].get_data()==images[j].get_data():
+				return false
+	print("TF_BIOME_CHANNEL_PIXELS_OK modes=4 repeat=true")
+	return true
