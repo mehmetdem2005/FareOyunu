@@ -4,7 +4,7 @@ extends RefCounted
 const OLD_SHADER=preload("res://shaders/world_surface_reference.gdshader")
 const NEW_SHADER=preload("res://shaders/world_surface.gdshader")
 const SPECIALIZED=preload("res://shaders/world_surface_procedural.gdshader")
-const SETTINGS=["textures_enabled","far_exact_texture_skip","far_texture_skip_start_m","soil_tex","rock_tex","sand_tex","grass_tex"]
+const SETTINGS=["ground_level","region_blend","flat_terrain_normals","textures_enabled","blend_sharpness","auto_slope","auto_height_reduction","auto_base_texture","auto_overlay_texture","far_exact_texture_skip","far_texture_skip_start_m","soil_tex","rock_tex","sand_tex","grass_tex"]
 const PBR=["tf_pbr_preview_slot","tf_active_material_count","tf_control_paint_enabled","tf_pbr_debug_channel","tf_pbr_relief","tf_triplanar_enabled","tf_exact_pbr_skip","tf_relief_far_start","tf_relief_footprint_fade"]
 var running:=false
 var canceled:=false
@@ -24,7 +24,8 @@ func _switch(material: Object, shader: Shader, saved: Dictionary) -> bool:
 	material.set("shader_override",shader)
 	material.set("shader_override_enabled",true)
 	for key in SETTINGS:
-		material.call("set_shader_param",key,saved[key])
+		if saved[key] != null:
+			material.call("set_shader_param",key,saved[key])
 	if shader==NEW_SHADER:
 		for key in PBR:
 			if saved.has(key) and saved[key] != null:
@@ -91,8 +92,10 @@ func run(game: Node3D, short_ci: bool=false) -> Dictionary:
 	while node != null and not node is CanvasLayer:
 		node = node.get_parent()
 	ui_layer = node as CanvasLayer
-	var image_a: Image
-	var image_b: Image
+	var shots: Dictionary={}
+	var shot_dir:=OS.get_environment("TF_RECOVERY_PIXEL_DIR")
+	if short_ci and not shot_dir.is_empty():
+		DirAccess.make_dir_recursive_absolute(shot_dir)
 	var focus_false_frames := 0
 	if short_ci and ui_layer != null:
 		ui_layer.hide()
@@ -122,13 +125,15 @@ func run(game: Node3D, short_ci: bool=false) -> Dictionary:
 				break
 		if not err.is_empty():
 			break
-		if short_ci and (case=="A_specialized" or case=="B_full_shader"):
-			await RenderingServer.frame_post_draw
-			var shot := vp.get_texture().get_image()
-			if case=="A_specialized":
-				image_a=shot
-			else:
-				image_b=shot
+		if short_ci and case in ["A_specialized","B_full_shader","A_repeat"]:
+			for capture in range(2):
+				await game.get_tree().process_frame
+				await RenderingServer.frame_post_draw
+				var shot := vp.get_texture().get_image()
+				var key := "%s_%d" % [case,capture]
+				shots[key]=shot
+				if not shot_dir.is_empty():
+					shot.save_png(shot_dir.path_join(key+".png"))
 		var intervals:=PackedFloat64Array()
 		var cpu:=PackedFloat64Array()
 		var gpu:=PackedFloat64Array()
@@ -167,10 +172,16 @@ func run(game: Node3D, short_ci: bool=false) -> Dictionary:
 	if short_ci and ui_layer != null:
 		ui_layer.show()
 	if short_ci:
-		var parity: bool = image_a!=null and image_b!=null and image_a.get_size()==image_b.get_size() and image_a.get_data()==image_b.get_data()
+		var aa:=_pixel_diff(shots.get("A_specialized_0"),shots.get("A_specialized_1"))
+		var bb:=_pixel_diff(shots.get("B_full_shader_0"),shots.get("B_full_shader_1"))
+		var aba:=_pixel_diff(shots.get("A_specialized_1"),shots.get("A_repeat_1"))
+		var ab:=_pixel_diff(shots.get("A_specialized_1"),shots.get("B_full_shader_1"))
+		report["pixel_diffs"]={"same_a":aa,"same_b":bb,"repeat_a":aba,"cross_shader":ab}
+		print("TF_PIXEL_DIAGNOSTICS ",JSON.stringify(report["pixel_diffs"]))
+		var parity: bool = aa.exact and bb.exact and aba.exact and ab.exact
 		report["pixel_exact"]=parity
 		if not parity:
-			err="procedural pixel parity failed"
+			err="capture unstable or procedural pixel parity failed"
 		else:
 			print("TF_RECOVERY_PIXEL_EXACT")
 	report["focus_false_frames"]=focus_false_frames
@@ -190,3 +201,26 @@ func run(game: Node3D, short_ci: bool=false) -> Dictionary:
 	report["ok"]=err.is_empty() and report["restored"] and report["cases"].size()==9
 	report["reason"]=err
 	return report
+
+static func _pixel_diff(a: Image, b: Image) -> Dictionary:
+	if a==null or b==null or a.get_size()!=b.get_size():
+		return {"exact":false,"reason":"missing/mismatched image"}
+	var x:=a.duplicate() as Image
+	var y:=b.duplicate() as Image
+	x.convert(Image.FORMAT_RGBA8)
+	y.convert(Image.FORMAT_RGBA8)
+	var ax:=x.get_data()
+	var by:=y.get_data()
+	var changed:=0
+	var peak:=0
+	var sum:=0
+	for i in range(0,ax.size(),4):
+		var different:=false
+		for c in range(4):
+			var delta:=absi(int(ax[i+c])-int(by[i+c]))
+			peak=maxi(peak,delta)
+			sum+=delta
+			different=different or delta!=0
+		if different:
+			changed+=1
+	return {"exact":a.get_data()==b.get_data(),"changed_pixels":changed,"total_pixels":ax.size()/4,"max_rgba8_delta":peak,"mean_rgba8_delta":float(sum)/ax.size()}
