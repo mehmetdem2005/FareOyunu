@@ -322,8 +322,13 @@ uniform sampler2DArray tf_biome_albedo_height : source_color, filter_linear_mipm
 uniform sampler2DArray tf_biome_normal_roughness : filter_linear_mipmap, repeat_enable;
 uniform float tf_biome_relief : hint_range(0.0,0.20,0.005) = 0.035;
 uniform int tf_biome_debug = 0;
+// Source physical dimensions (X and Y); runtime must bind verified metadata.
+uniform vec2 tf_biome_meters_0=vec2(2.0);
+uniform vec2 tf_biome_meters_1=vec2(2.51);
+uniform vec2 tf_biome_meters_2=vec2(2.0);
+uniform vec2 tf_biome_meters_3=vec2(2.38);
 
-void tf_biome_sample(int layer, float meters, vec2 pos, vec2 dx, vec2 dy, vec3 tangent_view, out vec4 ah, out vec4 nr) {
+void tf_biome_sample(int layer, vec2 meters, vec2 pos, vec2 dx, vec2 dy, vec3 tangent_view, out vec4 ah, out vec4 nr) {
 	vec2 uv = pos/meters;
 	vec2 gx = dx/meters;
 	vec2 gy = dy/meters;
@@ -529,7 +534,7 @@ void fragment() {
 		float w=blend_weights[id];
 		// Only skip mathematically zero weight. No distance or quality reduction.
 		if (w>0.0) {
-			float meters=id==0?2.6:(id==1?3.1:(id==2?1.8:5.0));
+			vec2 meters=id==0?tf_biome_meters_0:(id==1?tf_biome_meters_1:(id==2?tf_biome_meters_2:tf_biome_meters_3));
 			vec4 a;
 			vec4 n;
 			tf_biome_sample(id,meters,pos,dx,dy,tangent_view,a,n);
@@ -540,7 +545,7 @@ void fragment() {
 	vec2 xy=nr.rg*2.0-1.0;
 	xy*=inversesqrt(max(1.0,dot(xy,xy)));
 	vec3 normal_detail=vec3(xy,sqrt(max(0.0,1.0-dot(xy,xy))));
-	ALBEDO=ah.rgb*mix(0.82,1.12,variation);
+	ALBEDO=ah.rgb;
 	ROUGHNESS=clamp(nr.a,0.0,1.0);
 	SPECULAR=0.5;
 	NORMAL_MAP=normal_detail*0.5+0.5;

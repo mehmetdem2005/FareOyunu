@@ -1,0 +1,80 @@
+name: TerraForge source scale incremental patch
+on:
+  push:
+    branches: [integration/terraforge-unified]
+    paths: [".github/workflows/terraforge-source-scale-patch.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  patch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: TerraForge-Unified-PBR-FullWorld
+          run-id: 46430349532
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/base-project
+      - uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.8-rc1
+          export-templates: false
+          name: godot
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers
+      - name: Apply only changed files and verify immutable source data
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/base-project"
+          src=tools/terrain3d_runtime
+          patch="$RUNNER_TEMP/overwrite-patch"
+          mkdir -p "$patch/shaders"
+          test -f "$p/project.godot"
+          (cd "$p"; find world materials addons -type f -print0 | sort -z | xargs -0 sha256sum) > "$RUNNER_TEMP/immutable.sha256"
+          for rel in terrain_runtime.gd play.gd regression_probe.gd shaders/world_surface_biome_pbr_direct_rf.gdshader; do
+            cp "$src/$rel" "$patch/$rel"
+            cp "$patch/$rel" "$p/$rel"
+          done
+          (cd "$p"; sha256sum -c "$RUNNER_TEMP/immutable.sha256" >/dev/null)
+          python3 - "$p" "$patch" <<'PY'
+          import json,pathlib,sys,hashlib
+          p,patch=map(pathlib.Path,sys.argv[1:])
+          expected={"soil/dirt":2.0,"vegetation/grass_ground":2.51,"coast/damp_beach_sand":2.0,"rock/rock_face":2.38}
+          for material,value in expected.items():
+              m=json.loads((p/"materials/library"/material/"original_sources.json").read_text())
+              assert all(abs(x-value)<1e-5 for x in m["source_dimensions_m"][:2])
+          entries=[{"path":str(x.relative_to(patch)),"sha256":hashlib.sha256(x.read_bytes()).hexdigest()} for x in sorted(patch.rglob("*")) if x.is_file()]
+          (patch/"TF_UPDATE_MANIFEST.json").write_text(json.dumps({"base_run":46430349532,"base_artifact":15384399011,"base_commit":"8bd11e22b3cf3a68736e3d9e34ef9be8b0fa8f8a","files":entries},indent=2))
+          PY
+          printf '%s\n' 'Godot kapali iken ZIP icerigini mevcut proje.godot dosyasinin bulundugu klasore cikart. Mevcut dosyalari degistir. world, materials, addons ve kayitlar degismez. Taban: CI 46430349532.' > "$patch/TF_GUNCELLEME.txt"
+      - name: Real Vulkan runtime and physical-scale regression
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/base-project"
+          export VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
+          test -s "$VK_DRIVER_FILES"
+          godot --headless --path "$p" --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/patch-import.log"
+          TF_BIOME_PIXEL_DIR="$RUNNER_TEMP/biome-pixels" timeout 240s xvfb-run -a godot --path "$p" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --resolution 960x540 res://play.tscn -- --tf-regression-ci 2>&1 | tee "$RUNNER_TEMP/patch-world.log"
+          grep -q 'TF_BIOME_SOURCE_SCALE_OK materials=4' "$RUNNER_TEMP/patch-world.log"
+          grep -q 'TF_BIOME_OK materials=4 arrays=2 levels=88 exact_ci=true' "$RUNNER_TEMP/patch-world.log"
+          grep -q 'TF_BIOME_CHANNEL_PIXELS_OK modes=4 repeat=true' "$RUNNER_TEMP/patch-world.log"
+          grep -q 'TF_REGRESSION_OK cases=7 restored=true functional_only=true' "$RUNNER_TEMP/patch-world.log"
+          grep -q '"regions_checked":64' "$RUNNER_TEMP/patch-world.log"
+          if grep -Eqi 'SCRIPT ERROR:|Parse Error:|TF_BIOME_FAIL|TF_DIRECT_RF_FAIL|TF_REGRESSION_FAIL|Shader compilation failed|Index p_mipmap.*out of bounds' "$RUNNER_TEMP/patch-import.log" "$RUNNER_TEMP/patch-world.log"; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TerraForge-Overwrite-SourceScale
+          path: ${{ runner.temp }}/overwrite-patch/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: source-scale-evidence
+          path: |
+            ${{ runner.temp }}/patch-*.log
+            ${{ runner.temp }}/biome-pixels/*.png

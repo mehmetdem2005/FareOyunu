@@ -400,6 +400,7 @@ static func read_source_png(kind: String) -> Image:
 # Two RGBA8 arrays carry four authored 1K chains each; preserve all 11 mip levels.
 const BIOME_MATERIALS=["soil/dirt","vegetation/grass_ground","coast/damp_beach_sand","rock/rock_face"]
 var biome_arrays: Array[Texture2DArray]=[]
+var biome_source_meters: Array[Vector2]=[]
 func load_default_biome_pbr() -> Error:
 	var material: Object=terrain.get("material")
 	var next: Array[Texture2DArray]=[]
@@ -424,7 +425,31 @@ func load_default_biome_pbr() -> Error:
 					push_error("TF_BIOME_FAIL exact mip readback "+kind)
 					return ERR_FILE_CORRUPT
 		next.append(array_tex)
+	var dimensions: Array[Vector2]=[]
+	for folder: String in BIOME_MATERIALS:
+		var path: String="res://materials/library/"+folder+"/original_sources.json"
+		var meta: Variant=JSON.parse_string(FileAccess.get_file_as_string(path))
+		if not meta is Dictionary or str(meta.get("source_id",""))!=folder.get_file():
+			push_error("TF_BIOME_FAIL source metadata "+path)
+			return ERR_FILE_CORRUPT
+		var dims: Variant=meta.get("source_dimensions_m")
+		if not dims is Array or dims.size()<2:
+			push_error("TF_BIOME_FAIL missing physical dimensions "+path)
+			return ERR_FILE_CORRUPT
+		var xy:=Vector2(float(dims[0]),float(dims[1]))
+		if not xy.is_finite() or xy.x<=0.0 or xy.y<=0.0:
+			return ERR_FILE_CORRUPT
+		dimensions.append(xy)
+	biome_source_meters=dimensions
 	biome_arrays=next
+	for i in range(4):
+		var key: String="tf_biome_meters_"+str(i)
+		material.call("set_shader_param",key,dimensions[i])
+		var actual: Variant=material.call("get_shader_param",key)
+		if not actual is Vector2 or not actual.is_equal_approx(dimensions[i]):
+			push_error("TF_BIOME_FAIL physical scale binding "+key)
+			return ERR_UNCONFIGURED
+	print("TF_BIOME_SOURCE_SCALE_OK materials=4 meters=",dimensions)
 	material.call("set_shader_param","tf_biome_albedo_height",next[0])
 	material.call("set_shader_param","tf_biome_normal_roughness",next[1])
 	material.call("set_shader_param","tf_biome_relief",0.035)

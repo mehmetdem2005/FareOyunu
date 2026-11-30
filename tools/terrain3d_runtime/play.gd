@@ -353,7 +353,7 @@ func request_load() -> void:
 	phases["manifest_and_spawn_setup"] = manifest_us
 	phases["direct_rf_validation_total"] = rf_wall_us
 	recorder.event("direct_rf_validation",rf_check)
-	recorder.event("normal_play_shader",{"variant":"biome_pbr_direct_rf","sha256":FileAccess.get_sha256("res://shaders/world_surface_biome_pbr_direct_rf.gdshader"),"fixture_only":true,"materials":Runtime.BIOME_MATERIALS,"channels":["albedo","normal","roughness","height"],"relief":0.035})
+	recorder.event("normal_play_shader",{"variant":"biome_pbr_direct_rf","sha256":FileAccess.get_sha256("res://shaders/world_surface_biome_pbr_direct_rf.gdshader"),"fixture_only":true,"materials":Runtime.BIOME_MATERIALS,"source_dimensions_m":next.biome_source_meters.map(func(v: Vector2): return [v.x,v.y]),"channels":["albedo","normal","roughness","height"],"relief":0.035})
 	# CPU wall-clock calls, not GPU completion timestamps. Recorded once, not per frame.
 	recorder.event("startup_phases_us",phases)
 	recorder.event("startup_io",backend.startup_io)

@@ -4,7 +4,7 @@ extends RefCounted
 const OLD_SHADER=preload("res://shaders/world_surface_reference_direct_rf.gdshader")
 const NEW_SHADER=preload("res://shaders/world_surface_direct_rf.gdshader")
 const BIOME_SHADER=preload("res://shaders/world_surface_biome_pbr_direct_rf.gdshader")
-const BIOME_PARAMS=["tf_biome_albedo_height","tf_biome_normal_roughness","tf_biome_relief","tf_biome_debug"]
+const BIOME_PARAMS=["tf_biome_albedo_height","tf_biome_normal_roughness","tf_biome_relief","tf_biome_debug","tf_biome_meters_0","tf_biome_meters_1","tf_biome_meters_2","tf_biome_meters_3"]
 const SETTINGS=["ground_level","region_blend","flat_terrain_normals","textures_enabled","blend_sharpness","auto_slope","auto_height_reduction","auto_base_texture","auto_overlay_texture","far_exact_texture_skip","far_texture_skip_start_m","soil_tex","rock_tex","sand_tex","grass_tex"]
 const PBR=["tf_pbr_preview_slot","tf_active_material_count","tf_control_paint_enabled","tf_pbr_debug_channel","tf_pbr_relief","tf_triplanar_enabled","tf_exact_pbr_skip","tf_relief_far_start","tf_relief_footprint_fade"]
 var running:=false
@@ -34,7 +34,7 @@ func _switch(material: Object, shader: Shader, saved: Dictionary) -> bool:
 	if shader==BIOME_SHADER:
 		for key in BIOME_PARAMS:
 			material.call("set_shader_param",key,saved[key])
-		for key in ["tf_biome_albedo_height","tf_biome_normal_roughness"]:
+		for key in BIOME_PARAMS:
 			if material.call("get_shader_param",key)!=saved[key]:
 				return false
 	# Validate identity and all four procedural samplers after native rebind.
@@ -92,6 +92,7 @@ func run(game: Node3D, short_ci: bool=false) -> Dictionary:
 	RenderingServer.viewport_set_measure_render_time(rid,true)
 	var report: Dictionary={"schema":1,"build":"TF_UNIFIED_BIOME_PBR_V1","engine":Engine.get_version_info(),"renderer":RenderingServer.get_current_rendering_method(),"driver":RenderingServer.get_current_rendering_driver_name(),"gpu":RenderingServer.get_video_adapter_name(),"gpu_api":RenderingServer.get_video_adapter_api_version(),"os":OS.get_name(),"device":OS.get_model_name(),"frame_pacing_setting":ProjectSettings.get_setting("display/window/frame_pacing/android/enable_frame_pacing"),"swappy_mode_setting":ProjectSettings.get_setting("display/window/frame_pacing/android/swappy_mode"),"vsync_actual":original_vsync,"fps_cap":original_fps,"refresh_hz":DisplayServer.screen_get_refresh_rate(),"viewport":[original_size.x,original_size.y],"camera":str(original_pose),"player":str(original_player),"camera_far":original_far,"regions":region_count,"spacing":terrain.get("vertex_spacing"),"lods":terrain.get("mesh_lods"),"mesh_size":terrain.get("mesh_size"),"world_manifest_sha256":FileAccess.get_sha256("res://world/world.json"),"old_shader_sha256":FileAccess.get_sha256("res://shaders/world_surface_reference_direct_rf.gdshader"),"new_shader_sha256":FileAccess.get_sha256("res://shaders/world_surface_direct_rf.gdshader"),"cases":[],"ok":false,"ci_functional_only":short_ci}
 	report["normal_shader"]="biome_pbr_direct_rf"
+	report["source_dimensions_m"]=game.backend.biome_source_meters.map(func(v: Vector2): return [v.x,v.y])
 	report["biome_shader_sha256"]=FileAccess.get_sha256("res://shaders/world_surface_biome_pbr_direct_rf.gdshader")
 	var err: String=""
 	# A/B/A distinguishes shader cost from time drift; low-resolution and hidden
