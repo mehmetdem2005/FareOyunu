@@ -309,18 +309,25 @@ func _ci_editor_brush_smoke() -> void:
     _material_browser.tabs.current_tab=0
     _material_popup.hide()
     print("NATIVE_EDITOR_MATERIAL_POPUP_OK size=",_material_popup.size," screen=",tf_screen)
+    if not await _ci_material_sphere(_active,native_material,native_assets):
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: isolated sphere")
+        get_tree().quit(1)
+        return
+
 
 
     _material_browser.triplanar_box.button_pressed=true
+    if bool(native_material.call("get_shader_param","tf_triplanar_enabled")):
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: triplanar draft mutated terrain")
+        get_tree().quit(1)
+        return
+    _set_triplanar(true)
     if not bool(native_material.call("get_shader_param","tf_triplanar_enabled")):
-        push_error("NATIVE_EDITOR_BRUSH_FAIL: triplanar UI on")
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: triplanar commit")
         get_tree().quit(1)
         return
     _material_browser.triplanar_box.button_pressed=false
-    if bool(native_material.call("get_shader_param","tf_triplanar_enabled")):
-        push_error("NATIVE_EDITOR_BRUSH_FAIL: triplanar UI off")
-        get_tree().quit(1)
-        return
+    _set_triplanar(false)
     print("NATIVE_EDITOR_TRIPLANAR_UI_OK")
     if not await _ci_pbr_skip_pixels(_active,native_material):
         push_error("NATIVE_EDITOR_BRUSH_FAIL: exact PBR skip pixel parity")
@@ -2153,4 +2160,40 @@ func _ci_auto_paint_live(terrain: Node3D) -> bool:
     _tool_select.select(0)
     if good:
         print("NATIVE_EDITOR_AUTO_PAINT_LIVE_OK rule_snapshot=true release=true undo=true")
+    return good
+
+func _ci_material_sphere(terrain: Node3D, material: Object, assets: Object) -> bool:
+    var browser=_material_browser
+    var before_count:=int(assets.call("get_texture_count"))
+    var before_slot:=int(material.call("get_shader_param","tf_pbr_preview_slot"))
+    var before_relief:=float(material.call("get_shader_param","tf_pbr_relief"))
+    browser.open_sphere()
+    var studio=browser.studio
+    if studio.packed.size()!=2 or studio.viewport.world_3d==terrain.get_world_3d():
+        return false
+    browser.channel_select.select(2)
+    browser.refresh_sphere()
+    studio.set_value("use_normal",true)
+    for frame in range(5):
+        studio.redraw()
+        await RenderingServer.frame_post_draw
+    var a: Image=studio.viewport.get_texture().get_image()
+    browser.map_boxes["normal"].button_pressed=false
+    for frame in range(5):
+        studio.redraw()
+        await RenderingServer.frame_post_draw
+    var b: Image=studio.viewport.get_texture().get_image()
+    var good:=a!=null and b!=null and a.get_data()!=b.get_data() and not browser.draft_can_apply()
+    good=good and int(assets.call("get_texture_count"))==before_count and int(material.call("get_shader_param","tf_pbr_preview_slot"))==before_slot and float(material.call("get_shader_param","tf_pbr_relief"))==before_relief
+    var output:=OS.get_environment("TF_MATERIAL_UI_DIR")
+    if good and not output.is_empty():
+        DirAccess.make_dir_recursive_absolute(output)
+        a.save_png(output.path_join("sphere_normal_on.png"))
+        b.save_png(output.path_join("sphere_normal_off.png"))
+    browser._reset_maps()
+    browser.channel_select.select(0)
+    browser.refresh_sphere()
+    browser.clear_preview()
+    if good:
+        print("NATIVE_EDITOR_SPHERE_OK isolated=true normal_toggle_pixels=true draft_guard=true")
     return good

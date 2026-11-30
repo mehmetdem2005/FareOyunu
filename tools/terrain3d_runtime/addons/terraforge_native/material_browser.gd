@@ -24,6 +24,14 @@ var auto_min_slope: SpinBox
 var auto_max_slope: SpinBox
 var auto_preserve: CheckBox
 var paint_radius: SpinBox
+const SphereStudio=preload("res://addons/terraforge_native/material_sphere.gd")
+var studio: VBoxContainer
+var map_boxes: Dictionary={}
+var map_labels: Dictionary={}
+var advanced: Dictionary={}
+var tint_button: ColorPickerButton
+var draft_id: String=""
+var sphere_open:=false
 signal apply_requested(category: String,id: String,meters: float,depth: float,rough: float)
 signal clear_requested
 signal channel_requested(channel: int,relief: float)
@@ -51,10 +59,19 @@ func _ready() -> void:
 	heading.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	header.add_child(heading)
 	_button(header,"Kapat",func(): close_requested.emit())
+	var workspace:=HBoxContainer.new()
+	workspace.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	add_child(workspace)
+	studio=SphereStudio.new()
+	studio.size_flags_stretch_ratio=.8
+	workspace.add_child(studio)
 	tabs=TabContainer.new()
 	tabs.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	tabs.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	add_child(tabs)
+	tabs.size_flags_stretch_ratio=1.2
+	workspace.add_child(tabs)
+	resized.connect(func(): studio.visible=size.x>=440 or tabs.current_tab==1)
+	tabs.tab_changed.connect(func(_tab: int): studio.visible=size.x>=440 or tabs.current_tab==1)
 	var library:=_page("Katalog")
 	var settings:=_page("Doku")
 	var paint:=_page("Boya")
@@ -81,23 +98,25 @@ func _ready() -> void:
 	detail=_note(library,"Materyal seç.")
 	_button(library,"Doku ayarlarına geç",func(): tabs.current_tab=1)
 	_button(library,"Boyamaya geç",func(): tabs.current_tab=2)
-	_note(settings,"2. Doku genişliği, kabartı ve pürüzlülüğü ayarla. Önizle / Uygula seçili materyalin bütün kullanım yerlerini günceller.")
+	_note(settings,"2. Küre üzerinde taslağı düzenle. Arazi yalnız açıkça uygula veya boyamayı başlat ile değişir.")
 	meters_box=_number(settings,"Doku genişliği (m)",0.02,200.0,0.02,2.0,"Bir doku tekrarının gerçek dünya genişliği. Küçük değer = daha sık tekrar.")
 	depth_box=_number(settings,"Normal şiddeti",0.0,2.0,0.05,1.0,"Işıkla görünen yüzey girinti çıkıntıları; geometri değişmez.")
 	rough_box=_number(settings,"Pürüzlülük farkı",-1.0,1.0,0.05,0.0,"Negatif daha parlak; pozitif daha mat.")
 	relief_box=_number(settings,"Kabartı (parallax)",0.0,0.05,0.001,0.015,"Görsel derinlik; tüm PBR materyalleri için ortak shader ayarı.")
 	channel_select=OptionButton.new()
-	for title: String in ["PBR (ışıklı)","Albedo (renk)","Normal","Roughness (pürüzlülük)","Height (derinlik)"]:
+	for title: String in ["PBR (ışıklı)","Albedo (renk)","Normal","Roughness (pürüzlülük)","Height (derinlik)","AO","Metallic"]:
 		channel_select.add_item(title)
 	settings.add_child(channel_select)
-	channel_select.item_selected.connect(func(_index: int): channel_requested.emit(channel_select.selected,relief_box.value))
-	relief_box.value_changed.connect(func(_value: float): channel_requested.emit(channel_select.selected,relief_box.value))
+	channel_select.item_selected.connect(func(_index: int): refresh_sphere())
+	for field: SpinBox in [meters_box,depth_box,rough_box,relief_box]:
+		field.value_changed.connect(func(_v: float): refresh_sphere())
+	_build_maps(settings)
 	triplanar_box=CheckBox.new()
 	triplanar_box.text="Dik yamaç kaplaması"
 	triplanar_box.tooltip_text="Triplanar: arazi genelinde ortak ayar; ilave GPU örnekleri kullanabilir."
-	triplanar_box.toggled.connect(func(enabled: bool): triplanar_requested.emit(enabled))
+	# Terrain-wide projection is committed only on apply.
 	settings.add_child(triplanar_box)
-	_button(settings,"Önizle / Uygula",_emit_apply)
+	_button(settings,"Araziye uygula / önizle",_emit_apply)
 	_button(settings,"Önizlemeyi kapat",func(): clear_requested.emit())
 	_button(settings,"Inspector: yüklü materyal",func(): inspect_requested.emit())
 	_note(settings,"Inspector yalnız yüklü Terrain3DTextureAsset kaynağını açar. Ölçek, normal ve roughness için bu paneli kullan. Slot ID ve doku dosyalarını değiştirme.")
@@ -216,11 +235,15 @@ func select_material(index: int) -> void:
 		return
 	material_select.select(index)
 	_selected=entries[index].duplicate(true)
+	if draft_id!=selected_id():
+		draft_id=selected_id()
+		_reset_maps()
 	meters_box.value=float(_selected.get("scale_m",2.0)) if _selected.get("scale_m")!=null else 2.0
 	depth_box.value=1.0
 	rough_box.value=0.0
 	reload_preview()
 	selected_changed.emit()
+	refresh_sphere()
 
 func reload_preview() -> void:
 	if _selected.is_empty() or category_select.selected<0:
@@ -228,7 +251,10 @@ func reload_preview() -> void:
 	var category:=category_select.selected
 	preview.texture=null
 	var id:=str(_selected["id"])
-	var path:=ROOT.path_join(str(categories[category]["id"])).path_join(id).path_join("preview.png")
+	var folder:=ROOT.path_join(str(categories[category]["id"])).path_join(id)
+	var path:=folder.path_join("preview.png")
+	if sphere_open:
+		studio.load_catalog(folder)
 	# Only decode one small preview. No full GPU array or downloads.
 	if FileAccess.file_exists(path):
 		var source:=ResourceLoader.load(path,"Texture2D",ResourceLoader.CACHE_MODE_IGNORE) as Texture2D
@@ -245,5 +271,114 @@ func selected_id() -> String:
 	return str(_selected.get("id",""))
 
 func clear_preview() -> void:
+	sphere_open=false
+	studio.set_open(false)
 	if is_instance_valid(preview):
 		preview.texture=null
+
+func _build_maps(parent: Control) -> void:
+	_note(parent,"Haritalar | Kürede aç/kapat ve dosya seç. Gelişmiş taslak henüz araziye aktarılamaz.")
+	for key: String in SphereStudio.CHANNELS:
+		var row:=VBoxContainer.new()
+		parent.add_child(row)
+		var toggle:=CheckBox.new()
+		toggle.text=key.capitalize()
+		toggle.button_pressed=key in ["albedo","normal","roughness","height"]
+		row.add_child(toggle)
+		map_boxes[key]=toggle
+		var source:=_note(row,"Katalog" if toggle.button_pressed else "Harita yok / sabit")
+		map_labels[key]=source
+		toggle.toggled.connect(func(on: bool): studio.set_value("use_"+key,on))
+		var buttons:=HBoxContainer.new()
+		row.add_child(buttons)
+		_button(buttons,"Dosya seç",func(): _choose_map(key))
+		_button(buttons,"Sıfırla",func():
+			studio.reset_map(key)
+			source.text="Katalog" if key in ["albedo","normal","roughness","height"] else "Harita yok / sabit")
+	for spec: Array in [["angle","UV döndürme (°)",-180,180,1,0],["offset_x","UV kaydırma X",-2,2,.01,0],["offset_y","UV kaydırma Y",-2,2,.01,0],["rough_multiplier","Roughness çarpanı",0,2,.05,1],["ao_strength","AO gücü",0,1,.05,1],["metallic_strength","Metallic gücü",0,1,.05,0],["detail_strength","Detailing gücü",0,1,.05,0],["detail_tiling","Detailing tekrar",1,32,.25,4]]:
+		var field:=_number(parent,str(spec[1]),float(spec[2]),float(spec[3]),float(spec[4]),float(spec[5]),"Küre taslağı")
+		advanced[spec[0]]=field
+		field.value_changed.connect(func(_v: float): refresh_sphere())
+	for key: String in ["flip_green","invert_height"]:
+		var toggle:=CheckBox.new()
+		toggle.text="Normal Y ters çevir" if key=="flip_green" else "Height ters çevir"
+		parent.add_child(toggle)
+		advanced[key]=toggle
+		toggle.toggled.connect(func(_v: bool): refresh_sphere())
+	tint_button=ColorPickerButton.new()
+	tint_button.color=Color.WHITE
+	tint_button.edit_alpha=false
+	parent.add_child(tint_button)
+	tint_button.color_changed.connect(func(_v: Color): refresh_sphere())
+	_button(parent,"Gelişmiş taslağı sıfırla",_reset_maps)
+
+func _choose_map(key: String) -> void:
+	var dialog:=FileDialog.new()
+	dialog.file_mode=FileDialog.FILE_MODE_OPEN_FILE
+	dialog.access=FileDialog.ACCESS_FILESYSTEM
+	dialog.filters=PackedStringArray(["*.png,*.jpg,*.jpeg,*.webp,*.tga,*.exr ; Görsel"])
+	add_child(dialog)
+	dialog.file_selected.connect(func(path: String):
+		var error: String=studio.set_map(key,path)
+		if error.is_empty():
+			map_labels[key].text=path.get_file()
+			map_boxes[key].button_pressed=true
+		else:
+			loaded_label.text=error
+		dialog.queue_free())
+	dialog.canceled.connect(dialog.queue_free)
+	dialog.popup_centered_ratio(.8)
+
+func _reset_maps() -> void:
+	if advanced.is_empty():
+		return
+	studio.reset_maps()
+	for key: String in SphereStudio.CHANNELS:
+		map_boxes[key].set_pressed_no_signal(key in ["albedo","normal","roughness","height"])
+		map_labels[key].text="Katalog" if key in ["albedo","normal","roughness","height"] else "Harita yok / sabit"
+	for key in advanced:
+		var field: Control=advanced[key]
+		if field is CheckBox:
+			field.set_pressed_no_signal(false)
+		else:
+			field.set_value_no_signal(1.0 if key in ["rough_multiplier","ao_strength"] else (4.0 if key=="detail_tiling" else 0.0))
+	tint_button.color=Color.WHITE
+	refresh_sphere()
+
+func refresh_sphere() -> void:
+	if not is_instance_valid(studio) or meters_box==null or channel_select==null or advanced.is_empty() or tint_button==null:
+		return
+	studio.set_value("tiling",2.0/maxf(meters_box.value,.02))
+	studio.set_value("normal_strength",depth_box.value)
+	studio.set_value("rough_offset",rough_box.value)
+	studio.set_value("height_strength",relief_box.value)
+	studio.set_value("channel",channel_select.selected)
+	for key: String in ["rough_multiplier","ao_strength","metallic_strength","detail_strength","detail_tiling"]:
+		studio.set_value(key,advanced[key].value)
+	studio.set_value("angle",deg_to_rad(advanced["angle"].value))
+	studio.set_value("offset",Vector2(advanced["offset_x"].value,advanced["offset_y"].value))
+	studio.set_value("flip_green",advanced["flip_green"].button_pressed)
+	studio.set_value("invert_height",advanced["invert_height"].button_pressed)
+	studio.set_value("tint",tint_button.color)
+
+func open_sphere() -> void:
+	sphere_open=true
+	studio.set_open(true)
+	if not _selected.is_empty():
+		studio.load_catalog(ROOT.path_join(selected_category()).path_join(selected_id()))
+	refresh_sphere()
+
+func draft_can_apply() -> bool:
+	if not studio.custom.is_empty() or tint_button.color!=Color.WHITE:
+		return false
+	for key: String in SphereStudio.CHANNELS:
+		if map_boxes[key].button_pressed!=(key in ["albedo","normal","roughness","height"]):
+			return false
+	for key in advanced:
+		var field: Control=advanced[key]
+		if field is CheckBox:
+			if field.button_pressed:
+				return false
+		elif not is_equal_approx(field.value,1.0 if key in ["rough_multiplier","ao_strength"] else (4.0 if key=="detail_tiling" else 0.0)):
+			return false
+	return true

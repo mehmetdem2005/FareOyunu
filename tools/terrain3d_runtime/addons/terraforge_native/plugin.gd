@@ -170,8 +170,8 @@ func _enter_tree() -> void:
     material_margin.add_child(_material_browser)
     _material_browser.apply_requested.connect(_apply_material_preview)
     _material_browser.clear_requested.connect(_clear_material_preview)
-    _material_browser.channel_requested.connect(_set_material_preview_channel)
-    _material_browser.triplanar_requested.connect(_set_triplanar)
+    # Draft channel edits only affect isolated sphere.
+    # Terrain triplanar changes only on explicit apply.
     _material_browser.paint_requested.connect(_start_material_paint)
     _material_browser.inspect_requested.connect(_inspect_material_asset)
     _material_browser.close_requested.connect(_material_popup.hide)
@@ -403,13 +403,17 @@ func _apply_material_preview(category: String,id: String,meters: float,depth: fl
         _material_browser.detail.text="Önce araziyi seç ve fırça işlemini bitir."
         _material_browser.loaded_label.text=_material_browser.detail.text
         return false
+    if not _material_browser.draft_can_apply():
+        _material_browser.loaded_label.text="Gelişmiş taslak yalnız kürede; araziye aktarım henüz yok. Sıfırla veya taslağı koru."
+        return false
     var result: String=preload("res://addons/terraforge_native/material_slot.gd").apply(_active,category,id,meters,depth,rough)
     if not result.is_empty():
         _material_browser.loaded_label.text=result
         _material_browser.detail.text=result
         return false
     _paint_slot=int(_active.get("material").call("get_shader_param","tf_pbr_preview_slot"))
-    _set_material_preview_channel(_material_browser.channel_select.selected,_material_browser.relief_box.value)
+    _set_material_preview_channel(0,_material_browser.relief_box.value)
+    _set_triplanar(_material_browser.triplanar_box.button_pressed)
     _refresh_material_slots()
     _material_browser.loaded_label.text="Uygulandı: "+id+" | Önizleme açık"
     return true
@@ -457,6 +461,7 @@ func _show_material_browser() -> void:
         _refresh_material_slots()
     var screen_size: Vector2i=get_editor_interface().get_base_control().get_window().size
     _material_popup.popup_centered(_material_browser.popup_dimensions(screen_size))
+    _material_browser.open_sphere()
 
 func _find_catalog_asset() -> Object:
     if not is_instance_valid(_active):
@@ -492,6 +497,7 @@ func _sync_catalog_asset() -> void:
         _material_browser.meters_box.set_value_no_signal(2.0/maxf(float(asset.call("get_uv_scale")),0.001))
         _material_browser.depth_box.set_value_no_signal(float(asset.call("get_normal_depth")))
         _material_browser.rough_box.set_value_no_signal(float(asset.call("get_roughness")))
+    _material_browser.refresh_sphere()
     _refresh_material_slots()
 
 func _select_loaded_material(slot: int) -> void:
