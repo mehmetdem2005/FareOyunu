@@ -11,7 +11,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        godot: ["4.7.2", "4.8-rc1"]
+        include:
+          - {godot: "4.7.2", mode: normal}
+          - {godot: "4.8-rc1", mode: normal}
+          - {godot: "4.7.2", mode: stationary}
+          - {godot: "4.7.2", mode: no_collision}
+          - {godot: "4.7.2", mode: single_thread}
     steps:
       - uses: actions/checkout@v4
       - uses: solarlabyrinth/action-setup-godot@v3
@@ -30,7 +35,7 @@ jobs:
           mv "$RUNNER_TEMP/godot-bin/Godot_v4.7.2-stable_linux.x86_64" "$RUNNER_TEMP/godot-bin/godot"
           chmod +x "$RUNNER_TEMP/godot-bin/godot"
           echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
-      - run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers gdb
       - name: Download official binary
         run: |
           set -euo pipefail
@@ -50,16 +55,25 @@ jobs:
           grep -q STOCK_SIZE_OK "$RUNNER_TEMP/smoke.log"
           timeout 180s xvfb-run -a godot --path "$p" --script res://bake_mountain.gd --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/bake.log"
           grep -q STOCK_MOUNTAIN_BAKED "$RUNNER_TEMP/bake.log"
-          STOCK_BENCH_CI=1 timeout 90s xvfb-run -a godot --path "$p" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/benchmark.log"
+          export STOCK_BENCH_CI=1 STOCK_BENCH_MODE="${{ matrix.mode }}"
+          if [ "$STOCK_BENCH_MODE" = single_thread ]; then export LP_NUM_THREADS=1; fi
+          # Capture the first fault directly, before Godot crash-handler runs.
+          set +e
+          timeout 150s xvfb-run -a gdb -q -batch -ex "set pagination off" -ex "handle SIGSEGV stop print nopass" -ex "handle SIGABRT stop print nopass" -ex run -ex "info threads" -ex "bt" -ex "thread apply all bt 8" -ex "info sharedlibrary" --args "$(command -v godot)" --path "$p" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/benchmark.log"
+          rc=${PIPESTATUS[0]}
+          set -e
+          test "$rc" = 0
+          if grep -Eq "received signal SIG(SEGV|ABRT)|Program terminated with signal" "$RUNNER_TEMP/benchmark.log"; then exit 1; fi
           grep -q STOCK_BENCH_REPORT "$RUNNER_TEMP/benchmark.log"
           if grep -Eqi 'SCRIPT ERROR:|Parse Error:|STOCK_SMOKE_FAIL|STOCK_MOUNTAIN_FAIL|STOCK_BENCH_FAIL|Index p_mipmap.*out of bounds|Shader compilation failed|switching to OpenGL' "$RUNNER_TEMP/"{import,smoke,bake,benchmark}.log; then exit 1; fi
           rm -rf "$p/.godot" "$p/terrain_data" "$p/smoke.gd" "$p/smoke.gd.uid" "$p/bake_mountain.gd" "$p/bake_mountain.gd.uid"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Terrain3D-stock-logs-${{ matrix.godot }}
+          name: Terrain3D-stock-logs-${{ matrix.godot }}-${{ matrix.mode }}
           path: ${{ runner.temp }}/*.log
       - uses: actions/upload-artifact@v4
+        if: matrix.mode == 'normal'
         with:
           name: Terrain3D-Stock-Mobile-${{ matrix.godot }}
           path: ${{ runner.temp }}/project

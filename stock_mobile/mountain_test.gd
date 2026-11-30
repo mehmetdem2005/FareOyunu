@@ -26,6 +26,8 @@ var report_path:=""
 var fixture: Dictionary={}
 var ci:=false
 var ci_done:=false
+var diagnostic_mode:="normal"
+var route_seconds:=TEST_SECONDS
 var duration:=TEST_SECONDS
 var warmup:=WARMUP
 var frame_count:=0
@@ -42,8 +44,11 @@ func _ready() -> void:
 	Engine.max_fps=60
 	ci=OS.get_environment("STOCK_BENCH_CI")=="1"
 	if ci:
-		duration=5.0
+		duration=12.0
 		warmup=3.0
+		diagnostic_mode=OS.get_environment("STOCK_BENCH_MODE")
+		if diagnostic_mode not in ["normal","stationary","no_collision","single_thread"]:
+			diagnostic_mode="normal"
 	var decoded: Variant=JSON.parse_string(FileAccess.get_file_as_string(DIR.path_join("manifest.json")))
 	if not decoded is Dictionary:
 		push_error("STOCK_BENCH_FAIL missing world")
@@ -58,7 +63,7 @@ func _ready() -> void:
 	terrain.vertex_spacing=.25
 	terrain.mesh_size=48
 	terrain.mesh_lods=7
-	terrain.collision_mode=1
+	terrain.collision_mode=0 if ci and diagnostic_mode=="no_collision" else 1
 	terrain.free_editor_textures=false
 	terrain.data_directory=DIR
 	add_child(terrain)
@@ -146,7 +151,7 @@ func start() -> void:
 	warmup_frames=0
 	actual_warmup_s=0.0
 	last_tick=start_clock
-	print("STOCK_BENCH_START warmup=",warmup," duration=",duration)
+	print("STOCK_BENCH_START warmup=",warmup," duration=",duration," mode=",diagnostic_mode," collision=",terrain.collision_mode," route_seconds=",route_seconds)
 	start_button.disabled=true
 	stop_button.disabled=false
 	copy_button.disabled=true
@@ -188,7 +193,9 @@ func _process(_delta: float) -> void:
 				seconds.append({"t_s":elapsed,"fps":1000.0*second_frames/second_elapsed,"draws":draws,"primitives":primitives,"process_ms":Performance.get_monitor(Performance.TIME_PROCESS)*1000.0,"physics_ms":Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.0})
 				second_elapsed=0.0
 				second_frames=0
-			_camera_at(clampf(elapsed/duration,0.0,1.0))
+			# CI traverses the same route at the same speed as the device test.
+			if diagnostic_mode!="stationary":
+				_camera_at(clampf(elapsed/route_seconds,0.0,1.0))
 			if elapsed>=duration:
 				finish()
 			else:
@@ -218,7 +225,7 @@ func finish() -> void:
 	var slow_sum:=0.0
 	for i in range(sorted.size()-slow_n,sorted.size()):
 		slow_sum+=sorted[i]
-	var p: Dictionary={"schema":"stock-mountain-v1","complete":measure_clock!=0 and elapsed>=duration,"warmup_s":warmup,"actual_warmup_s":actual_warmup_s,"warmup_frames":warmup_frames,"target_duration_s":duration,"measured_s":sum_ms/1000.0,"frames":frame_count,"avg_fps":1000.0*frame_count/sum_ms,"mean_ms":sum_ms/frame_count,"p50_ms":_percentile(sorted,.5),"p95_ms":_percentile(sorted,.95),"p99_ms":_percentile(sorted,.99),"max_ms":worst,"one_percent_low_fps":1000.0*slow_n/maxf(slow_sum,.001),"frames_over_33ms":drops33,"frames_over_50ms":drops50,"frames_over_100ms":drops100,"draw_calls_peak_sampled":max_draws,"primitives_peak_sampled":max_primitives,"load_us":load_us,"world":fixture,"godot":Engine.get_version_info(),"device":OS.get_model_name(),"gpu":RenderingServer.get_video_adapter_name(),"renderer":RenderingServer.get_current_rendering_method(),"viewport_size":[get_viewport().size.x,get_viewport().size.y],"scale_3d":get_viewport().scaling_3d_scale,"fps_cap":Engine.max_fps,"mesh_size":terrain.mesh_size,"mesh_lods":terrain.mesh_lods,"collision_mode":terrain.collision_mode,"texture_materials":0,"frame_ms":frames,"per_second":seconds,"ci_software":ci}
+	var p: Dictionary={"schema":"stock-mountain-v1","complete":measure_clock!=0 and elapsed>=duration,"warmup_s":warmup,"actual_warmup_s":actual_warmup_s,"warmup_frames":warmup_frames,"target_duration_s":duration,"measured_s":sum_ms/1000.0,"frames":frame_count,"avg_fps":1000.0*frame_count/sum_ms,"mean_ms":sum_ms/frame_count,"p50_ms":_percentile(sorted,.5),"p95_ms":_percentile(sorted,.95),"p99_ms":_percentile(sorted,.99),"max_ms":worst,"one_percent_low_fps":1000.0*slow_n/maxf(slow_sum,.001),"frames_over_33ms":drops33,"frames_over_50ms":drops50,"frames_over_100ms":drops100,"draw_calls_peak_sampled":max_draws,"primitives_peak_sampled":max_primitives,"load_us":load_us,"world":fixture,"godot":Engine.get_version_info(),"device":OS.get_model_name(),"gpu":RenderingServer.get_video_adapter_name(),"renderer":RenderingServer.get_current_rendering_method(),"viewport_size":[get_viewport().size.x,get_viewport().size.y],"scale_3d":get_viewport().scaling_3d_scale,"fps_cap":Engine.max_fps,"mesh_size":terrain.mesh_size,"mesh_lods":terrain.mesh_lods,"collision_mode":terrain.collision_mode,"texture_materials":0,"frame_ms":frames,"per_second":seconds,"ci_software":ci,"diagnostic_mode":diagnostic_mode,"route_seconds":route_seconds}
 	report_text=JSON.stringify(p)
 	report_path="user://Terrain3D_Mountain_"+str(Time.get_unix_time_from_system()).replace(".","_")+".json"
 	var file:=FileAccess.open(report_path,FileAccess.WRITE)
