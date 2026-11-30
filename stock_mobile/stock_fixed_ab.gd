@@ -49,7 +49,12 @@ func run() -> void:
 		{"id":"A_full_fast","mesh":48,"lod":7,"scale":1.0,"visible":true,"collision":1,"shader":"fast"},
 		{"id":"B_full_original_guard","mesh":48,"lod":7,"scale":1.0,"visible":true,"collision":1,"shader":"original"},
 		{"id":"C_lightweight","mesh":48,"lod":7,"scale":1.0,"visible":true,"collision":1,"shader":"light"},
-		{"id":"M_mobile","mesh":48,"lod":7,"scale":1.0,"visible":true,"collision":1,"shader":"mobile"},
+		{"id":"M_mobile_v1","mesh":48,"lod":7,"scale":1.0,"visible":true,"collision":1,"shader":"mobile_v1"},
+		{"id":"N_mobile_v2","mesh":48,"lod":7,"scale":1.0,"visible":true,"collision":1,"shader":"mobile"},
+		{"id":"O_single_v2","mesh":48,"lod":7,"scale":1.0,"visible":true,"collision":1,"shader":"single"},
+		{"id":"P_mobile32","mesh":32,"lod":8,"scale":1.0,"visible":true,"collision":1,"shader":"mobile"},
+		{"id":"Q_mobile16","mesh":16,"lod":9,"scale":1.0,"visible":true,"collision":1,"shader":"mobile"},
+		{"id":"N_mobile_repeat","mesh":48,"lod":7,"scale":1.0,"visible":true,"collision":1,"shader":"mobile"},
 		{"id":"A_repeat","mesh":48,"lod":7,"scale":1.0,"visible":true,"collision":1,"shader":"fast"},
 		{"id":"D_mesh32_lod8","mesh":32,"lod":8,"scale":1.0,"visible":true,"collision":1,"shader":"fast"},
 		{"id":"E_mesh16_lod9","mesh":16,"lod":9,"scale":1.0,"visible":true,"collision":1,"shader":"fast"},
@@ -59,14 +64,16 @@ func run() -> void:
 		{"id":"A_final","mesh":48,"lod":7,"scale":1.0,"visible":true,"collision":1,"shader":"fast"}
 	]
 	var failure: String=""
+	var reference_image: Image
+	var visual_checks: Array[Dictionary]=[]
 	for c in cases:
 		t.visible=true
 		t.mesh_size=int(c.mesh)
 		t.mesh_lods=int(c.lod)
 		t.collision_mode=int(c.collision)
 		vp.scaling_3d_scale=float(c.scale)
-		if c.shader=="mobile":
-			var m: Dictionary=MobileProfile.apply(t)
+		if c.shader in ["mobile","mobile_v1","single"]:
+			var m: Dictionary=MobileProfile.apply(t,"v1" if c.shader=="mobile_v1" else ("single" if c.shader=="single" else "v2"))
 			if not m.get("ok",false):
 				failure="mobile profile "+str(m)
 				break
@@ -87,12 +94,34 @@ func run() -> void:
 				break
 		t.visible=bool(c.visible)
 		host.camera.global_transform=pose
-		host.status.text="Teşhis: "+str(c.id)+" / 11"
+		host.status.text="Teşhis: "+str(c.id)+" / "+str(cases.size())
 		var warm:=Time.get_ticks_usec()
 		var n:=0
 		while Time.get_ticks_usec()-warm<(1000000 if ci else 2500000) or n<8:
 			await host.get_tree().process_frame
 			n+=1
+		if ci and c.id in ["M_mobile_v1","N_mobile_v2","O_single_v2","N_mobile_repeat"]:
+			await RenderingServer.frame_post_draw
+			var im: Image=vp.get_texture().get_image()
+			im.convert(Image.FORMAT_RGB8)
+			# Exclude the HUD/joystick band; same fixed camera and actual rendered pixels.
+			var crop: Image=im.get_region(Rect2i(Vector2i(im.get_width()/2,im.get_height()/3),Vector2i(im.get_width()/2,im.get_height()*2/3)))
+			if c.id=="M_mobile_v1":
+				reference_image=crop
+			elif reference_image!=null and reference_image.get_size()==crop.get_size():
+				var aa:=reference_image.get_data()
+				var bb:=crop.get_data()
+				var total:=0
+				var peak:=0
+				var above:=0
+				for k in range(aa.size()):
+					var d:=absi(int(aa[k])-int(bb[k]))
+					total+=d
+					peak=maxi(peak,d)
+					above+=int(d>3)
+				var vis: Dictionary={"case":c.id,"mean_rgb_byte_delta":float(total)/maxi(aa.size(),1),"max_rgb_byte_delta":peak,"channels_above_3":above,"channels":aa.size()}
+				visual_checks.append(vis)
+				print("STOCK_V2_VISUAL ",JSON.stringify(vis))
 		var frame: Array[float]=[]
 		var cpu: Array[float]=[]
 		var gpu: Array[float]=[]
@@ -129,14 +158,14 @@ func run() -> void:
 	host.yaw=saved_yaw
 	host.pitch=saved_pitch
 	RenderingServer.viewport_set_measure_render_time(rid,false)
-	var payload: Dictionary={"schema":"stock-fixed-ab-v1","cases":results,"complete":results.size()==cases.size() and failure.is_empty(),"failure":failure,"device":OS.get_model_name(),"gpu":RenderingServer.get_video_adapter_name(),"godot":Engine.get_version_info(),"viewport":[vp.size.x,vp.size.y],"camera_position":[pose.origin.x,pose.origin.y,pose.origin.z],"world":host.fixture,"ci_software":ci}
+	var payload: Dictionary={"schema":"stock-fixed-ab-v1","cases":results,"visual_checks":visual_checks,"complete":results.size()==cases.size() and failure.is_empty(),"failure":failure,"device":OS.get_model_name(),"gpu":RenderingServer.get_video_adapter_name(),"godot":Engine.get_version_info(),"viewport":[vp.size.x,vp.size.y],"camera_position":[pose.origin.x,pose.origin.y,pose.origin.z],"world":host.fixture,"ci_software":ci}
 	host.report_text=JSON.stringify(payload)
 	var path: String="user://Terrain3D_AB_"+str(Time.get_unix_time_from_system()).replace(".","_")+".json"
 	var file:=FileAccess.open(path,FileAccess.WRITE)
 	if file!=null:
 		file.store_string(host.report_text)
 		file.close()
-	host.status.text="Teşhis tamam: "+str(results.size())+"/11 · JSON kopyala"
+	host.status.text="Teşhis tamam: "+str(results.size())+"/"+str(cases.size())+" · JSON kopyala"
 	host.start_button.disabled=false
 	host.profile_choice.disabled=false
 	host.diagnostic_button.disabled=false

@@ -69,11 +69,12 @@ jobs:
           grep -q STOCK_VALLEY_BAKED "$RUNNER_TEMP/valley-bake.log"
           STOCK_WALK_CI=1 timeout 150s xvfb-run -a godot --path "$p" res://valley_walk.tscn --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/walk.log"
           grep -q "STOCK_WALK_INPUT_OK true" "$RUNNER_TEMP/walk.log"
-          grep -q "STOCK_MOBILE_DEFAULT_OK mobile_safe_v1" "$RUNNER_TEMP/walk.log"
+          grep -q "STOCK_MOBILE_DEFAULT_OK mobile_safe_v2" "$RUNNER_TEMP/walk.log"
           grep -q STOCK_BENCH_REPORT "$RUNNER_TEMP/walk.log"
           if [ "${{ matrix.godot }}" = "4.8-rc1" ] && [ "${{ matrix.mode }}" = "normal" ]; then
             STOCK_WALK_DIAG_CI=1 timeout 240s xvfb-run -a godot --path "$p" res://valley_walk.tscn --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/fixed-ab.log"
-            grep -q "STOCK_DIAG_DONE cases=11 saved=true complete=true" "$RUNNER_TEMP/fixed-ab.log"
+            grep -q "STOCK_DIAG_DONE cases=16 saved=true complete=true" "$RUNNER_TEMP/fixed-ab.log"
+            test "$(grep -c STOCK_V2_VISUAL "$RUNNER_TEMP/fixed-ab.log")" = 3
             if grep -Eqi 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|Index p_mipmap.*out of bounds' "$RUNNER_TEMP/fixed-ab.log"; then exit 1; fi
           fi
           if grep -Eqi 'SCRIPT ERROR:|Parse Error:|STOCK_SMOKE_FAIL|STOCK_MOUNTAIN_FAIL|STOCK_BENCH_FAIL|Index p_mipmap.*out of bounds|Shader compilation failed|switching to OpenGL' "$RUNNER_TEMP/"{import,smoke,bake,benchmark,valley-bake,walk}.log; then exit 1; fi

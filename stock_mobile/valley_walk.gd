@@ -149,7 +149,7 @@ func _build_ui() -> void:
 	stop_button.disabled=true
 	copy_button.disabled=true
 	profile_choice=OptionButton.new()
-	for label in ["Mobil · 48 / 7 (varsayılan)","Masaüstü · referans","Mobil · 16 / 9 LOD deneyi","Mobil · arazi çizimi yok","Mobil · fizik yok"]:
+	for label in ["Mobil V2 · 48 / 7 (varsayılan)","Masaüstü · referans","Mobil V2 · 16 / 9 LOD deneyi","Mobil · arazi çizimi yok","Mobil · fizik yok","Mobil V1 · referans","Mobil V2 · 32 / 8","Mobil V2 · tek malzeme"]:
 		profile_choice.add_item(label)
 	v.add_child(profile_choice)
 	profile_choice.item_selected.connect(_profile_changed)
@@ -186,9 +186,9 @@ func _profile_changed(index: int) -> void:
 	profile=index
 	terrain.visible=index!=3
 	terrain.collision_mode=0 if index==4 else 1
-	terrain.mesh_size=16 if index==2 else 48
-	terrain.mesh_lods=9 if index==2 else 7
-	shader_guard=BoundsGuard.apply(terrain.material,terrain.data.get_region_count(),true) if index==1 else MobileProfile.apply(terrain)
+	terrain.mesh_size=16 if index==2 else (32 if index==6 else 48)
+	terrain.mesh_lods=9 if index==2 else (8 if index==6 else 7)
+	shader_guard=BoundsGuard.apply(terrain.material,terrain.data.get_region_count(),true) if index==1 else MobileProfile.apply(terrain,"v1" if index==5 else ("single" if index==7 else "v2"))
 	if not shader_guard.get("ok",false):
 		push_error("STOCK_BENCH_FAIL profile shader")
 	_spawn()
@@ -260,6 +260,7 @@ func _ci_touch_test() -> void:
 func start() -> void:
 	if running or (diagnostic!=null and diagnostic.active):
 		return
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),true)
 	frames.clear()
 	seconds.clear()
 	moved_m=0.0
@@ -329,7 +330,7 @@ func _process(_delta: float) -> void:
 				var primitives:=int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 				max_draws=maxi(max_draws,draws)
 				max_primitives=maxi(max_primitives,primitives)
-				seconds.append({"t_s":elapsed,"fps":1000.0*second_frames/second_elapsed,"draws":draws,"primitives":primitives,"process_ms":Performance.get_monitor(Performance.TIME_PROCESS)*1000.0,"physics_ms":Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.0})
+				seconds.append({"t_s":elapsed,"fps":1000.0*second_frames/second_elapsed,"draws":draws,"primitives":primitives,"process_ms":Performance.get_monitor(Performance.TIME_PROCESS)*1000.0,"physics_ms":Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.0,"render_cpu_ms":RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid()),"render_gpu_ms":RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())})
 				second_elapsed=0.0
 				second_frames=0
 			# Manual touch input stays active throughout the measurement.
@@ -348,6 +349,7 @@ func finish() -> void:
 	if not running:
 		return
 	running=false
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),false)
 	start_button.disabled=false
 	stop_button.disabled=true
 	profile_choice.disabled=false
