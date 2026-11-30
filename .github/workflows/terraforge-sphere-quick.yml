@@ -1,0 +1,101 @@
+name: TerraForge sphere quick render gate
+on:
+  push:
+    branches: [integration/terraforge-unified]
+    paths: [".github/workflows/terraforge-sphere-quick.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sphere:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: TF-FullWorld-FastNormal
+          run-id: 46401989092
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/reference
+      - uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.8-rc1
+          export-templates: false
+          name: godot
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers
+      - name: Isolated actual sphere from integration branch
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/sphere"
+          mkdir -p "$p/addons/terraforge_native" "$p/materials/library/coast" "$RUNNER_TEMP/sphere-pixels"
+          cp tools/terrain3d_runtime/addons/terraforge_native/material_sphere.gd{,shader} "$p/addons/terraforge_native/"
+          cp -a "$RUNNER_TEMP/reference/materials/library/coast/damp_beach_sand" "$p/materials/library/coast/"
+          printf '[application]\nconfig/name="Sphere regression"\n[rendering]\nrenderer/rendering_method="mobile"\nrenderer/rendering_method.mobile="mobile"\n' > "$p/project.godot"
+          cat > "$p/probe.gd" <<'GD'
+          extends SceneTree
+          const Studio=preload("res://addons/terraforge_native/material_sphere.gd")
+          func _initialize() -> void:
+              call_deferred("run")
+          func fail(reason: String) -> void:
+              push_error("TF_SPHERE_QUICK_FAIL "+reason)
+              quit(1)
+          func capture(studio: VBoxContainer) -> Image:
+              for i in range(8):
+                  await process_frame
+                  studio.redraw()
+                  await RenderingServer.frame_post_draw
+              return studio.viewport.get_texture().get_image()
+          func run() -> void:
+              if RenderingServer.get_current_rendering_method()!="mobile" or RenderingServer.get_current_rendering_driver_name()!="vulkan":
+                  fail("renderer")
+                  return
+              var studio=Studio.new()
+              root.add_child(studio)
+              studio.size=Vector2(320,320)
+              studio.set_open(true)
+              if not studio.load_catalog("res://materials/library/coast/damp_beach_sand"):
+                  fail("catalog")
+                  return
+              studio.set_value("channel",2)
+              studio.set_value("use_normal",true)
+              var a: Image=await capture(studio)
+              studio.set_value("use_normal",false)
+              var b: Image=await capture(studio)
+              studio.set_value("use_normal",true)
+              var c: Image=await capture(studio)
+              if a==null or b==null or c==null or a.is_empty() or b.is_empty() or c.is_empty():
+                  fail("missing images")
+                  return
+              var out:=OS.get_environment("TF_SPHERE_OUT")
+              a.save_png(out.path_join("normal_on.png"))
+              b.save_png(out.path_join("normal_off.png"))
+              c.save_png(out.path_join("normal_repeat.png"))
+              var changed: bool=a.get_data()!=b.get_data()
+              var repeat: bool=a.get_data()==c.get_data()
+              print("TF_SPHERE_QUICK_DIAG changed=",changed," repeat=",repeat," size=",a.get_size()," viewport=",studio.viewport.size)
+              if not changed or not repeat or a.get_size()!=Vector2i(256,256):
+                  fail("pixel gate")
+                  return
+              studio.set_open(false)
+              if studio.viewport.render_target_update_mode!=SubViewport.UPDATE_DISABLED:
+                  fail("close")
+                  return
+              print("TF_SPHERE_QUICK_OK actual_catalog=true normal_pixels=true repeat=true close=true")
+              quit(0)
+          GD
+          export VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
+          test -s "$VK_DRIVER_FILES"
+          TF_SPHERE_OUT="$RUNNER_TEMP/sphere-pixels" timeout 90s xvfb-run -a godot --path "$p" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --resolution 640x480 --script res://probe.gd 2>&1 | tee "$RUNNER_TEMP/sphere-quick.log"
+          grep -q 'TF_SPHERE_QUICK_OK' "$RUNNER_TEMP/sphere-quick.log"
+          if grep -Eqi 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|Index p_mipmap.*out of bounds|TF_SPHERE_QUICK_FAIL' "$RUNNER_TEMP/sphere-quick.log"; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sphere-quick-evidence
+          path: |
+            ${{ runner.temp }}/sphere-quick.log
+            ${{ runner.temp }}/sphere-pixels/*.png
