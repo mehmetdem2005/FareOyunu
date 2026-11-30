@@ -286,6 +286,30 @@ func _ci_editor_brush_smoke() -> void:
         get_tree().quit(1)
         return
     print("NATIVE_EDITOR_MATERIAL_WORKSPACE_OK tabs=3 landscape=true portrait=true slot_sync=true direct_paint=true sculpt_restore=true inspector_target=true")
+    # Actual popup sizing/layout, not only the pure dimension helper.
+    _show_material_browser()
+    for frame in range(3):
+        await RenderingServer.frame_post_draw
+    var tf_screen: Vector2i=get_editor_interface().get_base_control().get_window().size
+    if not _material_popup.visible or _material_popup.size.x>tf_screen.x or _material_popup.size.y>tf_screen.y or _material_browser.tabs.size.y<=0:
+        push_error("NATIVE_EDITOR_BRUSH_FAIL: material popup actual bounds")
+        get_tree().quit(1)
+        return
+    var tf_ui_dir:=OS.get_environment("TF_MATERIAL_UI_DIR")
+    if not tf_ui_dir.is_empty():
+        DirAccess.make_dir_recursive_absolute(tf_ui_dir)
+    for tf_tab in range(3):
+        _material_browser.tabs.current_tab=tf_tab
+        for frame in range(3):
+            await RenderingServer.frame_post_draw
+        if not tf_ui_dir.is_empty():
+            var tf_ui_img:=_material_popup.get_texture().get_image()
+            if tf_ui_img!=null and not tf_ui_img.is_empty():
+                tf_ui_img.save_png(tf_ui_dir.path_join("material_tab_%d.png"%tf_tab))
+    _material_browser.tabs.current_tab=0
+    _material_popup.hide()
+    print("NATIVE_EDITOR_MATERIAL_POPUP_OK size=",_material_popup.size," screen=",tf_screen)
+
 
     _material_browser.triplanar_box.button_pressed=true
     if not bool(native_material.call("get_shader_param","tf_triplanar_enabled")):

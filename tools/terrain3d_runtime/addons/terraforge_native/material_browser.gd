@@ -65,7 +65,7 @@ func _ready() -> void:
 	library.add_child(slots)
 	slots.item_selected.connect(func(index: int):
 		var id:=slots.get_item_id(index)
-		if id>=0:
+		if index>0 and id>=0:
 			slot_requested.emit(id))
 	category_select=OptionButton.new()
 	category_select.fit_to_longest_item=false
@@ -187,7 +187,8 @@ func select_catalog_id(id: String) -> bool:
 
 func set_loaded_slots(names: Array[String],selected: int) -> void:
 	slots.clear()
-	slots.add_item("Yüklü materyaller: %d / 6"%names.size(),-1)
+	slots.add_item("Yüklü materyaller: %d / 6"%names.size(),999)
+	slots.set_item_disabled(0,true)
 	for i in range(names.size()):
 		slots.add_item("%d | %s"%[i+1,names[i]],i)
 	slots.select(selected+1 if selected>=0 and selected<names.size() else 0)

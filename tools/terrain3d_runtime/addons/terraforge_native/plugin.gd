@@ -34,6 +34,7 @@ var _material_popup: PopupPanel
 var _material_browser: VBoxContainer
 var _sculpt_radius:=8.0
 var _paint_radius:=2.0
+var _material_reload_settings:=true
 var _status: Label
 var _stats_label: Label
 var _tool_select: OptionButton
@@ -431,6 +432,9 @@ func _clear_material_preview() -> void:
     _material_browser.loaded_label.text="Önizleme kapalı; arazi boyaması değişmedi."
 
 func _show_material_browser() -> void:
+    if _brush.advanced_busy():
+        _set_status("Arazi işlemi sürüyor; bitince materyal panelini aç.")
+        return
     _finish_stroke()
     _toggle_brush(false)
     _popup.hide()
@@ -446,7 +450,11 @@ func _show_material_browser() -> void:
     _material_browser.triplanar_box.set_pressed_no_signal(enabled)
     _material_browser.paint_radius.set_value_no_signal(_paint_radius)
     _material_browser.reload_preview()
-    _refresh_material_slots()
+    if _material_reload_settings:
+        _sync_catalog_asset()
+        _material_reload_settings=false
+    else:
+        _refresh_material_slots()
     var screen_size: Vector2i=get_editor_interface().get_base_control().get_window().size
     _material_popup.popup_centered(_material_browser.popup_dimensions(screen_size))
 
@@ -497,6 +505,8 @@ func _select_loaded_material(slot: int) -> void:
         _material_browser.select_catalog_id(str(asset.call("get_asset_name")).trim_prefix("TF:"))
 
 func _inspect_material_asset() -> void:
+    if _brush.advanced_busy():
+        return
     var asset: Object=_find_catalog_asset()
     if asset==null:
         _material_browser.loaded_label.text="Önce Önizle / Uygula ile materyali yükle."
@@ -504,6 +514,7 @@ func _inspect_material_asset() -> void:
     _finish_stroke()
     _toggle_brush(false)
     _material_popup.hide()
+    _material_reload_settings=true
     get_editor_interface().inspect_object(asset,"",true)
 
 func _start_material_paint(rule_mode: bool) -> bool:
@@ -911,6 +922,7 @@ func _set_active(node: Node3D) -> void:
     _active = node
     _paint_history.reset()
     _paint_slot=-1
+    _material_reload_settings=true
     _brush.attach(node)
     if is_instance_valid(node) and str(node.get("data_directory")).is_empty():
         if not _ensure_data_directory(node):
