@@ -1,4 +1,4 @@
-name: Terrain3D optimized PBR phone package
+name: Terrain3D optimized PBR V2 phone package
 on:
   push:
     branches: [terrain3d/native-mobile]
@@ -49,6 +49,6 @@ jobs:
           path: ${{ runner.temp }}/optimized-*.log
       - uses: actions/upload-artifact@v4
         with:
-          name: Terrain3D-optimized-PBR-160m-phone
+          name: Terrain3D-optimized-PBR-V2-160m-phone
           path: project
           include-hidden-files: true

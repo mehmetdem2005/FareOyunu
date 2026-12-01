@@ -2,6 +2,8 @@ extends "res://native_walk.gd"
 const General=preload("res://optimized_general.gdshader")
 const SinglePBR=preload("res://optimized_single.gdshader")
 const ConstantPBR=preload("res://optimized_constant.gdshader")
+const FlatCoefficients=preload("res://optimized_flat_coefficients.gdshader")
+var use_flat_coefficients:=true
 var watched_assets: Terrain3DAssets
 var installed_shader: Shader
 var optimized_path:="general"
@@ -16,6 +18,7 @@ func _ready() -> void:
 	terrain.set_meta("stock_native_mode",3)
 	profile_choice.set_item_text(0,"Mobil optimize PBR · 160 m / 4 LOD")
 	_install_optimized(true)
+	_button(render_button.get_parent(),"PBR: yeni / önceki",_toggle_coefficients)
 	if OS.get_environment("STOCK_OPTIMIZED_SMOKE")=="1":
 		_smoke.call_deferred()
 
@@ -52,15 +55,21 @@ func _install_optimized(specialize: bool) -> void:
 			selected=SinglePBR
 			optimized_path="single_pbr"
 			if _constant_texture(asset.albedo_texture) and _constant_texture(asset.normal_texture):
-				selected=ConstantPBR
+				selected=FlatCoefficients if use_flat_coefficients else ConstantPBR
 				optimized_path="constant_pbr"
 	_render_shader(selected)
 	installed_shader=terrain.material.shader_override
 	optimized_active=true
 	_watch_assets()
 	shader_guard={"ok":true,"profile":"optimized_"+optimized_path,"shader_sha256":selected.code.sha256_text()}
-	status.text="Mobil optimize PBR · "+optimized_path+" · 160 m / 4 LOD"
+	status.text="Mobil optimize PBR · "+optimized_path+(" / flat coeff" if use_flat_coefficients and optimized_path=="constant_pbr" else "")+" · 160 m / 4 LOD"
 	print("STOCK_OPTIMIZED_PATH ",optimized_path)
+
+func _toggle_coefficients() -> void:
+	if native_active or running or diagnostic.active:
+		return
+	use_flat_coefficients=not use_flat_coefficients
+	_install_optimized(true)
 
 func _assets_changed() -> void:
 	# Fail safe immediately on edits, even on a replacement one-slot texture.
@@ -90,7 +99,7 @@ func _smoke() -> void:
 		get_tree().quit(1)
 		return
 	# Compile the general and real-texture single variants once for packaging.
-	for selected in [General,SinglePBR]:
+	for selected in [General,SinglePBR,ConstantPBR]:
 		_render_shader(selected)
 		await _settle()
 	_install_optimized(true)
