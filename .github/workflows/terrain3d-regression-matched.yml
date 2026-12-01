@@ -49,12 +49,22 @@ jobs:
           p=pathlib.Path(__import__('os').environ['RUNNER_TEMP'])/'terrain.zip'
           assert hashlib.sha256(p.read_bytes()).hexdigest()=='51b78bc758f5759cbc8eaaab14e5cf4e8661717e265fdd760f5abf945f15b243'
           with zipfile.ZipFile(p) as z:
-              for name in z.namelist():
-                  if '/addons/terrain_3d/bin/' in name and name.endswith('.so'):
+              roots=[name[:-len('terrain.gdextension')] for name in z.namelist() if name.endswith('addons/terrain_3d/terrain.gdextension')]
+              assert len(roots)==1, roots
+              prefix=roots[0]
+              print('STOCK_OFFICIAL_ARCHIVE_ROOT',repr(prefix))
+              required=['libterrain.linux.debug.x86_64.so','libterrain.linux.release.x86_64.so','libterrain.android.debug.arm64.so','libterrain.android.release.arm64.so']
+              existing=set(z.namelist())
+              for filename in required:
+                  assert prefix+'bin/'+filename in existing, (filename,[n for n in existing if n.startswith(prefix+'bin/')])
+              for name in sorted(existing):
+                  if name.startswith(prefix+'bin/') and name.endswith('.so'):
                       dest=pathlib.Path('official-bin')/pathlib.Path(name).name
                       dest.parent.mkdir(exist_ok=True)
                       dest.write_bytes(z.read(name))
-          assert any(pathlib.Path('official-bin').glob('*linux*debug*x86_64.so'))
+                      print('STOCK_OFFICIAL_BINARY',dest.name,hashlib.sha256(dest.read_bytes()).hexdigest())
+          for filename in required:
+              assert (pathlib.Path('official-bin')/filename).is_file(),filename
           PY
           cp stock_mobile/pipeline_walk.gd source/
           rm -rf source/.godot
@@ -69,6 +79,11 @@ jobs:
           (cd source && find valley_data -type f -print0 | sort -z | xargs -0 sha256sum) > "$RUNNER_TEMP/world.sha256"
           for variant in official47 official48 native48 official47repeat; do
             (cd "$RUNNER_TEMP/compare/$variant" && sha256sum -c "$RUNNER_TEMP/world.sha256")
+            if [[ "$variant" == official* ]]; then
+              for lib in official-bin/*.so; do
+                cmp "$lib" "$RUNNER_TEMP/compare/$variant/addons/terrain_3d/bin/$(basename "$lib")"
+              done
+            fi
           done
       - name: Run paired engine comparison on one runner
         run: |
