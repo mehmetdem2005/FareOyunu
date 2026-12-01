@@ -1,0 +1,56 @@
+name: Terrain3D alternative baked quadtree architecture
+on:
+  push:
+    branches: [terrain3d/native-mobile]
+    paths:
+      - 'stock_mobile/baked_quadtree.*'
+      - 'stock_mobile/architecture_walk.*'
+      - '.github/workflows/terrain3d-architecture.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  architecture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46655153907
+          name: Terrain3D-native-reuse-v6
+          path: project
+      - uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.8-rc1
+          export-templates: false
+          name: godot
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers
+      - name: Compare native clipmap and baked quadtree
+        run: |
+          set -euo pipefail
+          p="$PWD/project"
+          cp stock_mobile/baked_quadtree.{gd,gdshader} stock_mobile/architecture_walk.{gd,tscn} "$p/"
+          sed -i 's@res://reuse_walk.tscn@res://architecture_walk.tscn@' "$p/project.godot"
+          export VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
+          export LIBGL_ALWAYS_SOFTWARE=1
+          timeout 120s xvfb-run -a godot --path "$p" --editor --import --quit --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/architecture-import.log"
+          STOCK_ARCH_CI=1 timeout 600s xvfb-run -a godot --path "$p" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/architecture-ab.log"
+          grep -q 'STOCK_ARCH_DONE cases=6 complete=true saved=true' "$RUNNER_TEMP/architecture-ab.log"
+          test "$(grep -c 'STOCK_ARCH_VISUAL {' "$RUNNER_TEMP/architecture-ab.log")" = 10
+          if grep -Eqi 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|STOCK_BENCH_FAIL|switching to OpenGL' "$RUNNER_TEMP"/architecture-*.log; then exit 1; fi
+          rm -rf "$p/.godot/editor" "$p/.godot/shader_cache"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: architecture-logs-and-views
+          path: |
+            ${{ runner.temp }}/architecture-*.log
+            project/architecture_evidence/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Terrain3D-native-architecture-v1
+          path: project
+          include-hidden-files: true
