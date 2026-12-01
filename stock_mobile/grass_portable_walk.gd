@@ -41,7 +41,12 @@ func _ready() -> void:
 	codec_button=_button(render_button.get_parent(),"Ham dokuya geç",_toggle_codec)
 	cap_button=_button(render_button.get_parent(),"FPS sınırını kaldır",_toggle_cap)
 	if not _install():
-		_fail("no valid portable texture set")
+		# The original grass project stays available if packaged texture data
+		# is incomplete or invalid. No attempt to upload unsupported codecs.
+		status.text="PBR verisi okunamadı; güvenli temel arazi. Eski Grass sahnesini aç."
+		push_error("STOCK_PORTABLE_FAIL no valid portable texture set")
+		if OS.get_environment("STOCK_PORTABLE_SMOKE")=="1":
+			get_tree().quit(1)
 		return
 	if OS.get_environment("STOCK_PORTABLE_SMOKE")=="1":
 		_smoke.call_deferred()
@@ -71,6 +76,10 @@ func _load_set(codec: String) -> Dictionary:
 		var path:=ROOT+codec+"_"+key+".res"
 		if not ResourceLoader.exists(path):
 			return {}
+		# Reuse current GPU texture on material changes, not a new upload.
+		if codec==selected_codec and maps.has(key) and is_instance_valid(maps[key]):
+			result[key]=maps[key]
+			continue
 		var im:=ResourceLoader.load(path,"Image",ResourceLoader.CACHE_MODE_IGNORE) as Image
 		if im==null or im.is_empty() or im.get_size()!=Vector2i(1024,1024) or not im.has_mipmaps():
 			return {}
@@ -88,7 +97,11 @@ func _load_set(codec: String) -> Dictionary:
 	return result
 
 func _install() -> bool:
-	var candidates: Array[String]=["raw"] if prefer_raw else ["astc","etc2","raw"]
+	var candidates: Array[String]=[]
+	if not prefer_raw:
+		candidates.append("astc")
+		candidates.append("etc2")
+	candidates.append("raw")
 	var next: Dictionary={}
 	for codec in candidates:
 		if not manifest.get("formats",[]).has(codec) or not _supported(codec):
@@ -126,14 +139,16 @@ func _toggle_material() -> void:
 		return
 	albedo_only=not albedo_only
 	if not _install():
-		_fail("material switch")
+		albedo_only=not albedo_only
+		status.text="Malzeme değiştirilemedi; önceki geçerli malzeme korunuyor."
 
 func _toggle_codec() -> void:
 	if _busy():
 		return
 	prefer_raw=not prefer_raw
 	if not _install():
-		_fail("codec switch")
+		prefer_raw=not prefer_raw
+		status.text="Doku formatı değiştirilemedi; önceki geçerli malzeme korunuyor."
 
 func _toggle_cap() -> void:
 	if _busy():
