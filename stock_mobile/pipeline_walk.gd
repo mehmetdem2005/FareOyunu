@@ -40,7 +40,10 @@ func run_pipeline() -> void:
 	var saved_panel:=panel.visible
 	var saved_stick: bool=stick.visible
 	_profile_changed(0)
-	terrain.set_meta("stock_native_mode",2)
+	# Mode zero is upstream clipmap behavior in the patched library.
+	var mode_text:=OS.get_environment("STOCK_REGRESSION_NATIVE_MODE")
+	var compare_mode:=2 if mode_text.is_empty() else int(mode_text)
+	terrain.set_meta("stock_native_mode",compare_mode)
 	terrain.mesh_size=48
 	terrain.mesh_lods=7
 	var cases: Array[Dictionary]=[
@@ -88,6 +91,8 @@ func run_pipeline() -> void:
 			var im:=await _image()
 			if c.id=="A_original_cap60":
 				reference=im
+				if test_ci and OS.get_environment("STOCK_REGRESSION_VARIANT")!="":
+					im.save_png("res://regression_reference.png")
 			else:
 				var check:=_diff(reference,im)
 				repeat_checks.append(check)
@@ -129,10 +134,11 @@ func run_pipeline() -> void:
 				_pose(280+8*sin(elapsed*.35),55+elapsed*6,PI+.18*sin(elapsed*.45))
 		var mean: float=diagnostic._avg(fr)
 		var row: Dictionary=c.duplicate()
-		row.merge({"fps":1000.0/mean,"mean_ms":mean,"p95_ms":diagnostic._p95(fr),"max_ms":fr.max(),"gpu_ms":diagnostic._avg(gp),"gpu_n":gp.size(),"render_cpu_ms":diagnostic._avg(cp),"cpu_n":cp.size(),"process_ms":diagnostic._avg(process),"physics_ms":diagnostic._avg(ph),"draws":diagnostic._avg(draws),"primitives":diagnostic._avg(prim),"actual_cap":Engine.max_fps,"reported_vsync":DisplayServer.window_get_vsync_mode(),"viewport":[vp.size.x,vp.size.y],"actual_scale":vp.scaling_3d_scale,"static_memory":Performance.get_monitor(Performance.MEMORY_STATIC),"video_memory":Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED),"texture_memory":Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED),"frame_ms":fr})
+		row.merge({"fps":1000.0/mean,"mean_ms":mean,"p95_ms":diagnostic._p95(fr),"max_ms":fr.max(),"gpu_ms":diagnostic._avg(gp),"gpu_n":gp.size(),"render_cpu_ms":diagnostic._avg(cp),"cpu_n":cp.size(),"process_ms":diagnostic._avg(process),"physics_ms":diagnostic._avg(ph),"draws":diagnostic._avg(draws),"primitives":diagnostic._avg(prim),"actual_cap":Engine.max_fps,"reported_vsync":DisplayServer.window_get_vsync_mode(),"viewport":[vp.size.x,vp.size.y],"actual_scale":vp.scaling_3d_scale,"variant":OS.get_environment("STOCK_REGRESSION_VARIANT"),"static_memory":Performance.get_monitor(Performance.MEMORY_STATIC),"video_memory":Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED),"texture_memory":Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED),"frame_ms":fr})
 		if c.visible and float(row.primitives)<10000.0:
 			failed="visible terrain missing"
 		rows.append(row)
+		row["native_stats"]=terrain.get_meta("stock_native_stats",{})
 		print("STOCK_PIPELINE_CASE ",JSON.stringify(row))
 		if not failed.is_empty():
 			break
@@ -149,7 +155,7 @@ func run_pipeline() -> void:
 	stick.visible=saved_stick
 	RenderingServer.viewport_set_measure_render_time(rid,false)
 	var complete: bool=rows.size()==cases.size() and repeat_checks.size()==1 and failed.is_empty()
-	var result: Dictionary={"schema":"stock-pipeline-v1","complete":complete,"failure":failed,"cases":rows,"repeat_checks":repeat_checks,"device":OS.get_model_name(),"gpu":RenderingServer.get_video_adapter_name(),"driver":RenderingServer.get_video_adapter_api_version(),"godot":Engine.get_version_info(),"os":OS.get_name(),"os_version":OS.get_version(),"ci_software":test_ci,"world":fixture,"gpu_timestamps_optional":true,"thermal_counters_available":false}
+	var result: Dictionary={"schema":"stock-pipeline-v1","complete":complete,"failure":failed,"cases":rows,"repeat_checks":repeat_checks,"device":OS.get_model_name(),"gpu":RenderingServer.get_video_adapter_name(),"driver":RenderingServer.get_video_adapter_api_version(),"godot":Engine.get_version_info(),"os":OS.get_name(),"os_version":OS.get_version(),"ci_software":test_ci,"world":fixture,"gpu_timestamps_optional":true,"thermal_counters_available":false,"native_mode_requested":compare_mode,"variant":OS.get_environment("STOCK_REGRESSION_VARIANT"),"native_stats":terrain.get_meta("stock_native_stats",{})}
 	report_text=JSON.stringify(result)
 	var file:=FileAccess.open("user://Terrain3D_pipeline.json",FileAccess.WRITE)
 	if file!=null:

@@ -1,0 +1,120 @@
+name: Terrain3D matched engine and native regression
+on:
+  push:
+    branches: [terrain3d/native-mobile]
+    paths:
+      - '.github/workflows/terrain3d-regression-matched.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  matched:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46692906903
+          name: Terrain3D-native-pipeline-phone
+          path: source
+      - uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.7.2
+          export-templates: false
+          name: godot47
+      - uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.8-rc1
+          export-templates: false
+          name: godot48
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers
+      - name: Prepare identical source data and official native library
+        run: |
+          set -euo pipefail
+          command -v godot47
+          command -v godot48
+          godot47 --version
+          godot48 --version
+          curl -fL --retry 3 https://github.com/TokisanGames/Terrain3D/releases/download/v1.1.0-stable/Terrain3D_v1.1.0-stable.zip -o "$RUNNER_TEMP/terrain.zip"
+          python3 - <<'PY'
+          import hashlib, zipfile, pathlib
+          p=pathlib.Path(__import__('os').environ['RUNNER_TEMP'])/'terrain.zip'
+          assert hashlib.sha256(p.read_bytes()).hexdigest()=='51b78bc758f5759cbc8eaaab14e5cf4e8661717e265fdd760f5abf945f15b243'
+          with zipfile.ZipFile(p) as z:
+              for name in z.namelist():
+                  if '/addons/terrain_3d/bin/' in name and name.endswith('.so'):
+                      dest=pathlib.Path('official-bin')/pathlib.Path(name).name
+                      dest.parent.mkdir(exist_ok=True)
+                      dest.write_bytes(z.read(name))
+          assert any(pathlib.Path('official-bin').glob('*linux*debug*x86_64.so'))
+          PY
+          cp stock_mobile/pipeline_walk.gd source/
+          rm -rf source/.godot
+          mkdir -p "$RUNNER_TEMP/compare"
+          for variant in official47 official48 native48 official47repeat; do
+            cp -a source "$RUNNER_TEMP/compare/$variant"
+            if [[ "$variant" == official* ]]; then
+              cp official-bin/*.so "$RUNNER_TEMP/compare/$variant/addons/terrain_3d/bin/"
+            fi
+          done
+          (cd source && find valley_data -type f -print0 | sort -z | xargs -0 sha256sum) > "$RUNNER_TEMP/world.sha256"
+          for variant in official47 official48 native48 official47repeat; do
+            (cd "$RUNNER_TEMP/compare/$variant" && sha256sum -c "$RUNNER_TEMP/world.sha256")
+          done
+      - name: Run paired engine comparison on one runner
+        run: |
+          set -euo pipefail
+          export VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
+          export LIBGL_ALWAYS_SOFTWARE=1
+          for variant in official47 official48 native48 official47repeat; do
+            p="$RUNNER_TEMP/compare/$variant"
+            exe=godot48
+            if [[ "$variant" == official47* ]]; then exe=godot47; fi
+            timeout 150s xvfb-run -a "$exe" --path "$p" --editor --import --quit --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/$variant-import.log"
+            STOCK_PIPELINE_CI=1 STOCK_REGRESSION_NATIVE_MODE=0 STOCK_REGRESSION_VARIANT="$variant" timeout 360s xvfb-run -a "$exe" --path "$p" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/$variant-ab.log"
+            grep -q 'STOCK_PIPELINE_DONE cases=11 complete=true saved=true' "$RUNNER_TEMP/$variant-ab.log"
+            if grep -Eqi 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|STOCK_BENCH_FAIL|switching to OpenGL' "$RUNNER_TEMP/$variant-"*.log; then exit 1; fi
+            test -s "$p/regression_reference.png"
+            cp "$p/regression_reference.png" "$RUNNER_TEMP/$variant.png"
+            rm -rf "$p/.godot/editor" "$p/.godot/shader_cache"
+            rm -f "$p/regression_reference.png"
+          done
+          python3 - <<'PY'
+          import json, os, pathlib
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])
+          out={}
+          for variant in ['official47','official48','native48','official47repeat']:
+              rows=[json.loads(line.split('STOCK_PIPELINE_CASE ',1)[1]) for line in (root/(variant+'-ab.log')).read_text().splitlines() if 'STOCK_PIPELINE_CASE {' in line]
+              assert len(rows)==11
+              out[variant]={r['id']:{k:r[k] for k in ('fps','mean_ms','p95_ms','gpu_ms','primitives','viewport')} for r in rows}
+          (root/'matched-results.json').write_text(json.dumps(out,indent=2))
+          print('STOCK_MATCHED_RESULTS',json.dumps(out))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: matched-regression-evidence
+          path: |
+            ${{ runner.temp }}/*-ab.log
+            ${{ runner.temp }}/*-import.log
+            ${{ runner.temp }}/*.png
+            ${{ runner.temp }}/matched-results.json
+            ${{ runner.temp }}/world.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Terrain3D-matched-official47
+          path: ${{ runner.temp }}/compare/official47
+          include-hidden-files: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Terrain3D-matched-official48
+          path: ${{ runner.temp }}/compare/official48
+          include-hidden-files: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Terrain3D-matched-native48
+          path: ${{ runner.temp }}/compare/native48
+          include-hidden-files: true
