@@ -16,6 +16,7 @@ edit("src/terrain_3d_mesher.h", [
 	Dictionary _mobile_visibility;
 	Dictionary _mobile_local_bounds;
 	PackedInt32Array _mobile_region_map;
+	bool _mobile_tile_strips = false;
 	int _mobile_mode = 0;
 	uint64_t _mobile_writes = 0;
 	uint64_t _mobile_skipped = 0;
@@ -23,6 +24,31 @@ edit("src/terrain_3d_mesher.h", [
 ])
 edit("src/terrain_3d_mesher.cpp", [
     ('#include <godot_cpp/classes/rendering_server.hpp>', '#include <godot_cpp/classes/rendering_server.hpp>\n#include <godot_cpp/classes/engine.hpp>\n#include <cmath>'),
+    ('_clear_mesh_types();\n\tLOG(INFO, "Generating all Mesh segments', '''_clear_mesh_types();
+	_mobile_tile_strips = !Engine::get_singleton()->is_editor_hint() &&
+			_terrain->get_mesher() == this && bool(_terrain->get_meta("mobile_tile_strips", false));
+	LOG(INFO, "Generating all Mesh segments'''),
+    ('''// Generate indices for quads with alternating diagonals
+	for (int y = 0; y < p_size.y; ++y) {
+		for (int x = 0; x < p_size.x; ++x) {''', '''// Retain the original two oriented triangles of each quad.
+	auto emit_quad = [&](int x, int y) {'''),
+    ('''		}
+	}
+
+	return _instantiate_mesh(vertices, indices, aabb);''', '''	};
+
+	// Short strips keep both rows of shared vertices close in the index stream.
+	// Leave edge and trim meshes in their original order.
+	const int strip_width = _mobile_tile_strips && p_size.x == p_size.y ? 4 : p_size.x;
+	for (int left = 0; left < p_size.x; left += strip_width) {
+		const int right = MIN(left + strip_width, p_size.x);
+		for (int y = 0; y < p_size.y; ++y) {
+			for (int x = left; x < right; ++x) {
+				emit_quad(x, y);
+			}
+		}
+	}
+	return _instantiate_mesh(vertices, indices, aabb);'''),
     ('_clipmap_rids.clear();', '''_clipmap_rids.clear();
 	_mobile_transforms.clear();
 	_mobile_visibility.clear();
@@ -178,6 +204,7 @@ edit("src/terrain_3d_mesher.cpp", [
 		_mobile_snap_count++;
 		Dictionary stats;
 		stats["mode"] = mode;
+		stats["tile_strips"] = _mobile_tile_strips;
 		stats["instances"] = total;
 		stats["culled"] = culled;
 		stats["local_bounds"] = local_bounds;
