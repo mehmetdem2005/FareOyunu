@@ -352,7 +352,7 @@ func _process(_delta: float) -> void:
 				var primitives:=int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 				max_draws=maxi(max_draws,draws)
 				max_primitives=maxi(max_primitives,primitives)
-				seconds.append({"t_s":elapsed,"fps":1000.0*second_frames/second_elapsed,"draws":draws,"primitives":primitives,"process_ms":Performance.get_monitor(Performance.TIME_PROCESS)*1000.0,"physics_ms":Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.0,"render_cpu_ms":RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid()),"render_gpu_ms":RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())})
+				seconds.append({"t_s":elapsed,"fps":1000.0*second_frames/second_elapsed,"camera_position":[camera.position.x,camera.position.y,camera.position.z],"camera_rotation_deg":[camera.rotation_degrees.x,camera.rotation_degrees.y,camera.rotation_degrees.z],"movement_total_m":moved_m,"draws":draws,"primitives":primitives,"process_ms":Performance.get_monitor(Performance.TIME_PROCESS)*1000.0,"physics_ms":Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.0,"render_cpu_ms":RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid()),"render_gpu_ms":RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())})
 				second_elapsed=0.0
 				second_frames=0
 			# Manual touch input stays active throughout the measurement.
