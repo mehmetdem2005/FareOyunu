@@ -1,0 +1,55 @@
+name: Terrain3D mobile view distance isolation
+on:
+  push:
+    branches: [terrain3d/native-mobile]
+    paths:
+      - 'stock_mobile/distance_*'
+      - '.github/workflows/terrain3d-distance.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  pipeline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46692906903
+          name: Terrain3D-native-pipeline-phone
+          path: project
+      - uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.8-rc1
+          export-templates: false
+          name: godot
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers
+      - name: Isolate camera far and outer clipmap rings
+        run: |
+          set -euo pipefail
+          p="$PWD/project"
+          cp stock_mobile/distance_* "$p/"
+          sed -i 's@res://pipeline_walk.tscn@res://distance_walk.tscn@' "$p/project.godot"
+          export VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
+          export LIBGL_ALWAYS_SOFTWARE=1
+          timeout 120s xvfb-run -a godot --path "$p" --editor --import --quit --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/distance-import.log"
+          STOCK_DISTANCE_CI=1 timeout 360s xvfb-run -a godot --path "$p" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/distance-ab.log"
+          grep -q 'STOCK_DISTANCE_DONE cases=8 complete=true saved=true' "$RUNNER_TEMP/distance-ab.log"
+          test "$(grep -c 'STOCK_DISTANCE_CASE {' "$RUNNER_TEMP/distance-ab.log")" = 8
+          if grep -Eqi 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|STOCK_BENCH_FAIL|switching to OpenGL' "$RUNNER_TEMP"/distance-*.log; then exit 1; fi
+          rm -rf "$p/.godot/editor" "$p/.godot/shader_cache"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: distance-v1-evidence
+          path: |
+            ${{ runner.temp }}/distance-*.log
+            project/distance_evidence/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Terrain3D-native-distance160-phone
+          path: project
+          include-hidden-files: true
