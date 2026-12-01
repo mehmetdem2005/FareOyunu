@@ -1,0 +1,2 @@
+# Grass Ground — Poly Haven CC0
+All 1K PNG source maps retained, runtime packed RGB/A. 2.5 m repeating UV. Single terrain material across all 16 regions; bypass original baked color map. GL normal in use; DX alternate archived. Parallax rather than geometric displacement, max 12 mm scale. AO, roughness and metallic active. Same mobile resolution, 160m, four LODs, 25cm vertex spacing. No FPS promise. Actual download/build must pass CI; previous package is unchanged.
