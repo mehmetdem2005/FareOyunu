@@ -1,0 +1,54 @@
+name: Terrain3D material specialization V4
+on:
+  push:
+    branches: [terrain3d/native-mobile]
+    paths:
+      - 'stock_mobile/mobile_v4*.gdshader'
+      - 'stock_mobile/material_walk.*'
+      - '.github/workflows/terrain3d-material-v4.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  material:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46509004718
+          name: Terrain3D-native-experiment-4.8-rc1
+          path: project
+      - uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.8-rc1
+          export-templates: false
+          name: godot
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers
+      - name: Compare identical PBR with fewer material reads
+        run: |
+          set -euo pipefail
+          p="$PWD/project"
+          cp stock_mobile/material_walk.{gd,tscn} stock_mobile/mobile_v4*.gdshader "$p/"
+          sed -i 's@res://native_walk.tscn@res://material_walk.tscn@' "$p/project.godot"
+          export VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
+          export LIBGL_ALWAYS_SOFTWARE=1
+          timeout 120s xvfb-run -a godot --path "$p" --editor --import --quit --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/material-import.log"
+          STOCK_MATERIAL_CI=1 timeout 240s xvfb-run -a godot --path "$p" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/material-ab.log"
+          grep -q 'STOCK_MATERIAL_DONE cases=5 complete=true saved=true' "$RUNNER_TEMP/material-ab.log"
+          test "$(grep -c 'STOCK_MATERIAL_VISUAL {' "$RUNNER_TEMP/material-ab.log")" = 20
+          if grep -Eqi 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|STOCK_BENCH_FAIL|switching to OpenGL' "$RUNNER_TEMP"/material-*.log; then exit 1; fi
+          rm -rf "$p/.godot/editor" "$p/.godot/shader_cache"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: material-v4-logs
+          path: ${{ runner.temp }}/material-*.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Terrain3D-native-material-v4
+          path: project
+          include-hidden-files: true
