@@ -20,11 +20,16 @@ jobs:
           run-id: 46692906903
           name: Terrain3D-native-pipeline-phone
           path: source
-      - uses: solarlabyrinth/action-setup-godot@v3
-        with:
-          version: 4.7.2
-          export-templates: false
-          name: godot47
+      - name: Install previously verified Godot 4.7.2 stable
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot47.zip"
+          echo "cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4  $RUNNER_TEMP/godot47.zip" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/godot47-bin"
+          unzip -q "$RUNNER_TEMP/godot47.zip" -d "$RUNNER_TEMP/godot47-bin"
+          mv "$RUNNER_TEMP/godot47-bin/Godot_v4.7.2-stable_linux.x86_64" "$RUNNER_TEMP/godot47-bin/godot47"
+          chmod +x "$RUNNER_TEMP/godot47-bin/godot47"
+          echo "$RUNNER_TEMP/godot47-bin" >> "$GITHUB_PATH"
       - uses: solarlabyrinth/action-setup-godot@v3
         with:
           version: 4.8-rc1
@@ -56,6 +61,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/compare"
           for variant in official47 official48 native48 official47repeat; do
             cp -a source "$RUNNER_TEMP/compare/$variant"
+            printf '%s' "$variant" > "$RUNNER_TEMP/compare/$variant/regression_variant.txt"
             if [[ "$variant" == official* ]]; then
               cp official-bin/*.so "$RUNNER_TEMP/compare/$variant/addons/terrain_3d/bin/"
             fi
