@@ -44,7 +44,7 @@ func _bake() -> int:
 			var im: Image=images[key].duplicate()
 			if mode!="raw":
 				var codec:=Image.COMPRESS_ASTC if mode=="astc" else Image.COMPRESS_ETC2
-				var e:=im.compress_from_channels(codec,Image.USED_CHANNELS_RGBA,Image.ASTC_FORMAT_4x4)
+				var e:=im.compress_from_channels(codec,Image.USED_CHANNELS_RGBA,Image.COMPRESS_PROFILE_MAX_QUALITY)
 				var expected:=Image.FORMAT_ASTC_4x4 if mode=="astc" else Image.FORMAT_ETC2_RGBA8
 				if e!=OK or im.get_format()!=expected or not im.has_mipmaps():
 					print("STOCK_PORTABLE_CODEC_UNAVAILABLE ",mode," ",key," ",e," format=",im.get_format())

@@ -12,6 +12,7 @@ var selected_codec:="raw"
 var manifest: Dictionary={}
 var maps: Dictionary={}
 var original_vsync: int
+var constant_metal_shader: Shader
 
 func _ready() -> void:
 	super._ready()
@@ -26,6 +27,11 @@ func _ready() -> void:
 		_fail("missing portable manifest")
 		return
 	manifest=decoded
+	# Compile a genuinely constant-metal shader once when all mip texels
+	# have been verified by the offline baker. No dynamic sampler branch.
+	if not manifest.get("metal_varies",true):
+		constant_metal_shader=Shader.new()
+		constant_metal_shader.code=PackedPBR.code.replace("METALLIC=portable_metal_varies?textureGrad(portable_metal,tuv,dx,dy).b:portable_metal_constant;","METALLIC=portable_metal_constant;")
 	profile_choice.hide()
 	diagnostic_button.hide()
 	moving_button.hide()
@@ -76,7 +82,7 @@ func _load_set(codec: String) -> Dictionary:
 		if im.get_format()!=fmt:
 			return {}
 		var tex:=ImageTexture.create_from_image(im)
-		if tex==null or tex.get_width()!=1024:
+		if tex==null or not tex.get_rid().is_valid() or tex.get_width()!=1024:
 			return {}
 		result[key]=tex
 	return result
@@ -93,12 +99,13 @@ func _install() -> bool:
 			break
 	if next.is_empty():
 		return false
-	var selected: Shader=PackedAlbedo if albedo_only else PackedPBR
+	var selected: Shader=PackedAlbedo if albedo_only else (constant_metal_shader if constant_metal_shader!=null else PackedPBR)
 	_render_shader(selected)
 	terrain.material.set_shader_param("portable_albedo_height",next["albedo"])
 	if not albedo_only:
 		terrain.material.set_shader_param("portable_normal_rough_ao",next["surface"])
-		terrain.material.set_shader_param("portable_metal_varies",manifest.get("metal_varies",true))
+		if constant_metal_shader==null:
+			terrain.material.set_shader_param("portable_metal_varies",manifest.get("metal_varies",true))
 		terrain.material.set_shader_param("portable_metal_constant",float(manifest.get("metal_constant",0.0)))
 		if next.has("metal"):
 			terrain.material.set_shader_param("portable_metal",next["metal"])

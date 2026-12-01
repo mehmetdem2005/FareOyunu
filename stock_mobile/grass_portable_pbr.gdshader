@@ -90,10 +90,8 @@ group_uniforms;
 
 // Varyings & Types
 varying vec3 v_vertex;
-varying float v_vertex_xz_dist;
-varying vec3 v_normal;
-varying vec3 v_camera_pos;
-varying mat3 TBN;
+// Only world position crosses the vertex/fragment boundary.
+
 
 ////////////////////////
 // Vertex
@@ -232,14 +230,8 @@ float interpolated_height(vec2 pos) {
 }
 
 void vertex() {
-	// Save Camera Position to varying for access in later functions
-	v_camera_pos = MAIN_CAM_INV_VIEW_MATRIX[3].xyz;
-
 	// Get vertex of flat plane in world coordinates and set world UV
 	v_vertex = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-
-	// Distance from target node to vertex on a flat plane
-	v_vertex_xz_dist = length(v_vertex.xz - _target_pos.xz);
 
 	// Geomorph vertex across clipmap LODs, set end and start for linear height interpolate
 	float scale = MODEL_MATRIX[0][0];
@@ -270,7 +262,7 @@ void vertex() {
 	uint control = floatBitsToUint(stock_control_fetch( v_region, 0)).r;
 	bool hole = DECODE_HOLE(control);
 
-	v_normal = vec3(0.0,1.0,0.0);
+	vec3 v_normal = vec3(0.0,1.0,0.0);
 	// Show holes to all cameras except mouse camera (on exactly 1 layer)
 	if ( !(CAMERA_VISIBLE_LAYERS == _mouse_layer) &&
 			(hole || (_background_mode == 0u && is_none_bg(UV)))) {
@@ -286,16 +278,25 @@ void vertex() {
 			v = interpolated_height(UV + vec2(0, 1));
 		} else {
 			ivec3 dims = textureSize(_height_maps,0);
-			vec3 a = stock_rf_stencil(v_region,start_pos,dims);
-			// Reuse already fetched values at identical sample positions.
-			// Keep scalar mix even when a==b: exact intermediate rounding matters.
-			vec3 b = a;
-			if (any(notEqual(start_pos,end_pos))) {
-				b = stock_rf_stencil(get_index_coord(end_pos),end_pos,dims);
+			// At morph endpoints, only one stencil contributes. Preserve the
+			// original interpolation and fallback for every fractional transition.
+			vec3 huv;
+			if (vertex_lerp == 0.0) {
+				huv = stock_rf_stencil(v_region,start_pos,dims);
+			} else if (vertex_lerp == 1.0) {
+				ivec3 end_region = all(equal(start_pos,end_pos)) ? v_region : get_index_coord(end_pos);
+				huv = stock_rf_stencil(end_region,end_pos,dims);
+			} else {
+				vec3 a = stock_rf_stencil(v_region,start_pos,dims);
+				vec3 b = a;
+				if (any(notEqual(start_pos,end_pos))) {
+					b = stock_rf_stencil(get_index_coord(end_pos),end_pos,dims);
+				}
+				huv = vec3(mix(a.x,b.x,vertex_lerp),mix(a.y,b.y,vertex_lerp),mix(a.z,b.z,vertex_lerp));
 			}
-			h = mix(a.x,b.x,vertex_lerp);
-			u = mix(a.y,b.y,vertex_lerp);
-			v = mix(a.z,b.z,vertex_lerp);
+			h = huv.x;
+			u = huv.y;
+			v = huv.z;
 		}
 
 		// Apply background ground level and region blend
@@ -316,7 +317,6 @@ void vertex() {
 	// Apply terrain normals
 	vec3 w_tangent = normalize(cross(v_normal, vec3(0.0, 0.0, 1.0)));
 	vec3 w_binormal = normalize(cross(v_normal, w_tangent));
-	TBN = mat3(w_tangent, w_binormal, v_normal);
 
 	NORMAL = normalize((VIEW_MATRIX * vec4(v_normal, 0.0)).xyz);
 	BINORMAL = normalize((VIEW_MATRIX * vec4(w_binormal, 0.0)).xyz);
