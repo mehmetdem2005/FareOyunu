@@ -31,7 +31,6 @@ func _ready() -> void:
 	asset.uv_scale=0.8
 	asset.normal_depth=1.0
 	terrain.assets.set_texture_asset(0,asset)
-	_apply_material()
 	profile_choice.hide()
 	diagnostic_button.hide()
 	moving_button.hide()
@@ -56,6 +55,24 @@ func _apply_material() -> void:
 	if is_instance_valid(material_button):
 		material_button.text="Tam PBR'ye geç" if albedo_only else "Yalnız albedoya geç"
 
+func start() -> void:
+	if running or native_active or diagnostic.active:
+		return
+	shader_guard["actual_fps_cap"]=Engine.max_fps
+	shader_guard["vsync_mode"]=DisplayServer.window_get_vsync_mode()
+	shader_guard["actual_shader_sha256"]=terrain.material.shader_override.code.sha256_text()
+	super.start()
+	if running:
+		material_button.disabled=true
+		cap_button.disabled=true
+
+func finish() -> void:
+	super.finish()
+	if is_instance_valid(material_button):
+		material_button.disabled=false
+	if is_instance_valid(cap_button):
+		cap_button.disabled=false
+
 func _toggle_material() -> void:
 	if running or native_active or diagnostic.active:
 		return
@@ -71,6 +88,7 @@ func _toggle_cap() -> void:
 	shader_guard["uncapped_requested"]=uncapped
 	shader_guard["vsync_mode"]=DisplayServer.window_get_vsync_mode()
 	cap_button.text="60 FPS sınırı" if uncapped else "FPS sınırını kaldır"
+	status.text=("FPS sınırı kaldırıldı" if uncapped else "60 FPS sınırı etkin")+" · VSync: "+str(DisplayServer.window_get_vsync_mode())
 
 func _load_map(filename: String, normal: bool) -> Texture2D:
 	var im:=Image.load_from_file(ROOT+filename)
