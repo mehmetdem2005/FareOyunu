@@ -1,0 +1,69 @@
+name: Terrain3D recovered PBR draw reuse package
+on:
+  push:
+    branches: [terrain3d/native-mobile]
+    paths:
+      - 'stock_mobile/pbr_draw_reuse_*'
+      - '.github/workflows/terrain3d-pbr-draw-reuse.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46732408195
+          name: Terrain3D-PBR-Recovery-phone
+          path: project
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46709300694
+          pattern: native-*-*
+          merge-multiple: true
+          path: native-bin
+      - uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.8-rc1
+          export-templates: false
+          name: godot
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers python3-pil python3-numpy
+      - name: Assemble and verify launch only
+        run: |
+          set -euo pipefail
+          p="$PWD/project"
+          cp stock_mobile/pbr_draw_reuse_walk.gd stock_mobile/pbr_draw_reuse_walk.tscn "$p/"
+          cp stock_mobile/pbr_draw_reuse_valley.gd "$p/valley_walk.gd"
+          for lib in libterrain.linux.debug.x86_64.so libterrain.android.debug.arm64.so libterrain.android.release.arm64.so; do
+            test -s "native-bin/$lib"
+            cp "native-bin/$lib" "$p/addons/terrain_3d/bin/"
+          done
+          sed -i 's@res://pbr_recovery_walk.tscn@res://pbr_draw_reuse_walk.tscn@' "$p/project.godot"
+          grep -q 'run/main_scene="res://pbr_draw_reuse_walk.tscn"' "$p/project.godot"
+          rm -rf "$p/distance_evidence" "$p/.godot/shader_cache"
+          export VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
+          export LIBGL_ALWAYS_SOFTWARE=1
+          timeout 120s xvfb-run -a godot --path "$p" --editor --import --quit --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/grass-import.log"
+          STOCK_GRASS_SMOKE=1 timeout 120s xvfb-run -a godot --path "$p" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/grass-launch.log"
+          grep -q 'STOCK_GRASS_MODE_OK grass_ground_albedo_only' "$RUNNER_TEMP/grass-launch.log"
+          grep -q 'STOCK_GRASS_MODE_OK grass_ground_pbr_all_maps' "$RUNNER_TEMP/grass-launch.log"
+          grep -q 'STOCK_RECOVERY_CACHE_READY .*"tile_strips":true' "$RUNNER_TEMP/grass-launch.log"
+          grep -q 'STOCK_GRASS_READY far=160.0 lods=4 spacing=0.25' "$RUNNER_TEMP/grass-launch.log"
+          if grep -Eqi 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|STOCK_(BENCH|GRASS|PORTABLE)_FAIL|switching to OpenGL' "$RUNNER_TEMP"/grass-*.log; then exit 1; fi
+          rm -rf "$p/.godot/editor" "$p/.godot/shader_cache"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: grass-launch-logs
+          path: ${{ runner.temp }}/grass-*.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Terrain3D-PBR-Draw-Reuse-phone
+          path: project
+          include-hidden-files: true
