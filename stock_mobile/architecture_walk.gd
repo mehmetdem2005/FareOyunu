@@ -49,8 +49,12 @@ func run_architecture() -> void:
 		for t in range(ceili(seconds*20.0)+1):
 			var e:=float(t)/20.0
 			required.merge(baked.plan(baked.cell_at(Vector3(280+8*sin(e*.35),0,55+e*6))))
+		if required.is_empty() or not baked.error.is_empty():
+			ready=false
 		var done:=0
 		for key in required:
+			if not ready:
+				break
 			if not baked.build(key):
 				ready=false
 				break
@@ -105,8 +109,9 @@ func run_architecture() -> void:
 		if not failed.is_empty():
 			break
 		_pose(280,55,PI)
-		if use_baked:
-			baked.apply(camera.position)
+		if use_baked and not baked.apply(camera.position):
+			failed=baked.error
+			break
 		await _settle()
 		for moving in [false,true]:
 			var fr: Array[float]=[]
@@ -145,6 +150,10 @@ func run_architecture() -> void:
 						update.append(float(Time.get_ticks_usec()-u)/1000.0)
 			var mean: float=diagnostic._avg(fr)
 			var row: Dictionary={"case":kind,"moving":moving,"fps":1000.0/mean,"mean_ms":mean,"p95_ms":diagnostic._p95(fr),"max_ms":fr.max(),"gpu_ms":diagnostic._avg(gp),"gpu_n":gp.size(),"draws":diagnostic._avg(dr),"primitives":diagnostic._avg(pr),"physics_ms":diagnostic._avg(ph),"mesh_update_ms":diagnostic._avg(update),"mesh_update_max_ms":update.max() if not update.is_empty() else 0.0,"cache_misses":baked.misses-miss_before,"frame_ms":fr}
+			# 60 FPS on an empty viewport must never count as a valid result.
+			if use_baked and (float(row.primitives)<10000.0 or baked.active.is_empty()):
+				failed="insufficient rendered terrain geometry"
+			row["valid"]=failed.is_empty()
 			rows.append(row)
 			print("STOCK_ARCH_CASE ",JSON.stringify(row))
 			if not failed.is_empty():

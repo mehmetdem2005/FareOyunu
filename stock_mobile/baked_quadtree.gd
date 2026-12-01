@@ -132,6 +132,12 @@ func plan(cell: Vector2i) -> Dictionary:
 						next.append(Vector3i(t.x+int(dx),t.y+int(dz),t.z-1))
 		tiles=next
 		own=_owners(tiles)
+	for z in range(CELLS):
+		for x in range(CELLS):
+			var a:=own[z*CELLS+x]
+			if a<0 or (x+1<CELLS and absi(tiles[a].z-tiles[own[z*CELLS+x+1]].z)>1) or (z+1<CELLS and absi(tiles[a].z-tiles[own[(z+1)*CELLS+x]].z)>1):
+				error="invalid quadtree coverage or LOD adjacency"
+				return {}
 	var result: Dictionary={}
 	for t in tiles:
 		var n:=1<<t.z
@@ -168,7 +174,7 @@ func _indices(mask: int,l: int) -> PackedInt32Array:
 			var q:=_id(x+1,z,mask)
 			var r:=_id(x,z+1,mask)
 			var s:=_id(x+1,z+1,mask)
-			var tri: Array[int]=[p,s,r,p,q,s] if l>0 or (x+z)%2==0 else [p,q,r,r,q,s]
+			var tri:=PackedInt32Array([p,s,r,p,q,s]) if l>0 or (x+z)%2==0 else PackedInt32Array([p,q,r,r,q,s])
 			for i in [0,3]:
 				var k:=int(i)
 				if tri[k]!=tri[k+1] and tri[k]!=tri[k+2] and tri[k+1]!=tri[k+2]:
@@ -202,6 +208,21 @@ func build(k: Vector4i) -> bool:
 				near_vertices+=1
 				max_source_error=maxf(max_source_error,absf(v[i].y-h))
 	var idx:=_indices(k.w,k.z)
+	if idx.size()<GRID*GRID*3 or idx.size()%3!=0:
+		error="invalid index count "+str(idx.size())
+		return false
+	# Reject invalid or zero-area triangles before uploading to the GPU.
+	for q in range(0,idx.size(),3):
+		var a:=idx[q]
+		var b:=idx[q+1]
+		var c:=idx[q+2]
+		if mini(a,mini(b,c))<0 or maxi(a,maxi(b,c))>=v.size():
+			error="index out of bounds"
+			return false
+		var cross: Vector3=(v[b]-v[a]).cross(v[c]-v[a])
+		if cross.y>=0.0:
+			error="degenerate or reversed terrain triangle"
+			return false
 	var estimate:=v.size()*24+idx.size()*4
 	if bytes+estimate>CACHE_LIMIT:
 		error="logical mesh cache budget exceeded"
@@ -213,6 +234,9 @@ func build(k: Vector4i) -> bool:
 	arrays[Mesh.ARRAY_INDEX]=idx
 	var mesh:=ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	if mesh.get_surface_count()!=1 or mesh.surface_get_array_len(0)!=v.size() or mesh.surface_get_array_index_len(0)!=idx.size():
+		error="GPU mesh surface invalid"
+		return false
 	var node:=MeshInstance3D.new()
 	node.mesh=mesh
 	node.material_override=material
@@ -230,6 +254,9 @@ func apply(p: Vector3) -> bool:
 	if cell==last_cell:
 		return true
 	var wanted:=plan(cell)
+	if wanted.is_empty():
+		error="empty tile plan"
+		return false
 	for key in wanted:
 		if not meshes.has(key):
 			misses+=1

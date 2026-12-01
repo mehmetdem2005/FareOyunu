@@ -40,7 +40,7 @@ jobs:
           STOCK_ARCH_CI=1 timeout 600s xvfb-run -a godot --path "$p" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/architecture-ab.log"
           grep -q 'STOCK_ARCH_DONE cases=6 complete=true saved=true' "$RUNNER_TEMP/architecture-ab.log"
           test "$(grep -c 'STOCK_ARCH_VISUAL {' "$RUNNER_TEMP/architecture-ab.log")" = 10
-          if grep -Eqi 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|STOCK_BENCH_FAIL|switching to OpenGL' "$RUNNER_TEMP"/architecture-*.log; then exit 1; fi
+          if grep -Eqi 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|STOCK_BENCH_FAIL|switching to OpenGL|Invalid array format|index_array_len==NO_INDEX_ARRAY' "$RUNNER_TEMP"/architecture-*.log; then exit 1; fi
           rm -rf "$p/.godot/editor" "$p/.godot/shader_cache"
       - uses: actions/upload-artifact@v4
         if: always()
