@@ -1,0 +1,158 @@
+extends "res://native_walk.gd"
+const PackedPBR=preload("res://grass_portable_pbr.gdshader")
+const PackedAlbedo=preload("res://grass_portable_albedo.gdshader")
+const ROOT="res://grass_ground/portable/"
+var material_button: Button
+var codec_button: Button
+var cap_button: Button
+var albedo_only:=false
+var prefer_raw:=false
+var uncapped:=false
+var selected_codec:="raw"
+var manifest: Dictionary={}
+var maps: Dictionary={}
+var original_vsync: int
+
+func _ready() -> void:
+	super._ready()
+	if not is_instance_valid(terrain) or not is_instance_valid(camera):
+		return
+	camera.far=160.0
+	terrain.mesh_lods=4
+	terrain.set_meta("stock_native_mode",3)
+	original_vsync=DisplayServer.window_get_vsync_mode()
+	var decoded: Variant=JSON.parse_string(FileAccess.get_file_as_string(ROOT+"manifest.json"))
+	if not decoded is Dictionary:
+		_fail("missing portable manifest")
+		return
+	manifest=decoded
+	profile_choice.hide()
+	diagnostic_button.hide()
+	moving_button.hide()
+	native_button.hide()
+	render_button.hide()
+	material_button=_button(render_button.get_parent(),"Yalnız Albedo",_toggle_material)
+	codec_button=_button(render_button.get_parent(),"Ham dokuya geç",_toggle_codec)
+	cap_button=_button(render_button.get_parent(),"FPS sınırını kaldır",_toggle_cap)
+	if not _install():
+		_fail("no valid portable texture set")
+		return
+	if OS.get_environment("STOCK_PORTABLE_SMOKE")=="1":
+		_smoke.call_deferred()
+
+func _fail(reason: String) -> void:
+	push_error("STOCK_PORTABLE_FAIL "+reason)
+	get_tree().quit(1)
+
+func _supported(codec: String) -> bool:
+	if codec=="raw":
+		return true
+	var rd:=RenderingServer.get_rendering_device()
+	if rd==null:
+		return false
+	var linear:=RenderingDevice.DATA_FORMAT_ASTC_4x4_UNORM_BLOCK if codec=="astc" else RenderingDevice.DATA_FORMAT_ETC2_R8G8B8A8_UNORM_BLOCK
+	var srgb:=RenderingDevice.DATA_FORMAT_ASTC_4x4_SRGB_BLOCK if codec=="astc" else RenderingDevice.DATA_FORMAT_ETC2_R8G8B8A8_SRGB_BLOCK
+	return rd.texture_is_format_supported_for_usage(linear,RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT) and rd.texture_is_format_supported_for_usage(srgb,RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT)
+
+func _load_set(codec: String) -> Dictionary:
+	var result: Dictionary={}
+	var keys: Array[String]=["albedo"]
+	if not albedo_only:
+		keys.append("surface")
+		if manifest.get("metal_varies",true):
+			keys.append("metal")
+	for key in keys:
+		var path:=ROOT+codec+"_"+key+".res"
+		if not ResourceLoader.exists(path):
+			return {}
+		var im:=ResourceLoader.load(path,"Image",ResourceLoader.CACHE_MODE_IGNORE) as Image
+		if im==null or im.is_empty() or im.get_size()!=Vector2i(1024,1024) or not im.has_mipmaps():
+			return {}
+		var fmt:=Image.FORMAT_RGBA8
+		if codec=="astc":
+			fmt=Image.FORMAT_ASTC_4x4
+		elif codec=="etc2":
+			fmt=Image.FORMAT_ETC2_RGBA8
+		if im.get_format()!=fmt:
+			return {}
+		var tex:=ImageTexture.create_from_image(im)
+		if tex==null or tex.get_width()!=1024:
+			return {}
+		result[key]=tex
+	return result
+
+func _install() -> bool:
+	var candidates: Array[String]=["raw"] if prefer_raw else ["astc","etc2","raw"]
+	var next: Dictionary={}
+	for codec in candidates:
+		if not manifest.get("formats",[]).has(codec) or not _supported(codec):
+			continue
+		next=_load_set(codec)
+		if not next.is_empty():
+			selected_codec=codec
+			break
+	if next.is_empty():
+		return false
+	var selected: Shader=PackedAlbedo if albedo_only else PackedPBR
+	_render_shader(selected)
+	terrain.material.set_shader_param("portable_albedo_height",next["albedo"])
+	if not albedo_only:
+		terrain.material.set_shader_param("portable_normal_rough_ao",next["surface"])
+		terrain.material.set_shader_param("portable_metal_varies",manifest.get("metal_varies",true))
+		terrain.material.set_shader_param("portable_metal_constant",float(manifest.get("metal_constant",0.0)))
+		if next.has("metal"):
+			terrain.material.set_shader_param("portable_metal",next["metal"])
+	maps=next
+	shader_guard={"ok":true,"profile":"portable_albedo" if albedo_only else "portable_pbr","codec":selected_codec,"metal_varies":manifest.get("metal_varies",true),"shader_sha256":selected.code.sha256_text(),"uncapped_requested":uncapped,"vsync_mode":DisplayServer.window_get_vsync_mode()}
+	status.text="1K · "+selected_codec+" · "+("Albedo" if albedo_only else "PBR tüm kanallar")+" · "+("Sınırsız FPS" if uncapped else "60 FPS")
+	material_button.text="Tam PBR" if albedo_only else "Yalnız Albedo"
+	codec_button.text="Otomatik sıkıştırma" if prefer_raw else "Ham dokuya geç"
+	cap_button.text="60 FPS sınırı" if uncapped else "FPS sınırını kaldır"
+	print("STOCK_PORTABLE_MODE ",JSON.stringify(shader_guard))
+	return true
+
+func _busy() -> bool:
+	return running or native_active or diagnostic.active
+
+func _toggle_material() -> void:
+	if _busy():
+		return
+	albedo_only=not albedo_only
+	if not _install():
+		_fail("material switch")
+
+func _toggle_codec() -> void:
+	if _busy():
+		return
+	prefer_raw=not prefer_raw
+	if not _install():
+		_fail("codec switch")
+
+func _toggle_cap() -> void:
+	if _busy():
+		return
+	uncapped=not uncapped
+	Engine.max_fps=0 if uncapped else 60
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED if uncapped else original_vsync)
+	shader_guard["uncapped_requested"]=uncapped
+	shader_guard["vsync_mode"]=DisplayServer.window_get_vsync_mode()
+	cap_button.text="60 FPS sınırı" if uncapped else "FPS sınırını kaldır"
+
+func _smoke() -> void:
+	for raw in [false,true]:
+		prefer_raw=raw
+		for mode in [false,true]:
+			albedo_only=mode
+			if not _install():
+				_fail("smoke install")
+				return
+			await _settle()
+			var im:=await _image()
+			var prim:=Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
+			if im.is_empty() or prim<10000:
+				_fail("visible terrain")
+				return
+			im.save_png("res://portable_"+str(selected_codec)+"_"+("albedo" if mode else "pbr")+".png")
+			print("STOCK_PORTABLE_VISIBLE ",selected_codec," ",shader_guard.profile," primitives=",prim)
+	print("STOCK_PORTABLE_READY far=",camera.far," lods=",terrain.mesh_lods," spacing=",terrain.vertex_spacing)
+	get_tree().quit()
