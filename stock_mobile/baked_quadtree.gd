@@ -21,6 +21,8 @@ var last_cell:=Vector2i(-1,-1)
 var error: String=""
 var near_vertices:=0
 var max_source_error:=0.0
+var clipped_boundary_triangles:=0
+var max_tile_area_error:=0.0
 
 func initialize(t: Terrain3D, parent: Node3D) -> bool:
 	if t.region_size!=512 or t.data.get_region_count()!=16 or t.vertex_spacing!=.25 or t.tessellation_level!=0:
@@ -211,7 +213,12 @@ func build(k: Vector4i) -> bool:
 	if idx.size()<GRID*GRID*3 or idx.size()%3!=0:
 		error="invalid index count "+str(idx.size())
 		return false
-	# Reject invalid or zero-area triangles before uploading to the GPU.
+	# Only the last real RF sample exists: x/z=2047, never invent sample 2048.
+	# The clipped outside strip can collapse at LOD0; remove only these known
+	# zero-area faces and require exact projected coverage of the remaining tile.
+	var valid:=PackedInt32Array()
+	var projected_twice_area:=0.0
+	var border:=float(LAST)*.25
 	for q in range(0,idx.size(),3):
 		var a:=idx[q]
 		var b:=idx[q+1]
@@ -220,9 +227,32 @@ func build(k: Vector4i) -> bool:
 			error="index out of bounds"
 			return false
 		var cross: Vector3=(v[b]-v[a]).cross(v[c]-v[a])
-		if cross.y>=0.0:
-			error="degenerate or reversed terrain triangle"
+		if cross.y==0.0:
+			var outer_x: bool=v[a].x==border and v[b].x==border and v[c].x==border
+			var outer_z: bool=v[a].z==border and v[b].z==border and v[c].z==border
+			# Duplicate projected vertices at the clamped outer endpoint also
+			# collapse a diagonal face which includes an interior vertex.
+			var duplicate: bool=v[a]==v[b] or v[a]==v[c] or v[b]==v[c]
+			var touches_outer: bool=maxf(v[a].x,maxf(v[b].x,v[c].x))==border or maxf(v[a].z,maxf(v[b].z,v[c].z))==border
+			if not (outer_x or outer_z or (duplicate and touches_outer)):
+				error="unexpected interior degenerate triangle"
+				return false
+			clipped_boundary_triangles+=1
+			continue
+		if cross.y>0.0:
+			error="reversed terrain triangle"
 			return false
+		projected_twice_area-=cross.y
+		valid.append(a)
+		valid.append(b)
+		valid.append(c)
+	var expected: float=2.0*(v[GRID].x-v[0].x)*(v[GRID*(GRID+1)].z-v[0].z)
+	var area_error:=absf(projected_twice_area-expected)
+	max_tile_area_error=maxf(max_tile_area_error,area_error)
+	if valid.is_empty() or area_error>0.0001:
+		error="tile projected coverage mismatch "+str(area_error)
+		return false
+	idx=valid
 	var estimate:=v.size()*24+idx.size()*4
 	if bytes+estimate>CACHE_LIMIT:
 		error="logical mesh cache budget exceeded"

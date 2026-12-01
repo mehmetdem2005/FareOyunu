@@ -64,7 +64,7 @@ func run_architecture() -> void:
 				await get_tree().process_frame
 	var warm_ms:=float(Time.get_ticks_usec()-warm_start)/1000.0
 	var after:=Performance.get_monitor(Performance.MEMORY_STATIC)
-	var prep: Dictionary={"ok":ready,"error":baked.error,"init_ms":init_ms,"warm_wall_ms":warm_ms,"mesh_build_cpu_ms":baked.build_ms,"mesh_payload_bytes":baked.bytes,"height_source_bytes":16*512*512*4,"memory_static_delta":after-before,"tiles":baked.builds,"plans":baked.plans.size(),"near_vertices":baked.near_vertices,"near_source_error":baked.max_source_error}
+	var prep: Dictionary={"ok":ready,"error":baked.error,"init_ms":init_ms,"warm_wall_ms":warm_ms,"mesh_build_cpu_ms":baked.build_ms,"mesh_payload_bytes":baked.bytes,"height_source_bytes":16*512*512*4,"memory_static_delta":after-before,"tiles":baked.builds,"plans":baked.plans.size(),"near_vertices":baked.near_vertices,"near_source_error":baked.max_source_error,"clipped_boundary_triangles":baked.clipped_boundary_triangles,"max_tile_area_error":baked.max_tile_area_error}
 	print("STOCK_ARCH_PREP ",JSON.stringify(prep))
 	var cases: Array[String]=["A_clipmap","B_baked_quadtree","C_clipmap_repeat"]
 	var rows: Array[Dictionary]=[]
@@ -171,7 +171,7 @@ func run_architecture() -> void:
 	pitch=saved_pitch
 	RenderingServer.viewport_set_measure_render_time(rid,false)
 	var complete: bool=ready and failed.is_empty() and rows.size()==6 and visuals.size()==10 and repeat_ok
-	var report: Dictionary={"schema":"terrain3d-architecture-v1","complete":complete,"failure":failed,"prep":prep,"cases":rows,"visuals":visuals,"baked_visual_equivalence_required_for_shipping":true,"device":OS.get_model_name(),"gpu":RenderingServer.get_video_adapter_name(),"godot":Engine.get_version_info(),"viewport":[vp.size.x,vp.size.y],"world":fixture,"ci_software":test_ci}
+	var report: Dictionary={"schema":"terrain3d-architecture-v1","complete":complete,"failure":failed,"prep":prep,"cases":rows,"visuals":visuals,"final_boundary_triangles":baked.clipped_boundary_triangles,"final_max_tile_area_error":baked.max_tile_area_error,"baked_visual_equivalence_required_for_shipping":true,"device":OS.get_model_name(),"gpu":RenderingServer.get_video_adapter_name(),"godot":Engine.get_version_info(),"viewport":[vp.size.x,vp.size.y],"world":fixture,"ci_software":test_ci}
 	report_text=JSON.stringify(report)
 	var file:=FileAccess.open("user://Terrain3D_architecture.json",FileAccess.WRITE)
 	if file!=null:

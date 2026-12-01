@@ -3,3 +3,6 @@ V6: reference 9.826/9.777 FPS, stencil 9.805, hole-free 9.823, Direct 10.641, fu
 
 ## First-run correction
 46657566452 invalid: ternary array literal assigned to Array[int] caused empty index arrays; apparent 60 FPS rejected. Use PackedInt32Array, validate winding, degeneracy, index ranges, actual uploaded surface counts, quadtree coverage and 2:1 balance. Reject candidate with insufficient primitives. No rendering-quality or LOD threshold change. Baseline repeat gate remains exact. Re-run from same input artifact.
+
+## Second-run boundary correction
+46687896612 stopped before timed samples after 458 valid tiles (23,180,400 logical mesh bytes, 77.676 ms initialization, 11,862.203 ms warm wall time including failed tile). The 2048th coordinate is outside the 2048-sample RF source; the existing clamp maps it to 2047 and collapses the last LOD0 strip. Remove only known clipped outer zero-area faces, reject any interior degeneracy/reversed winding, verify exact projected tile area. Preserve source samples and no extrapolated heights. Report clipped count and max area error. No FPS claim until valid draw measurements.
