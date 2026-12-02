@@ -5,6 +5,7 @@ const PAtlas=preload("res://pbr_integrated_atlas.gdshader")
 const PM1=preload("res://pbr_register_m1_static.gdshader")
 const PN2=preload("res://pbr_bandwidth_n2_static.gdshader")
 const PPacing=preload("res://pbr_integrated_pacing.gd")
+const PQuality=preload("res://pbr_integrated_quality.gd")
 var p_button: Button
 var p_running:=false
 var p_interrupted:=false
@@ -371,12 +372,11 @@ func run_p() -> void:
 			break
 	# Only measure full-quality candidates that passed EVERY capture.
 	# Lower resolution probe is diagnostic, never a selectable quality mode.
-	var ids: Array[String]=["original"]
-	for id in candidates:
-		if accepted[id]:
-			ids.append(id)
+	var policy:=PQuality.plan(candidates,accepted,failure.is_empty())
+	var ids: Array[String]=policy.ids
 	var timing_poses: Array[int]=[0,5]
-	if failure.is_empty() and bool(accepted["packed"]) and bool(accepted["k4"]):
+	print("STOCK_P5_QUALITY ",JSON.stringify(policy))
+	if policy.measure:
 		for pose in timing_poses:
 			_o_pose(pose)
 			for round_index in range(2):
@@ -390,25 +390,25 @@ func run_p() -> void:
 					await _p_progress_text("Ölçüm: "+id+" · konum "+str(pose)+" · tur "+str(round_index+1))
 					await _settle()
 					var r:=await _p_sample(rid)
-					r.merge({"mode":id,"pose":pose,"round":round_index,"scale":vp.scaling_3d_scale,"viewport":[vp.size.x,vp.size.y],"binding":_p_binding(id),"native":terrain.get_meta("stock_native_stats",{}).duplicate(true)})
+					r.merge({"mode":id,"pose":pose,"round":round_index,"scale":vp.scaling_3d_scale,"viewport":[vp.size.x,vp.size.y],"estimated_render_px":[roundi(vp.size.x*vp.scaling_3d_scale),roundi(vp.size.y*vp.scaling_3d_scale)],"binding":_p_binding(id),"native":terrain.get_meta("stock_native_stats",{}).duplicate(true)})
 					rows.append(r)
 					print("STOCK_P_GPU ",JSON.stringify(r))
 			# Controlled resolution sensitivity and hidden terrain, not used for winner.
 			for probe in ["scale_100","scale_0875","scale_075","scale_050","hidden"]:
 				if p_interrupted and not p_ci:
 					break
-				_p_apply("hidden" if probe=="hidden" else "k4")
+				_p_apply("hidden" if probe=="hidden" else str(policy.probe_reference))
 				var factor: float={"scale_100":1.0,"scale_0875":.875,"scale_075":.75,"scale_050":.5,"hidden":1.0}[probe]
 				vp.scaling_3d_scale=scale*factor
 				await _p_progress_text("Teşhis: "+probe)
 				await _settle()
 				var r:=await _p_sample(rid)
-				r.merge({"mode":probe,"pose":pose,"diagnostic_only":true,"scale":vp.scaling_3d_scale,"viewport":[vp.size.x,vp.size.y]})
+				r.merge({"mode":probe,"pose":pose,"diagnostic_only":true,"probe_reference":policy.probe_reference,"scale":vp.scaling_3d_scale,"viewport":[vp.size.x,vp.size.y],"estimated_render_px":[roundi(vp.size.x*vp.scaling_3d_scale),roundi(vp.size.y*vp.scaling_3d_scale)]})
 				rows.append(r)
 				print("STOCK_P_GPU ",JSON.stringify(r))
 				vp.scaling_3d_scale=scale
 	else:
-		failure.append("packed/K4 baseline quality gate failed")
+		failure.append("reference invalid; timing blocked")
 	if p_interrupted and not p_ci:
 		failure.append("focus lost")
 	if not p_size_events.is_empty():
@@ -419,9 +419,10 @@ func run_p() -> void:
 	if pacing_before!=pacing_after:
 		failure.append("presentation settings changed during benchmark")
 	var wall_only_rows:=rows.filter(func(row: Dictionary) -> bool: return row.pacing.source=="presentation_only").size()
-	# Candidate failure is evidence; baseline failure blocks the package.
+	# Candidate rejection is evidence, not a reason to discard valid diagnostics.
+	# Release gate remains independent and strict. No automatic winner.
 	var complete: bool=failure.is_empty() and rows.size()==timing_poses.size()*(ids.size()*2+5)
-	var result: Dictionary={"schema":"terrain3d-p4-device-v1","pacing_before":pacing_before,"pacing_after":pacing_after,"vsync_requested_mode":DisplayServer.VSYNC_DISABLED,"presentation_only_rows":wall_only_rows,"complete":complete,"failure":failure,"accepted":accepted,"rows":rows,"visuals":visuals,"device":OS.get_model_name(),"gpu_adapter":RenderingServer.get_video_adapter_name(),"renderer":RenderingServer.get_current_rendering_method(),"ci_software":p_ci,"viewport":[vp.size.x,vp.size.y],"scale":scale,"viewport_resize_events":p_size_events,"gpu_timestamps_complete":complete and rows.all(func(row: Dictionary) -> bool: return bool(row.get("gpu_complete",false))),"mesh_lods":terrain.mesh_lods,"mesh_size":terrain.mesh_size,"far":camera.far,"collision_mode":terrain.collision_mode,"note":"Viewport GPU time is not isolated terrain or total work. Presentation-only rows cannot prove work headroom. Even when engine caps report off, an Android compositor can still limit presentation. Scale and hidden terrain probes are diagnostic only. No automatic winner."}
+	var result: Dictionary={"schema":"terrain3d-p5-device-v1","quality_policy":policy,"strict_baseline_pass":policy.strict_baseline_pass,"rejected_modes":policy.rejected,"pacing_before":pacing_before,"pacing_after":pacing_after,"vsync_requested_mode":DisplayServer.VSYNC_DISABLED,"presentation_only_rows":wall_only_rows,"complete":complete,"failure":failure,"accepted":accepted,"rows":rows,"visuals":visuals,"device":OS.get_model_name(),"gpu_adapter":RenderingServer.get_video_adapter_name(),"renderer":RenderingServer.get_current_rendering_method(),"ci_software":p_ci,"viewport":[vp.size.x,vp.size.y],"scale":scale,"viewport_resize_events":p_size_events,"gpu_timestamps_complete":complete and rows.all(func(row: Dictionary) -> bool: return bool(row.get("gpu_complete",false))),"mesh_lods":terrain.mesh_lods,"mesh_size":terrain.mesh_size,"far":camera.far,"collision_mode":terrain.collision_mode,"note":"Viewport GPU time is not isolated terrain or total work. Presentation-only rows cannot prove work headroom. Even when engine caps report off, an Android compositor can still limit presentation. Scale and hidden terrain probes are diagnostic only. No automatic winner."}
 	RenderingServer.viewport_set_measure_render_time(rid,false)
 	vp.scaling_3d_scale=scale
 	Engine.max_fps=cap
@@ -445,12 +446,12 @@ func run_p() -> void:
 	native_active=false
 	p_running=false
 	report_text=JSON.stringify(result)
-	var file:=FileAccess.open("user://Terrain3D_P4_GPU.json",FileAccess.WRITE)
+	var file:=FileAccess.open("user://Terrain3D_P5_GPU.json",FileAccess.WRITE)
 	if file!=null:
 		file.store_string(report_text)
 		file.close()
 	copy_button.disabled=false
-	status.text="Derin GPU test: "+str(rows.size())+" ölçüm · JSON kopyala" if complete else "Derin GPU test eksik · JSON kopyala"
-	print("STOCK_P_READY ",JSON.stringify({"complete":complete,"accepted":accepted,"failure":failure,"rows":rows.size(),"visuals":visuals.size(),"presentation_only_rows":wall_only_rows,"vsync_reported_mode":pacing_before.reported_vsync_mode}))
+	status.text=("GPU ölçüm: "+str(rows.size())+" · "+str(policy.rejected.size())+" ret · JSON kopyala") if complete else "Derin GPU test eksik · JSON kopyala"
+	print("STOCK_P_READY ",JSON.stringify({"complete":complete,"accepted":accepted,"failure":failure,"rows":rows.size(),"visuals":visuals.size(),"presentation_only_rows":wall_only_rows,"strict_baseline_pass":policy.strict_baseline_pass,"vsync_reported_mode":pacing_before.reported_vsync_mode}))
 	if p_ci:
-		get_tree().quit(0 if complete else 1)
+		get_tree().quit(0 if complete and bool(policy.strict_baseline_pass) else 1)
