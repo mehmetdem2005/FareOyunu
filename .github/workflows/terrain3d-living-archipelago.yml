@@ -12,7 +12,7 @@ permissions:
 jobs:
   world:
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -77,10 +77,19 @@ jobs:
             ARCHIPELAGO_CI="$mode" timeout 360s xvfb-run -a godot --path "$p" res://archipelago/world.tscn --resolution 480x270 --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "evidence/$mode.log"
             grep -q "^ARCHIPELAGO_VISUAL_OK mode=$mode" "evidence/$mode.log"
           done
-          ARCHIPELAGO_CI=quality timeout 300s xvfb-run -a godot --path "$p" res://archipelago/world.tscn --resolution 480x270 --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee evidence/quality.log
-          grep -q '^ARCHIPELAGO_QUALITY_OK poses=4' evidence/quality.log
+          ARCHIPELAGO_CI=quality timeout 900s xvfb-run -a godot --path "$p" res://archipelago/world.tscn --resolution 480x270 --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee evidence/quality.log
+          grep -q '^ARCHIPELAGO_QUALITY_OK poses=4 candidates=7' evidence/quality.log
+          test "$(grep -c '^ARCHIPELAGO_QUALITY_CASE ' evidence/quality.log)" = 28
+          cp project/archipelago/verified_quality.json evidence/
+          python3 - <<'PY'
+          import json
+          p=json.load(open('project/archipelago/verified_quality.json'))
+          assert p['max_allowed_delta']==1 and p['accepted'][p['selected']['id']]
+          assert all(n==4 for n in p['checked'].values()) and len(p['checked'])==7
+          PY
           ARCHIPELAGO_CI=play timeout 360s xvfb-run -a godot --path "$p" res://archipelago/world.tscn --resolution 960x540 --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee evidence/play.log
           grep -q '^ARCHIPELAGO_PLAY_OK' evidence/play.log
+          grep -q '^ARCHIPELAGO_VERIFIED_CONFIG ' evidence/play.log
           grep -q '^ARCHIPELAGO_TOUCH_OK true' evidence/play.log
           grep -q '^ARCHIPELAGO_FIRST_FRAME' evidence/play.log
           ARCHIPELAGO_CI=diagnostics timeout 360s xvfb-run -a godot --path "$p" res://archipelago/world.tscn --resolution 480x270 --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee evidence/diagnostics.log
@@ -112,6 +121,6 @@ jobs:
           path: evidence
       - uses: actions/upload-artifact@v4
         with:
-          name: Terrain3D-Living-Archipelago-mobile-v5-integrated
+          name: Terrain3D-Living-Archipelago-mobile-v5-verified
           path: project
           include-hidden-files: true
