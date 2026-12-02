@@ -100,7 +100,7 @@ func _apply_material() -> void:
 	terrain.material.set_shader_param("grass_uv_per_meter",0.4)
 	terrain.material.set_shader_param("grass_depth_m",0.012)
 	exact_applied=true
-	shader_guard={"ok":true,"profile":"grass_ground_pbr_all_maps","shader_sha256":grass_shader.code.sha256_text(),"codec":"raw","uncapped_requested":uncapped,"vsync_mode":DisplayServer.window_get_vsync_mode(),"static_rf":true,"dense_atlas":use_atlas,"raw_surface":true,"slim_shader":true,"matte_albedo":false,"exact_pbr":true,"surface_info":surface_info.duplicate(true),"parallax_zero_skip":true}
+	shader_guard={"ok":true,"profile":"grass_ground_pbr_all_maps","shader_sha256":grass_shader.code.sha256_text(),"codec":"raw","uncapped_requested":uncapped,"vsync_mode":DisplayServer.window_get_vsync_mode(),"static_rf":true,"dense_atlas":use_atlas,"raw_surface":true,"slim_shader":true,"matte_albedo":false,"exact_pbr":true,"surface_info":surface_info.duplicate(true),"parallax_zero_skip":true,"uv_exact_reuse":true,"parallax_math_preserved":true}
 	status.text="Tam PBR hızlı · bütün haritalar · aynı parallax"
 	if is_instance_valid(material_button):
 		material_button.text="Yalnız albedoya geç"
@@ -186,11 +186,14 @@ func _smoke() -> void:
 			_apply_material()
 			await _settle()
 			var candidate:=await _image()
+			var branch_diff:=_diff(packed,candidate)
+			branch_diff["atlas"]=use_atlas
+			print("STOCK_EXACT_UV_REUSE_VISUAL ",JSON.stringify(branch_diff))
 			var diff:=_diff(original,candidate)
 			diff["atlas"]=use_atlas
 			diff["applied"]=exact_applied
 			print("STOCK_EXACT_PBR_VISUAL ",JSON.stringify(diff))
-			passed=passed and int(diff.get("max_delta",999))<=1 and exact_applied
+			passed=passed and int(diff.get("max_delta",999))<=1 and int(branch_diff.get("max_delta",999))<=1 and exact_applied
 	exact_enabled=false
 	surface_enabled=false
 	slim_enabled=false

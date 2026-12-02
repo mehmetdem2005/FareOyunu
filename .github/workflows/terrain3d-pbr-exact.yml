@@ -1,7 +1,7 @@
-name: Terrain3D exact full PBR fast path
+name: Terrain3D K2 exact UV reuse
 on:
   push:
-    branches: [terrain3d/native-mobile]
+    branches: [exp/terrain3d-k2-exact-uv]
     paths:
       - 'stock_mobile/pbr_exact_*'
       - '.github/workflows/terrain3d-pbr-exact.yml'
@@ -52,6 +52,7 @@ jobs:
           fi
           grep -q STOCK_COLLISION_PREFETCH "$RUNNER_TEMP/grass-launch.log"
           grep -q STOCK_FAST_RF_COLLISION "$RUNNER_TEMP/grass-launch.log"
+          test "$(grep -c '^STOCK_EXACT_UV_REUSE_VISUAL ' "$RUNNER_TEMP/grass-launch.log")" = 8
           grep -q STOCK_EXACT_PBR_READY "$RUNNER_TEMP/grass-launch.log"
           test "$(grep -c '^STOCK_EXACT_PBR_VISUAL ' "$RUNNER_TEMP/grass-launch.log")" = 8
           grep -q STOCK_SLIM_READY "$RUNNER_TEMP/grass-launch.log"
@@ -84,6 +85,6 @@ jobs:
           path: ${{ runner.temp }}/grass-*.log
       - uses: actions/upload-artifact@v4
         with:
-          name: Terrain3D-Exact-PBR-phone
+          name: Terrain3D-K2-UV-phone
           path: project
           include-hidden-files: true
