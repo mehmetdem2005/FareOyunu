@@ -12,6 +12,10 @@ var manifest_hash:=""
 const LIB:="res://archipelago/materials"
 const MATERIALS:=["vegetation/grass_ground","forest/forrest_ground_03","coast/damp_beach_sand","rock/rock_face","gravel/dry_river_pebbles","soil/dirt"]
 const SPAWN:=Vector2(364,395)
+const WORLD_MESH_SIZE:=32
+const WORLD_MESH_LODS:=5
+const OLD_MESH_SIZE:=48
+const OLD_MESH_LODS:=4
 var land: Land=Land.new()
 var terrain: Terrain3D
 var nature: Vegetation
@@ -81,8 +85,8 @@ func _ready() -> void:
 	terrain.material.world_background=Terrain3DMaterial.NONE
 	terrain.material.max_regions=64
 	terrain.vertex_spacing=.25
-	terrain.mesh_size=48
-	terrain.mesh_lods=4
+	terrain.mesh_size=WORLD_MESH_SIZE
+	terrain.mesh_lods=WORLD_MESH_LODS
 	terrain.collision_mode=1
 	# Finite immutable baked regions, exact native transform reuse and conservative region culling.
 	terrain.set_meta("stock_native_mode",verified_native if OS.get_environment("ARCHIPELAGO_NATIVE_BASELINE")!="1" else 0)
@@ -523,6 +527,11 @@ func _diag_stats(values: Array[float]) -> Dictionary:
 	for value in values:
 		sum+=value
 	return {"n":values.size(),"mean":sum/values.size(),"p50":values[floori(values.size()/2.0)],"p95":values[mini(values.size()-1,ceili(values.size()*.95)-1)],"max":values[-1]}
+func _set_world_geometry(size_value: int,lods: int) -> void:
+	if terrain.mesh_size!=size_value:
+		terrain.mesh_size=size_value
+	if terrain.mesh_lods!=lods:
+		terrain.mesh_lods=lods
 func _diagnose() -> void:
 	await get_tree().process_frame
 	if diagnostics_running:
@@ -536,6 +545,11 @@ func _diagnose() -> void:
 	var cap:=Engine.max_fps
 	var sun: DirectionalLight3D=$Sun
 	var shadow:=sun.shadow_enabled
+	var shadow_mode:=sun.directional_shadow_mode
+	var shadow_distance:=sun.directional_shadow_max_distance
+	var shadow_fade:=sun.directional_shadow_fade_start
+	var mesh_size: int=terrain.mesh_size
+	var mesh_lods: int=terrain.mesh_lods
 	var water_visible:=water.visible
 	var nature_visible:=nature.visible
 	var terrain_visible:=terrain.visible
@@ -550,7 +564,7 @@ func _diagnose() -> void:
 	Engine.max_fps=0
 	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(),true)
 	var rows: Array[Dictionary]=[]
-	var modes: Array[String]=["baseline","shader_reference","no_water","no_nature","no_shadow","no_terrain","no_mouse","scale_075","native_off","baseline_return"]
+	var modes: Array[String]=["baseline","v5_full","v5_shadows","v5_geometry","no_water","no_nature","no_shadow","no_terrain","no_mouse","scale_075","native_off","baseline_return"]
 	var stock_run:=OS.get_environment("ARCHIPELAGO_STOCK_SHADER")=="1"
 	if stock_run:
 		modes=["baseline"]
@@ -559,6 +573,12 @@ func _diagnose() -> void:
 		nature.visible=nature_visible and mode!="no_nature"
 		terrain.visible=terrain_visible and mode!="no_terrain"
 		sun.shadow_enabled=shadow and mode!="no_shadow"
+		var old_shadow:=mode in ["v5_full","v5_shadows"]
+		var old_geometry:=mode in ["v5_full","v5_geometry"]
+		sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if old_shadow else shadow_mode
+		sun.directional_shadow_max_distance=45.0 if old_shadow else shadow_distance
+		sun.directional_shadow_fade_start=.8 if old_shadow else shadow_fade
+		_set_world_geometry(OLD_MESH_SIZE if old_geometry else mesh_size,OLD_MESH_LODS if old_geometry else mesh_lods)
 		if mouse_holder!=null:
 			mouse_holder.visible=mouse_visible and mode!="no_mouse"
 		terrain.set_meta("stock_native_mode",0 if mode=="native_off" else native_mode)
@@ -567,12 +587,22 @@ func _diagnose() -> void:
 		vp.scaling_3d_scale=scale*.75 if mode=="scale_075" else scale
 		diagnostics_button.text=mode
 		var row:=await _diag_row(mode)
+		row["mesh_size"]=terrain.mesh_size
+		row["mesh_lods"]=terrain.mesh_lods
+		row["shadow_mode"]=int(sun.directional_shadow_mode)
+		row["shadow_distance"]=sun.directional_shadow_max_distance
+		row["shadow_enabled"]=sun.shadow_enabled
+		row["camera_pos"]=[camera.global_position.x,camera.global_position.y,camera.global_position.z]
 		rows.append(row)
 		print("ARCHIPELAGO_DIAG_ROW ",JSON.stringify(row))
 	water.visible=water_visible
 	nature.visible=nature_visible
 	terrain.visible=terrain_visible
 	sun.shadow_enabled=shadow
+	sun.directional_shadow_mode=shadow_mode
+	sun.directional_shadow_max_distance=shadow_distance
+	sun.directional_shadow_fade_start=shadow_fade
+	_set_world_geometry(mesh_size,mesh_lods)
 	if mouse_holder!=null:
 		mouse_holder.visible=mouse_visible
 	terrain.set_meta("stock_native_mode",native_mode)
@@ -581,7 +611,7 @@ func _diagnose() -> void:
 	vp.scaling_3d_scale=scale
 	Engine.max_fps=cap
 	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(),false)
-	report_text=JSON.stringify({"stock_shader":stock_run,"schema":"archipelago-mobile-v5-quality-isolated","verified_native":verified_native,"verified_fast":verified_fast,"device":OS.get_model_name(),"gpu":RenderingServer.get_video_adapter_name(),"vsync":DisplayServer.window_get_vsync_mode(),"rows":rows,"note":"diagnostics only; settings restored; viewport GPU not isolated subsystem"})
+	report_text=JSON.stringify({"stock_shader":stock_run,"schema":"archipelago-mobile-v6-world-budget","verified_native":verified_native,"verified_fast":verified_fast,"device":OS.get_model_name(),"gpu":RenderingServer.get_video_adapter_name(),"vsync":DisplayServer.window_get_vsync_mode(),"rows":rows,"note":"diagnostics only; settings restored; viewport GPU not isolated subsystem"})
 	var f:=FileAccess.open("user://Archipelago_FPS_stock.json" if stock_run else "user://Archipelago_FPS.json",FileAccess.WRITE)
 	if f!=null:
 		f.store_string(report_text)
