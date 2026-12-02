@@ -2,7 +2,7 @@
 // This shader is the minimum needed to allow the terrain to function, without any texturing.
 
 shader_type spatial;
-render_mode blend_mix,depth_draw_opaque,cull_back,diffuse_burley,specular_schlick_ggx,skip_vertex_transform;
+render_mode blend_mix,depth_draw_opaque,cull_back,diffuse_burley,specular_disabled,skip_vertex_transform;
 
 /* This is an example stripped down shader with maximum performance in mind.
  * Only Autoshader/Base/Over/Blend/Holes/Colormap are supported.
@@ -317,5 +317,5 @@ void fragment() {
 	ALBEDO = textureGrad(_texture_array_albedo,vec3(tuv,0.0),dx,dy).rgb;
 	ROUGHNESS = 0.85;
 	METALLIC = 0.0;
-	SPECULAR = 0.5;
+	SPECULAR = 0.0;
 }
