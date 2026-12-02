@@ -4,6 +4,7 @@ on:
     branches: [terrain3d/native-mobile]
     paths:
       - 'stock_mobile/collision_prefetch_*'
+      - 'stock_mobile/fast_rf_collision_patch.py'
       - '.github/workflows/terrain3d-collision-prefetch.yml'
   workflow_dispatch:
 permissions:

@@ -28,7 +28,7 @@ edit("src/terrain_3d_collision.cpp",[
 			_terrain->get_material()->get_world_background() == Terrain3DMaterial::NONE &&
 			p_size > 0 && local.x >= 0 && local.y >= 0 &&
 			local.x+p_size < rs && local.y+p_size < rs;
-	Image *height_image = eligible ? region->get_map_ptr(Terrain3DData::TYPE_HEIGHT) : nullptr;
+	Image *height_image = eligible ? region->get_map_ptr(TYPE_HEIGHT) : nullptr;
 	const bool fast = height_image && height_image->get_format()==Image::FORMAT_RF &&
 			height_image->get_width()==rs && height_image->get_height()==rs;
 	const bool check = fast && bool(_terrain->get_meta("mobile_fast_rf_verify",false));
