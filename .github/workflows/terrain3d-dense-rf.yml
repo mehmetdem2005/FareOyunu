@@ -30,7 +30,7 @@ jobs:
         run: |
           set -euo pipefail
           p="$PWD/project"
-          cp stock_mobile/dense_rf_*.gdshader stock_mobile/dense_rf_walk.gd stock_mobile/dense_rf_walk.tscn "$p/"
+          cp stock_mobile/dense_rf_*.gdshader stock_mobile/dense_rf_walk.gd stock_mobile/dense_rf_walk.tscn stock_mobile/grass_albedo_only.gdshader stock_mobile/static_rf_albedo.gdshader "$p/"
           sed -i 's@res://static_rf_walk.tscn@res://dense_rf_walk.tscn@' "$p/project.godot"
           grep -q 'run/main_scene="res://dense_rf_walk.tscn"' "$p/project.godot"
           rm -rf "$p/distance_evidence" "$p/.godot/shader_cache"
