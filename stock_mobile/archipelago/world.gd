@@ -16,6 +16,7 @@ var land: Land=Land.new()
 var terrain: Terrain3D
 var nature: Vegetation
 var rendered_frames:=0
+var draw_start:=0
 var first_draw_usec:=0
 var launch_usec:=0
 var player: CharacterBody3D
@@ -46,7 +47,7 @@ func fail(reason: String) -> void:
 	get_tree().quit(1)
 func _enter_tree() -> void:
 	# CI only: avoid software rendering on every physics tick. Gameplay is unchanged.
-	if ci_mode in ["physics","spawn","overview","quality","stock_quality"]:
+	if ci_mode in ["physics","spawn","overview","quality"]:
 		RenderingServer.render_loop_enabled=false
 		ci_start_usec=Time.get_ticks_usec()
 		print("ARCHIPELAGO_CI_PHASE enter mode=",ci_mode)
@@ -204,8 +205,7 @@ func _ready() -> void:
 	copy_report.pressed.connect(func(): DisplayServer.clipboard_set(report_text))
 	ready_ok=true
 	print("ARCHIPELAGO_READY bones=",bones," animation=",animation!=null," regions=",terrain.data.get_region_count())
-	if ci_mode not in ["quality","stock_quality"]:
-		RenderingServer.frame_post_draw.connect(_on_frame_drawn,CONNECT_DEFERRED)
+	draw_start=Engine.get_frames_drawn()
 	if ci_mode in ["physics","spawn","overview"]:
 		_smoke.call_deferred()
 	elif ci_mode=="play":
@@ -327,6 +327,8 @@ func _follow(dt: float) -> void:
 	camera.global_position=goal if dt>=1.0 else camera.global_position.lerp(goal,minf(1.0,dt*11.0))
 	camera.look_at(target,Vector3.UP)
 func _process(dt: float) -> void:
+	if RenderingServer.render_loop_enabled:
+		_poll_draw_count()
 	if not ready_ok:
 		return
 	elapsed+=dt
@@ -398,19 +400,24 @@ func _smoke() -> void:
 
 # Signal handler is deferred; all coroutines run from SceneTree.process_frame.
 func _next_draw() -> void:
-	var before:=rendered_frames
-	while rendered_frames<=before:
+	var before:=Engine.get_frames_drawn()
+	while Engine.get_frames_drawn()<=before:
 		await get_tree().process_frame
-func _on_frame_drawn() -> void:
-	rendered_frames+=1
-	if rendered_frames==1:
+	_poll_draw_count()
+func _poll_draw_count() -> void:
+	# Main SceneTree only: no render-thread signal subscriptions.
+	var count:=maxi(0,Engine.get_frames_drawn()-draw_start)
+	var previous:=rendered_frames
+	rendered_frames=count
+	if previous==0 and count>0:
 		first_draw_usec=Time.get_ticks_usec()
 		print("ARCHIPELAGO_FIRST_FRAME ms=",(first_draw_usec-launch_usec)/1000," active_nature_triangles=",nature.get_meta("active_triangles_upper_bound",0))
-	if rendered_frames==120:
-		print("ARCHIPELAGO_CONTINUOUS_RENDER frames=",rendered_frames," fps=",Engine.get_frames_per_second()," draws=",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)," primitives=",Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)," static_memory=",Performance.get_monitor(Performance.MEMORY_STATIC))
+	if previous<120 and count>=120:
+		print("ARCHIPELAGO_CONTINUOUS_RENDER frames=",count," fps=",Engine.get_frames_per_second()," draws=",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)," primitives=",Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)," static_memory=",Performance.get_monitor(Performance.MEMORY_STATIC))
 func _play_smoke() -> void:
 	# Full default render loop, normal gameplay settings; no forced draws.
 	var origin:=player.global_position
+	var start_draw:=Engine.get_frames_drawn()
 	for i in range(30):
 		await _next_draw()
 	await get_tree().process_frame
@@ -423,9 +430,10 @@ func _play_smoke() -> void:
 	await get_tree().process_frame
 	stick=Vector2.ZERO
 	var moved:=player.global_position.distance_to(origin)
-	if rendered_frames<120 or not is_finite(moved) or moved<.15:
+	if Engine.get_frames_drawn()-start_draw<120 or not is_finite(moved) or moved<.15:
 		fail("continuous play motion "+str(moved))
 		return
+	RenderingServer.force_sync()
 	var img:=get_viewport().get_texture().get_image()
 	if img==null or img.is_empty() or img.save_png("user://archipelago_play.png")!=OK:
 		fail("continuous play image")
@@ -737,9 +745,15 @@ func _stock_quality_smoke() -> void:
 		var h: float=terrain.data.get_height(Vector3(p.x,0,p.y))
 		camera.global_position=Vector3(p.x,h+5.0,p.y+5.0)
 		camera.look_at(Vector3(p.x,h,p.y-6.0),Vector3.UP)
-		var img: Image=await _quality_image()
+		# Stock renderer runs normal frames instead of force_draw / disabled loop.
+		print("ARCHIPELAGO_STOCK_CAPTURE_BEGIN pose=",i)
+		for frame in range(5):
+			await _next_draw()
+		RenderingServer.force_sync()
+		var img:=get_viewport().get_texture().get_image()
 		if img==null or img.is_empty() or img.save_png("user://quality_"+str(i)+"_stock.png")!=OK:
 			fail("stock quality capture "+str(i))
 			return
+		print("ARCHIPELAGO_STOCK_CAPTURE_OK pose=",i)
 	print("ARCHIPELAGO_STOCK_QUALITY_OK poses=",poses.size())
 	get_tree().quit.call_deferred(0)
