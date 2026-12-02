@@ -11,7 +11,7 @@ func _initialize() -> void:
 		unknown.refresh_hz==null and unknown.refresh_period_ms==null,
 		Pacing.classify(on,on,0,90).source=="presentation_only",
 		Pacing.classify(on,on,89,90).source=="presentation_only",
-		Pacing.classify(on,on,90,90).source=="gpu_timestamp_and_presentation",
+		Pacing.classify(on,on,90,90).source=="presentation_only" and not Pacing.classify(on,on,90,90).gpu_capture_freshness_verified,
 		Pacing.classify(off,off,0,90).source=="uncapped_requested_and_reported",
 		not Pacing.classify(capped,capped,90,90).engine_cap_and_vsync_reported_off,
 		Pacing.classify(on,off,90,90).source=="invalid",
