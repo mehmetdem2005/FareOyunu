@@ -36,7 +36,7 @@ jobs:
           export VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
           export LIBGL_ALWAYS_SOFTWARE=1
           timeout 120s xvfb-run -a godot --path "$p" --editor --import --quit --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/p-import.log"
-          STOCK_P1_CI=1 timeout 1000s xvfb-run -a godot --path "$p" res://pbr_integrated_walk.tscn --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/p-probe.log"
+          STOCK_P1_CI=1 timeout 1000s xvfb-run -a godot --path "$p" res://pbr_integrated_walk.tscn --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/p-probe.log" | awk '{print; fflush(); if ($0 ~ /SCRIPT ERROR:|Parse Error:|Shader compilation failed|STOCK_GRASS_FAIL/) exit 1}'
           test "$(grep -c '^STOCK_P_VISUAL ' "$RUNNER_TEMP/p-probe.log")" = 28
           test "$(grep -c '^STOCK_P_ABA ' "$RUNNER_TEMP/p-probe.log")" = 4
           grep -q '^STOCK_P_READY .*"complete":true' "$RUNNER_TEMP/p-probe.log"

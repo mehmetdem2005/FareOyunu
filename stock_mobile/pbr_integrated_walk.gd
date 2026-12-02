@@ -175,7 +175,9 @@ func run_p() -> void:
 	for id in candidates:
 		accepted[id]=true
 	# Three poses on device; CI also exercises region seams and world corner.
-	var poses: Array[int]=[0,5,1,3] if p_ci else [0,5,1]
+	var poses: Array[int]=[0,5,1]
+	if p_ci:
+		poses.append(3)
 	for pose in poses:
 		_o_pose(pose)
 		_p_apply("original")
