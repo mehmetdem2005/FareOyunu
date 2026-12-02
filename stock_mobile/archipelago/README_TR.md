@@ -17,3 +17,6 @@ The phone reported 17,182,252 triangles for one pine and 3,379,710,272 unreduced
 
 ## Mobile v3: controls and performance
 The exact v2 model assets, placement and terrain textures are preserved. Visible floating joystick, explicit jump, separately owned movement/look/jump touch IDs, focus/resize reset and a matching camera yaw basis. CI injects multitouch sequences before movement. Sea patches share one mesh, 32 subdivisions per axis (4m vs 2m spacing), fragment water motion unchanged; lower vertex wave sampling is a deliberate tradeoff. Idle vegetation LOD recalculation is skipped. In-game FPS diagnostics compare baseline, water/nature/shadow/terrain hidden, scale 0.75, and baseline return; all settings restored, no automatic game quality drop. Software CI is not device performance proof.
+
+## Mobile v4 — measured bottleneck isolation
+V3 crashed from scene-tree access after a render-thread signal. Scene mutations resume via process_frame; frame callback is deferred. Native mode 3 exact transform reuse + conservative finite-world region culling enabled; no tight bounds assumption. Nine diagnostic cases include mouse and native-off, GPU/CPU/physics timing and primitives, all settings restored. Software diagnostic gate runs separately. Models and terrain PBR untouched. No claim of device FPS gain until physical device measurements.

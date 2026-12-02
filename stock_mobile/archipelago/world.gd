@@ -60,6 +60,9 @@ func _ready() -> void:
 	terrain.mesh_size=48
 	terrain.mesh_lods=4
 	terrain.collision_mode=1
+	# Finite immutable baked regions, exact native transform reuse and conservative region culling.
+	terrain.set_meta("stock_native_mode",3 if OS.get_environment("ARCHIPELAGO_NATIVE_BASELINE")!="1" else 0)
+	terrain.set_meta("mobile_tile_strips",true)
 	terrain.data_directory=DIR
 	terrain.free_editor_textures=false
 	terrain.assets=Terrain3DAssets.new()
@@ -171,11 +174,13 @@ func _ready() -> void:
 	copy_report.pressed.connect(func(): DisplayServer.clipboard_set(report_text))
 	ready_ok=true
 	print("ARCHIPELAGO_READY bones=",bones," animation=",animation!=null," regions=",terrain.data.get_region_count())
-	RenderingServer.frame_post_draw.connect(_on_frame_drawn)
+	RenderingServer.frame_post_draw.connect(_on_frame_drawn,CONNECT_DEFERRED)
 	if ci_mode in ["physics","spawn","overview"]:
 		_smoke.call_deferred()
 	elif ci_mode=="play":
 		_play_smoke.call_deferred()
+	elif ci_mode=="diagnostics":
+		_diagnose.call_deferred()
 func _reset_touch() -> void:
 	move_id=-1
 	look_id=-1
@@ -365,12 +370,14 @@ func _play_smoke() -> void:
 	var origin:=player.global_position
 	for i in range(30):
 		await RenderingServer.frame_post_draw
+	await get_tree().process_frame
 	if not _test_touch():
 		fail("touch ownership")
 		return
 	stick=Vector2(0,-.5)
 	for i in range(90):
 		await RenderingServer.frame_post_draw
+	await get_tree().process_frame
 	stick=Vector2.ZERO
 	var moved:=player.global_position.distance_to(origin)
 	if rendered_frames<120 or not is_finite(moved) or moved<.15:
@@ -428,7 +435,7 @@ func _test_touch() -> bool:
 	print("ARCHIPELAGO_TOUCH_OK ",ok)
 	return ok
 func _diag_row(label: String) -> Dictionary:
-	for i in range(12):
+	for i in range(5 if ci_mode=="diagnostics" else 12):
 		await RenderingServer.frame_post_draw
 	var frames: Array[float]=[]
 	var gpu: Array[float]=[]
@@ -437,7 +444,10 @@ func _diag_row(label: String) -> Dictionary:
 	var last:=Time.get_ticks_usec()
 	var draws:=0.0
 	var primitives:=0.0
-	for i in range(45):
+	var samples:=12 if ci_mode=="diagnostics" else 45
+	var main_cpu: Array[float]=[]
+	var physics_cpu: Array[float]=[]
+	for i in range(samples):
 		await RenderingServer.frame_post_draw
 		var now:=Time.get_ticks_usec()
 		frames.append(float(now-last)/1000.0)
@@ -450,7 +460,10 @@ func _diag_row(label: String) -> Dictionary:
 			cpu.append(c)
 		draws+=Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
 		primitives+=Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
-	return {"mode":label,"frame_ms":_diag_stats(frames),"gpu_ms":_diag_stats(gpu),"cpu_render_ms":_diag_stats(cpu),"draws":draws/45.0,"primitives":primitives/45.0,"viewport":[get_viewport().size.x,get_viewport().size.y],"scale":get_viewport().scaling_3d_scale}
+		main_cpu.append(Performance.get_monitor(Performance.TIME_PROCESS)*1000.0)
+		physics_cpu.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.0)
+	await get_tree().process_frame
+	return {"mode":label,"frame_ms":_diag_stats(frames),"gpu_ms":_diag_stats(gpu),"cpu_render_ms":_diag_stats(cpu),"draws":draws/samples,"primitives":primitives/samples,"main_cpu_ms":_diag_stats(main_cpu),"physics_cpu_ms":_diag_stats(physics_cpu),"native":terrain.get_meta("stock_native_stats",{}).duplicate(true),"viewport":[get_viewport().size.x,get_viewport().size.y],"scale":get_viewport().scaling_3d_scale}
 func _diag_stats(values: Array[float]) -> Dictionary:
 	if values.is_empty():
 		return {"n":0}
@@ -458,8 +471,9 @@ func _diag_stats(values: Array[float]) -> Dictionary:
 	var sum:=0.0
 	for value in values:
 		sum+=value
-	return {"n":values.size(),"mean":sum/values.size(),"p50":values[values.size()/2],"p95":values[mini(values.size()-1,ceili(values.size()*.95)-1)],"max":values[-1]}
+	return {"n":values.size(),"mean":sum/values.size(),"p50":values[floori(values.size()/2.0)],"p95":values[mini(values.size()-1,ceili(values.size()*.95)-1)],"max":values[-1]}
 func _diagnose() -> void:
+	await get_tree().process_frame
 	if diagnostics_running:
 		return
 	diagnostics_running=true
@@ -474,21 +488,37 @@ func _diagnose() -> void:
 	var water_visible:=water.visible
 	var nature_visible:=nature.visible
 	var terrain_visible:=terrain.visible
+	var native_mode: int=int(terrain.get_meta("stock_native_mode",0))
+	var mouse_holder: Node3D=player.get_node_or_null("Node3D") as Node3D
+	# Use the actual visual holder, independent of generated names.
+	for child in player.get_children():
+		if child is Node3D and not child is CollisionShape3D:
+			mouse_holder=child as Node3D
+			break
+	var mouse_visible:=true if mouse_holder==null else mouse_holder.visible
 	Engine.max_fps=0
 	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(),true)
 	var rows: Array[Dictionary]=[]
-	for mode in ["baseline","no_water","no_nature","no_shadow","no_terrain","scale_075","baseline_return"]:
+	for mode in ["baseline","no_water","no_nature","no_shadow","no_terrain","no_mouse","scale_075","native_off","baseline_return"]:
 		water.visible=water_visible and mode!="no_water"
 		nature.visible=nature_visible and mode!="no_nature"
 		terrain.visible=terrain_visible and mode!="no_terrain"
 		sun.shadow_enabled=shadow and mode!="no_shadow"
+		if mouse_holder!=null:
+			mouse_holder.visible=mouse_visible and mode!="no_mouse"
+		terrain.set_meta("stock_native_mode",0 if mode=="native_off" else native_mode)
 		vp.scaling_3d_scale=scale*.75 if mode=="scale_075" else scale
 		diagnostics_button.text=mode
-		rows.append(await _diag_row(mode))
+		var row:=await _diag_row(mode)
+		rows.append(row)
+		print("ARCHIPELAGO_DIAG_ROW ",JSON.stringify(row))
 	water.visible=water_visible
 	nature.visible=nature_visible
 	terrain.visible=terrain_visible
 	sun.shadow_enabled=shadow
+	if mouse_holder!=null:
+		mouse_holder.visible=mouse_visible
+	terrain.set_meta("stock_native_mode",native_mode)
 	vp.scaling_3d_scale=scale
 	Engine.max_fps=cap
 	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(),false)
@@ -502,3 +532,6 @@ func _diagnose() -> void:
 	diagnostics_button.text="FPS teşhis"
 	diagnostics_button.disabled=false
 	diagnostics_running=false
+	if ci_mode=="diagnostics":
+		print("ARCHIPELAGO_DIAG_OK rows=",rows.size())
+		get_tree().quit(0)

@@ -12,7 +12,7 @@ permissions:
 jobs:
   world:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -81,8 +81,11 @@ jobs:
           grep -q '^ARCHIPELAGO_PLAY_OK' evidence/play.log
           grep -q '^ARCHIPELAGO_TOUCH_OK true' evidence/play.log
           grep -q '^ARCHIPELAGO_FIRST_FRAME' evidence/play.log
+          ARCHIPELAGO_CI=diagnostics timeout 360s xvfb-run -a godot --path "$p" res://archipelago/world.tscn --resolution 480x270 --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee evidence/diagnostics.log
+          grep -q '^ARCHIPELAGO_DIAG_OK rows=9' evidence/diagnostics.log
+          test "$(grep -c '^ARCHIPELAGO_DIAG_ROW ' evidence/diagnostics.log)" = 9
           find evidence -name archipelago_play.png | grep .
-          if grep -Eqi 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|ARCHIPELAGO_FAIL|ARCHIPELAGO_ASSET_FAIL|ARCHIPELAGO_BAKE_FAIL|switching to OpenGL' evidence/*.log; then exit 1; fi
+          if grep -Eqi 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|caller thread can.t|Program crashed|ARCHIPELAGO_FAIL|ARCHIPELAGO_ASSET_FAIL|ARCHIPELAGO_BAKE_FAIL|switching to OpenGL' evidence/*.log; then exit 1; fi
           find evidence -name archipelago_spawn.png | grep .
           find evidence -name archipelago_overview.png | grep .
           cp project/archipelago/data/manifest.json evidence/
@@ -107,6 +110,6 @@ jobs:
           path: evidence
       - uses: actions/upload-artifact@v4
         with:
-          name: Terrain3D-Living-Archipelago-mobile-v3
+          name: Terrain3D-Living-Archipelago-mobile-v4
           path: project
           include-hidden-files: true
