@@ -4,8 +4,12 @@ const PStatic=preload("res://pbr_integrated_static.gdshader")
 const PAtlas=preload("res://pbr_integrated_atlas.gdshader")
 const PM1=preload("res://pbr_register_m1_static.gdshader")
 const PN2=preload("res://pbr_bandwidth_n2_static.gdshader")
+const PFragment=preload("res://pbr_integrated_fragment_variants.gd")
 const PPacing=preload("res://pbr_integrated_pacing.gd")
 const PQuality=preload("res://pbr_integrated_quality.gd")
+var p6_shaders: Dictionary={}
+var p6_height_texture: ImageTexture
+var p6_height_bytes:=0
 var p_button: Button
 var p_running:=false
 var p_interrupted:=false
@@ -168,6 +172,29 @@ func finish() -> void:
 	if is_instance_valid(p_button):
 		p_button.disabled=not k4_verified
 
+func _p6_build() -> void:
+	var variants:=PFragment.variants(PStatic.code)
+	if variants.is_empty():
+		return
+	if not is_instance_valid(p6_height_texture):
+		var rd:=RenderingServer.get_rendering_device()
+		var asset:=terrain.assets.get_texture_asset(0)
+		var source:=asset.albedo_texture.get_image() if asset!=null and asset.albedo_texture!=null else null
+		if rd!=null and source!=null and source.has_mipmaps() and source.get_format()==Image.FORMAT_RGBA8 and rd.texture_is_format_supported_for_usage(RenderingDevice.DATA_FORMAT_R8_UNORM,RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT):
+			var alpha:=PFragment.extract_alpha_rgba8(source.get_data())
+			var height:=Image.create_from_data(source.get_width(),source.get_height(),true,Image.FORMAT_R8,alpha)
+			if height!=null and not height.is_empty() and height.get_data()==alpha:
+				p6_height_texture=ImageTexture.create_from_image(height)
+				if is_instance_valid(p6_height_texture):
+					p6_height_bytes=alpha.size()
+	for id in variants:
+		if id=="p6_height_r8" and not is_instance_valid(p6_height_texture):
+			continue
+		if not p6_shaders.has(id):
+			var shader:=Shader.new()
+			shader.code=variants[id]
+			p6_shaders[id]=shader
+
 func _p_apply(id: String, atlas: bool=false) -> void:
 	static_enabled=true
 	slim_enabled=id!="original"
@@ -181,6 +208,8 @@ func _p_apply(id: String, atlas: bool=false) -> void:
 		exact_probe=PM1
 	elif id=="n2":
 		exact_probe=PN2
+	elif p6_shaders.has(id):
+		exact_probe=p6_shaders[id]
 	elif id in ["combined","integrated"]:
 		exact_probe=PAtlas if atlas else PStatic
 	var target:=2 if id in ["bounds","integrated"] else 0
@@ -194,6 +223,8 @@ func _p_apply(id: String, atlas: bool=false) -> void:
 	if surface_enabled:
 		terrain.material.set_shader_param("raw_surface",surface_texture)
 		terrain.material.set_shader_param("raw_metal_constant",0.0)
+		if id=="p6_height_r8":
+			terrain.material.set_shader_param("p6_height",p6_height_texture)
 	else:
 		terrain.material.set_shader_param("grass_arm",grass_arm)
 
@@ -201,6 +232,9 @@ func _p_binding(id: String) -> Dictionary:
 	var actual: Variant=terrain.material.get_shader_param("raw_surface" if surface_enabled else "grass_arm")
 	var expected: Texture2D=surface_texture if surface_enabled else grass_arm
 	var tex_ok: bool=actual is Texture2D and actual.get_rid()==expected.get_rid()
+	if id=="p6_height_r8":
+		var bound: Variant=terrain.material.get_shader_param("p6_height")
+		tex_ok=tex_ok and bound is Texture2D and bound.get_rid()==p6_height_texture.get_rid()
 	var uv: Variant=terrain.material.get_shader_param("grass_uv_per_meter")
 	var depth: Variant=terrain.material.get_shader_param("grass_depth_m")
 	var ok: bool=tex_ok and uv!=null and depth!=null and absf(float(uv)-.4)<.00001 and absf(float(depth)-.012)<.00001 and (not exact_enabled or exact_applied)
@@ -279,7 +313,7 @@ func _p_sample(rid: RID) -> Dictionary:
 		physics.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.0)
 		draws.append(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 		prim.append(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
-	return {"gpu":_k5_stats(g),"cpu":_k5_stats(c),"frame":_k5_stats(wall),"physics":_k5_stats(physics),"gpu_samples_ms":g,"frame_samples_ms":wall,"draws":diagnostic._avg(draws),"primitives":diagnostic._avg(prim),"gpu_complete":g.size()==samples,"pacing":PPacing.classify(pacing_start,_p_pacing(),g.size(),wall.size())}
+	return {"gpu":_k5_stats(g),"cpu":_k5_stats(c),"frame":_k5_stats(wall),"physics":_k5_stats(physics),"gpu_samples_ms":g,"frame_samples_ms":wall,"draws":diagnostic._avg(draws),"primitives":diagnostic._avg(prim),"gpu_nonzero_read_coverage_complete":g.size()==samples,"pacing":PPacing.classify(pacing_start,_p_pacing(),g.size(),wall.size())}
 
 func run_p() -> void:
 	if running or native_active or diagnostic.active:
@@ -333,7 +367,11 @@ func run_p() -> void:
 	var rows: Array[Dictionary]=[]
 	var visuals: Array[Dictionary]=[]
 	var failure: Array[String]=[]
+	_p6_build()
 	var candidates: Array[String]=["packed","k4","m1","n2","bounds","combined","integrated"]
+	for id in ["p6_math","p6_height_r8","p6_surface_filter"]:
+		if p6_shaders.has(id):
+			candidates.append(id)
 	var accepted: Dictionary={}
 	for id in candidates:
 		accepted[id]=true
@@ -422,7 +460,7 @@ func run_p() -> void:
 	# Candidate rejection is evidence, not a reason to discard valid diagnostics.
 	# Release gate remains independent and strict. No automatic winner.
 	var complete: bool=failure.is_empty() and rows.size()==timing_poses.size()*(ids.size()*2+5)
-	var result: Dictionary={"schema":"terrain3d-p5-device-v1","quality_policy":policy,"strict_baseline_pass":policy.strict_baseline_pass,"rejected_modes":policy.rejected,"pacing_before":pacing_before,"pacing_after":pacing_after,"vsync_requested_mode":DisplayServer.VSYNC_DISABLED,"presentation_only_rows":wall_only_rows,"complete":complete,"failure":failure,"accepted":accepted,"rows":rows,"visuals":visuals,"device":OS.get_model_name(),"gpu_adapter":RenderingServer.get_video_adapter_name(),"renderer":RenderingServer.get_current_rendering_method(),"ci_software":p_ci,"viewport":[vp.size.x,vp.size.y],"scale":scale,"viewport_resize_events":p_size_events,"gpu_timestamps_complete":complete and rows.all(func(row: Dictionary) -> bool: return bool(row.get("gpu_complete",false))),"mesh_lods":terrain.mesh_lods,"mesh_size":terrain.mesh_size,"far":camera.far,"collision_mode":terrain.collision_mode,"note":"Viewport GPU time is not isolated terrain or total work. Presentation-only rows cannot prove work headroom. Even when engine caps report off, an Android compositor can still limit presentation. Scale and hidden terrain probes are diagnostic only. No automatic winner."}
+	var result: Dictionary={"schema":"terrain3d-p6-device-v1","p6_height_bytes":p6_height_bytes,"p6_available":p6_shaders.keys(),"quality_policy":policy,"strict_baseline_pass":policy.strict_baseline_pass,"rejected_modes":policy.rejected,"pacing_before":pacing_before,"pacing_after":pacing_after,"vsync_requested_mode":DisplayServer.VSYNC_DISABLED,"presentation_only_rows":wall_only_rows,"complete":complete,"failure":failure,"accepted":accepted,"rows":rows,"visuals":visuals,"device":OS.get_model_name(),"gpu_adapter":RenderingServer.get_video_adapter_name(),"renderer":RenderingServer.get_current_rendering_method(),"ci_software":p_ci,"viewport":[vp.size.x,vp.size.y],"scale":scale,"viewport_resize_events":p_size_events,"gpu_capture_freshness_verified":false,"gpu_nonzero_read_coverage_complete":complete and rows.all(func(row: Dictionary) -> bool: return bool(row.get("gpu_nonzero_read_coverage_complete",false))),"mesh_lods":terrain.mesh_lods,"mesh_size":terrain.mesh_size,"far":camera.far,"collision_mode":terrain.collision_mode,"note":"Stored GPU readings may repeat; capture freshness is not verified. Presentation-only rows cannot prove work headroom. Even when engine caps report off, an Android compositor can still limit presentation. Scale and hidden terrain probes are diagnostic only. No automatic winner."}
 	RenderingServer.viewport_set_measure_render_time(rid,false)
 	vp.scaling_3d_scale=scale
 	Engine.max_fps=cap
@@ -446,7 +484,7 @@ func run_p() -> void:
 	native_active=false
 	p_running=false
 	report_text=JSON.stringify(result)
-	var file:=FileAccess.open("user://Terrain3D_P5_GPU.json",FileAccess.WRITE)
+	var file:=FileAccess.open("user://Terrain3D_P6_GPU.json",FileAccess.WRITE)
 	if file!=null:
 		file.store_string(report_text)
 		file.close()
