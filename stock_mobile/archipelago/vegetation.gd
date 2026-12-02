@@ -5,15 +5,25 @@ var batches: Dictionary={}
 var rng:=RandomNumberGenerator.new()
 var counts: Dictionary={}
 var triangles: Dictionary={}
-func parts(id: String) -> Array:
-	var scene:=load("res://archipelago/models/"+id+"/model.gltf") as PackedScene
+var lod_nodes: Dictionary={}
+var active_lods: Dictionary={}
+var lod_elapsed:=0.0
+var budget_peak:=0
+var overview_mode:=false
+const CAPS: Dictionary={"pine_tree_01":[1900,650,220],"island_tree_03":[1800,650,220],"boulder_01":[300,100,40]}
+const WORLD_CAP:=600000
+func parts(id: String,lod: int) -> Array:
+	var scene:=load("res://archipelago/models/"+id+"_lod"+str(lod)+".glb") as PackedScene
 	if scene==null:
 		return []
 	var obj:=scene.instantiate() as Node3D
 	var out: Array=[]
 	var bounds:=AABB()
 	var first:=true
-	for n: Node in obj.find_children("*","MeshInstance3D",true,false):
+	var nodes: Array[Node]=obj.find_children("*","MeshInstance3D",true,false)
+	if obj is MeshInstance3D:
+		nodes.push_front(obj)
+	for n: Node in nodes:
 		var m:=n as MeshInstance3D
 		if m.mesh==null:
 			continue
@@ -43,21 +53,31 @@ func build(land: Land) -> bool:
 	rng.seed=81023
 	var assets: Dictionary={}
 	for id in MODEL_IDS:
-		assets[id]=parts(id)
-		if assets[id].is_empty():
-			push_error("ARCHIPELAGO_ASSET_FAIL "+id)
-			return false
+		assets[id]=[]
+		triangles[id]=[]
 		counts[id]=0
-		var tri:=0
-		for part: Dictionary in assets[id]:
-			var mesh: Mesh=part.mesh
-			for surface in range(mesh.get_surface_count()):
-				var arrays: Array=mesh.surface_get_arrays(surface)
-				var indices: Variant=arrays[Mesh.ARRAY_INDEX]
-				var vertices: Variant=arrays[Mesh.ARRAY_VERTEX]
-				var size: int=indices.size() if indices!=null and indices.size()>0 else vertices.size()
-				tri+=int(size/3.0)
-		triangles[id]=tri
+		for lod in range(3):
+			var meshes: Array=parts(id,lod)
+			if meshes.is_empty():
+				push_error("ARCHIPELAGO_ASSET_FAIL "+id+" LOD "+str(lod))
+				return false
+			var tri:=0
+			for part: Dictionary in meshes:
+				var mesh: Mesh=part.mesh
+				for surface in range(mesh.get_surface_count()):
+					var arrays: Array=mesh.surface_get_arrays(surface)
+					var indices: Variant=arrays[Mesh.ARRAY_INDEX]
+					var vertices: Variant=arrays[Mesh.ARRAY_VERTEX]
+					var size: int=indices.size() if indices!=null and indices.size()>0 else vertices.size()
+					tri+=int(size/3.0)
+			if tri<=0 or tri>int(CAPS[id][lod]):
+				push_error("ARCHIPELAGO_ASSET_FAIL triangle cap "+id+" "+str(tri))
+				return false
+			if lod>0 and tri>=int(triangles[id][lod-1]):
+				push_error("ARCHIPELAGO_ASSET_FAIL LOD order "+id)
+				return false
+			assets[id].append(meshes)
+			triangles[id].append(tri)
 	# 8m candidate grid with deterministic jitter, habitat and slope gates.
 	for z in range(8,504,8):
 		for x in range(8,504,8):
@@ -80,7 +100,7 @@ func build(land: Land) -> bool:
 			var cell:=Vector2i(floori(p.x/32.0),floori(p.y/32.0))
 			var key:=str(cell.x)+":"+str(cell.y)+":"+id
 			if not batches.has(key):
-				batches[key]={"id":id,"transforms":[]}
+				batches[key]={"id":id,"transforms":[],"center":Vector3(cell.x*32+16,h,cell.y*32+16)}
 			var basis:=Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled(Vector3.ONE*scale)
 			batches[key].transforms.append(Transform3D(basis,Vector3(p.x,h-.08,p.y)))
 			counts[id]+=1
@@ -94,22 +114,68 @@ func build(land: Land) -> bool:
 			shape.shape=cyl
 			body.add_child(shape)
 			add_child(body)
-	for b: Dictionary in batches.values():
-		for part: Dictionary in assets[b.id]:
-			var mm:=MultiMesh.new()
-			mm.transform_format=MultiMesh.TRANSFORM_3D
-			mm.mesh=part.mesh
-			mm.instance_count=b.transforms.size()
-			for i in range(mm.instance_count):
-				mm.set_instance_transform(i,b.transforms[i]*part.xf)
-			var node:=MultiMeshInstance3D.new()
-			node.multimesh=mm
-			node.visibility_range_end=160.0
-			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(node)
 	var total:=0
 	for id in MODEL_IDS:
-		total+=int(counts[id])*int(triangles[id])
-	print("ARCHIPELAGO_MODEL_TRIANGLES ",JSON.stringify(triangles)," full_world_unreduced=",total," sector_batches=",batches.size())
+		total+=int(counts[id])*int(triangles[id][0])
+	if total>WORLD_CAP:
+		push_error("ARCHIPELAGO_ASSET_FAIL world triangle cap "+str(total))
+		return false
+	for key: String in batches:
+		var b: Dictionary=batches[key]
+		lod_nodes[key]=[]
+		active_lods[key]=-1
+		for lod in range(3):
+			var group:=Node3D.new()
+			group.name="LOD"+str(lod)
+			group.visible=false
+			add_child(group)
+			for part: Dictionary in assets[b.id][lod]:
+				var mm:=MultiMesh.new()
+				mm.transform_format=MultiMesh.TRANSFORM_3D
+				mm.mesh=part.mesh
+				mm.instance_count=b.transforms.size()
+				for i in range(mm.instance_count):
+					mm.set_instance_transform(i,b.transforms[i]*part.xf)
+				var node:=MultiMeshInstance3D.new()
+				node.multimesh=mm
+				node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				group.add_child(node)
+			lod_nodes[key].append(group)
+	print("ARCHIPELAGO_MODEL_TRIANGLES ",JSON.stringify(triangles)," all_near_upper_bound=",total," sector_batches=",batches.size())
 	print("ARCHIPELAGO_VEGETATION ",JSON.stringify(counts))
 	return int(counts["pine_tree_01"])>0 and int(counts["island_tree_03"])>0 and int(counts["boulder_01"])>0
+func update_lods(camera_pos: Vector3,overview: bool=false) -> void:
+	var active_triangles:=0
+	for key: String in batches:
+		var b: Dictionary=batches[key]
+		var dist:=maxf(0.0,Vector2(camera_pos.x-b.center.x,camera_pos.z-b.center.z).length()-23.0)
+		var old: int=active_lods[key]
+		var lod: int=-1
+		if overview:
+			lod=2
+		elif dist<24.0 or (old==0 and dist<29.0):
+			lod=0
+		elif dist<65.0 or (old==1 and dist<71.0):
+			lod=1
+		elif dist<160.0 or (old==2 and dist<166.0):
+			lod=2
+		if old!=lod:
+			if old>=0:
+				lod_nodes[key][old].visible=false
+			if lod>=0:
+				lod_nodes[key][lod].visible=true
+			active_lods[key]=lod
+		if lod>=0:
+			active_triangles+=b.transforms.size()*int(triangles[b.id][lod])
+	budget_peak=maxi(budget_peak,active_triangles)
+	set_meta("active_triangles_upper_bound",active_triangles)
+func _process(dt: float) -> void:
+	if overview_mode:
+		return
+	lod_elapsed+=dt
+	if lod_elapsed<.2:
+		return
+	lod_elapsed=0.0
+	var cam:=get_viewport().get_camera_3d()
+	if cam!=null:
+		update_lods(cam.global_position)

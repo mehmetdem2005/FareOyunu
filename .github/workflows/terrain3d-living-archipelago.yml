@@ -12,7 +12,7 @@ permissions:
 jobs:
   world:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -32,13 +32,22 @@ jobs:
           version: 4.8-rc1
           export-templates: false
           name: godot
-      - run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers python3-pil
       - name: Assemble original assets
         run: |
           set -euo pipefail
           cp -r stock_mobile/archipelago project/
           python3 -m py_compile project/archipelago/import_assets.py
           python3 project/archipelago/import_assets.py project tf_source
+          # Strip inherited benchmark scenes and caches; preserve native extension.
+          python3 - <<'PY'
+          import pathlib,shutil
+          p=pathlib.Path("project")
+          for child in p.iterdir():
+              if child.name not in {"archipelago","addons","project.godot"}:
+                  shutil.rmtree(child) if child.is_dir() else child.unlink()
+          PY
+          du -sh project project/archipelago/models
           sed -i 's|^run/main_scene=.*|run/main_scene="res://archipelago/world.tscn"|' project/project.godot
           grep -q 'run/main_scene="res://archipelago/world.tscn"' project/project.godot
           rm -rf project/.godot/editor project/.godot/shader_cache
@@ -68,6 +77,10 @@ jobs:
             ARCHIPELAGO_CI="$mode" timeout 360s xvfb-run -a godot --path "$p" res://archipelago/world.tscn --resolution 480x270 --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "evidence/$mode.log"
             grep -q "^ARCHIPELAGO_VISUAL_OK mode=$mode" "evidence/$mode.log"
           done
+          ARCHIPELAGO_CI=play timeout 360s xvfb-run -a godot --path "$p" res://archipelago/world.tscn --resolution 960x540 --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee evidence/play.log
+          grep -q '^ARCHIPELAGO_PLAY_OK' evidence/play.log
+          grep -q '^ARCHIPELAGO_FIRST_FRAME' evidence/play.log
+          find evidence -name archipelago_play.png | grep .
           if grep -Eqi 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|ARCHIPELAGO_FAIL|ARCHIPELAGO_ASSET_FAIL|ARCHIPELAGO_BAKE_FAIL|switching to OpenGL' evidence/*.log; then exit 1; fi
           find evidence -name archipelago_spawn.png | grep .
           find evidence -name archipelago_overview.png | grep .
@@ -77,6 +90,15 @@ jobs:
           test -s project/archipelago/models/mouse_r39_corrected.glb
           rm -rf project/archipelago/__pycache__
           rm -rf project/.godot/editor project/.godot/shader_cache
+          python3 - <<'PY'
+          import pathlib
+          p=pathlib.Path("project")
+          model_bytes=sum(x.stat().st_size for x in (p/"archipelago/models").glob("*_lod*.glb"))
+          package_bytes=sum(x.stat().st_size for x in p.rglob("*") if x.is_file())
+          assert 0<model_bytes<5_000_000,model_bytes
+          assert package_bytes<450_000_000,package_bytes
+          print("ARCHIPELAGO_PACKAGE_BUDGET_OK",model_bytes,package_bytes)
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -84,6 +106,6 @@ jobs:
           path: evidence
       - uses: actions/upload-artifact@v4
         with:
-          name: Terrain3D-Living-Archipelago-phone
+          name: Terrain3D-Living-Archipelago-mobile-v2
           path: project
           include-hidden-files: true

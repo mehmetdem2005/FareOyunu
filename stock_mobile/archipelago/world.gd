@@ -8,6 +8,10 @@ const MATERIALS:=["vegetation/grass_ground","forest/forrest_ground_03","coast/da
 const SPAWN:=Vector2(364,395)
 var land: Land=Land.new()
 var terrain: Terrain3D
+var nature: Vegetation
+var rendered_frames:=0
+var first_draw_usec:=0
+var launch_usec:=0
 var player: CharacterBody3D
 var camera: Camera3D
 var animation: AnimationPlayer
@@ -35,6 +39,7 @@ func _enter_tree() -> void:
 		ci_start_usec=Time.get_ticks_usec()
 		print("ARCHIPELAGO_CI_PHASE enter mode=",ci_mode)
 func _ready() -> void:
+	launch_usec=Time.get_ticks_usec()
 	Engine.max_fps=60
 	var manifest: Variant=JSON.parse_string(FileAccess.get_file_as_string(DIR.path_join("manifest.json")))
 	if not manifest is Dictionary or manifest.get("regions",0)!=16:
@@ -122,11 +127,12 @@ func _ready() -> void:
 	var water:=Water.new()
 	add_child(water)
 	water.build(land,ImageTexture.create_from_image(shore))
-	var nature:=Vegetation.new()
+	nature=Vegetation.new()
 	add_child(nature)
 	if not nature.build(land):
 		fail("nature assets")
 		return
+	nature.update_lods(camera.global_position)
 	var canvas:=CanvasLayer.new()
 	add_child(canvas)
 	hud=Label.new()
@@ -135,8 +141,11 @@ func _ready() -> void:
 	canvas.add_child(hud)
 	ready_ok=true
 	print("ARCHIPELAGO_READY bones=",bones," animation=",animation!=null," regions=",terrain.data.get_region_count())
+	RenderingServer.frame_post_draw.connect(_on_frame_drawn)
 	if ci_mode in ["physics","spawn","overview"]:
 		_smoke.call_deferred()
+	elif ci_mode=="play":
+		_play_smoke.call_deferred()
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
 		move_id=-1
@@ -276,9 +285,9 @@ func _smoke() -> void:
 		camera.far=1000.0
 		camera.look_at(Vector3(256,0,256),Vector3.UP)
 		terrain.mesh_lods=7
-		# Keep distant nature visible for this overview only.
-		for n: Node in find_children("*","MultiMeshInstance3D",true,false):
-			(n as MultiMeshInstance3D).visibility_range_end=0.0
+		# Overview uses only distant LODs.
+		nature.overview_mode=true
+		nature.update_lods(camera.global_position,true)
 		# Let native clipmap update camera/LOD before explicit draw.
 		for i in range(4):
 			await get_tree().process_frame
@@ -288,4 +297,31 @@ func _smoke() -> void:
 		fail("render capture "+ci_mode)
 		return
 	print("ARCHIPELAGO_VISUAL_OK mode=",ci_mode," renderer=",RenderingServer.get_current_rendering_method()," draws=",ci_draws)
+	get_tree().quit(0)
+
+func _on_frame_drawn() -> void:
+	rendered_frames+=1
+	if rendered_frames==1:
+		first_draw_usec=Time.get_ticks_usec()
+		print("ARCHIPELAGO_FIRST_FRAME ms=",(first_draw_usec-launch_usec)/1000," active_nature_triangles=",nature.get_meta("active_triangles_upper_bound",0))
+	if rendered_frames==120:
+		print("ARCHIPELAGO_CONTINUOUS_RENDER frames=",rendered_frames," fps=",Engine.get_frames_per_second()," draws=",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)," primitives=",Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)," static_memory=",Performance.get_monitor(Performance.MEMORY_STATIC))
+func _play_smoke() -> void:
+	# Full default render loop, normal gameplay settings; no forced draws.
+	var origin:=player.global_position
+	for i in range(30):
+		await RenderingServer.frame_post_draw
+	stick=Vector2(0,-.5)
+	for i in range(90):
+		await RenderingServer.frame_post_draw
+	stick=Vector2.ZERO
+	var moved:=player.global_position.distance_to(origin)
+	if rendered_frames<120 or not is_finite(moved) or moved<.15:
+		fail("continuous play motion "+str(moved))
+		return
+	var img:=get_viewport().get_texture().get_image()
+	if img==null or img.is_empty() or img.save_png("user://archipelago_play.png")!=OK:
+		fail("continuous play image")
+		return
+	print("ARCHIPELAGO_PLAY_OK frames=",rendered_frames," moved=",moved," nature_peak=",nature.budget_peak," viewport=",get_viewport().size)
 	get_tree().quit(0)
