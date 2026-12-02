@@ -2,9 +2,6 @@ name: Terrain3D Living Archipelago
 on:
   push:
     branches: [feat/terrain3d-living-archipelago]
-    paths:
-      - 'stock_mobile/archipelago/**'
-      - '.github/workflows/terrain3d-living-archipelago.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -37,6 +34,7 @@ jobs:
         run: |
           set -euo pipefail
           cp -r stock_mobile/archipelago project/
+          python3 -m py_compile project/archipelago/import_assets.py
           python3 project/archipelago/import_assets.py project tf_source
           sed -i 's|^run/main_scene=.*|run/main_scene="res://archipelago/world.tscn"|' project/project.godot
           grep -q 'run/main_scene="res://archipelago/world.tscn"' project/project.godot
@@ -60,6 +58,9 @@ jobs:
           find evidence -name archipelago_overview.png | grep .
           cp project/archipelago/data/manifest.json evidence/
           cp project/archipelago/asset_provenance.json evidence/
+          test -s project/archipelago/shore.res
+          test -s project/archipelago/models/mouse_r39_corrected.glb
+          rm -rf project/archipelago/__pycache__
           rm -rf project/.godot/editor project/.godot/shader_cache
       - uses: actions/upload-artifact@v4
         if: always()
