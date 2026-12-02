@@ -4,9 +4,11 @@ const PStatic=preload("res://pbr_integrated_static.gdshader")
 const PAtlas=preload("res://pbr_integrated_atlas.gdshader")
 const PM1=preload("res://pbr_register_m1_static.gdshader")
 const PN2=preload("res://pbr_bandwidth_n2_static.gdshader")
+const PCost=preload("res://pbr_integrated_cost.gd")
 const PFragment=preload("res://pbr_integrated_fragment_variants.gd")
 const PPacing=preload("res://pbr_integrated_pacing.gd")
 const PQuality=preload("res://pbr_integrated_quality.gd")
+var p7_shaders: Dictionary={}
 var p6_shaders: Dictionary={}
 var p6_height_texture: ImageTexture
 var p6_height_bytes:=0
@@ -195,6 +197,30 @@ func _p6_build() -> void:
 			shader.code=variants[id]
 			p6_shaders[id]=shader
 
+func _p7_build() -> bool:
+	if not p7_shaders.is_empty():
+		return true
+	var shaders:=PCost.variants(ProbeK4Static.code)
+	if shaders.size()!=3:
+		return false
+	for id in shaders:
+		var shader:=Shader.new()
+		shader.code=shaders[id]
+		p7_shaders[id]=shader
+	return true
+
+func _p7_settle_pacing() -> Dictionary:
+	var last: Dictionary={}
+	var same:=0
+	for i in 48:
+		await RenderingServer.frame_post_draw
+		var now:=_p_pacing()
+		same=same+1 if last==now else 1
+		last=now
+		if same>=8:
+			return now
+	return {}
+
 func _p_apply(id: String, atlas: bool=false) -> void:
 	static_enabled=true
 	slim_enabled=id!="original"
@@ -208,6 +234,8 @@ func _p_apply(id: String, atlas: bool=false) -> void:
 		exact_probe=PM1
 	elif id=="n2":
 		exact_probe=PN2
+	elif p7_shaders.has(id):
+		exact_probe=p7_shaders[id]
 	elif p6_shaders.has(id):
 		exact_probe=p6_shaders[id]
 	elif id in ["combined","integrated"]:
@@ -223,6 +251,10 @@ func _p_apply(id: String, atlas: bool=false) -> void:
 	if surface_enabled:
 		terrain.material.set_shader_param("raw_surface",surface_texture)
 		terrain.material.set_shader_param("raw_metal_constant",0.0)
+		if id in ["p7_no_tex","p7_both"]:
+			terrain.material.set_shader_param("p7_albedo_constant",Vector3(.24,.30,.12))
+			terrain.material.set_shader_param("p7_surface_constant",Vector4(.5,.5,.85,.72))
+			terrain.material.set_shader_param("p7_height_constant",.6)
 		if id=="p6_height_r8":
 			terrain.material.set_shader_param("p6_height",p6_height_texture)
 	else:
@@ -232,6 +264,10 @@ func _p_binding(id: String) -> Dictionary:
 	var actual: Variant=terrain.material.get_shader_param("raw_surface" if surface_enabled else "grass_arm")
 	var expected: Texture2D=surface_texture if surface_enabled else grass_arm
 	var tex_ok: bool=actual is Texture2D and actual.get_rid()==expected.get_rid()
+	if id in ["p7_no_tex","p7_both"]:
+		tex_ok=terrain.material.get_shader_param("p7_albedo_constant") is Vector3
+	if p7_shaders.has(id):
+		tex_ok=tex_ok and grass_shader.code==p7_shaders[id].code
 	if id=="p6_height_r8":
 		var bound: Variant=terrain.material.get_shader_param("p6_height")
 		tex_ok=tex_ok and bound is Texture2D and bound.get_rid()==p6_height_texture.get_rid()
@@ -361,17 +397,20 @@ func run_p() -> void:
 	panel.hide()
 	stick.hide()
 	Engine.max_fps=0
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-	var pacing_before:=_p_pacing()
+	var requested_sync:=PCost.requested_vsync(OS.get_name()=="Android",sync)
+	if requested_sync!=sync:
+		DisplayServer.window_set_vsync_mode(requested_sync)
+	vp.scaling_3d_scale=1.0
+	var pacing_before:=await _p7_settle_pacing()
 	RenderingServer.viewport_set_measure_render_time(rid,true)
 	var rows: Array[Dictionary]=[]
 	var visuals: Array[Dictionary]=[]
 	var failure: Array[String]=[]
-	_p6_build()
-	var candidates: Array[String]=["packed","k4","m1","n2","bounds","combined","integrated"]
-	for id in ["p6_math","p6_height_r8","p6_surface_filter"]:
-		if p6_shaders.has(id):
-			candidates.append(id)
+	if pacing_before.is_empty():
+		failure.append("presentation settings did not settle")
+	if not _p7_build():
+		failure.append("P7 shader template did not match K4")
+	var candidates: Array[String]=["packed","k4"]
 	var accepted: Dictionary={}
 	for id in candidates:
 		accepted[id]=true
@@ -408,59 +447,55 @@ func run_p() -> void:
 		if p_interrupted and not p_ci:
 			failure.append("focus lost")
 			break
-	# Only measure full-quality candidates that passed EVERY capture.
-	# Lower resolution probe is diagnostic, never a selectable quality mode.
 	var policy:=PQuality.plan(candidates,accepted,failure.is_empty())
-	var ids: Array[String]=policy.ids
 	var timing_poses: Array[int]=[0,5]
-	print("STOCK_P5_QUALITY ",JSON.stringify(policy))
-	if policy.measure:
-		for pose in timing_poses:
-			_o_pose(pose)
-			for round_index in range(2):
-				var order: Array[String]=ids.duplicate()
-				if round_index==1:
-					order.reverse()
-				for id in order:
-					if p_interrupted and not p_ci:
-						break
-					_p_apply(id)
-					await _p_progress_text("Ölçüm: "+id+" · konum "+str(pose)+" · tur "+str(round_index+1))
-					await _settle()
-					var r:=await _p_sample(rid)
-					r.merge({"mode":id,"pose":pose,"round":round_index,"scale":vp.scaling_3d_scale,"viewport":[vp.size.x,vp.size.y],"estimated_render_px":[roundi(vp.size.x*vp.scaling_3d_scale),roundi(vp.size.y*vp.scaling_3d_scale)],"binding":_p_binding(id),"native":terrain.get_meta("stock_native_stats",{}).duplicate(true)})
-					rows.append(r)
-					print("STOCK_P_GPU ",JSON.stringify(r))
-			# Controlled resolution sensitivity and hidden terrain, not used for winner.
-			for probe in ["scale_100","scale_0875","scale_075","scale_050","hidden"]:
-				if p_interrupted and not p_ci:
-					break
-				_p_apply("hidden" if probe=="hidden" else str(policy.probe_reference))
-				var factor: float={"scale_100":1.0,"scale_0875":.875,"scale_075":.75,"scale_050":.5,"hidden":1.0}[probe]
-				vp.scaling_3d_scale=scale*factor
-				await _p_progress_text("Teşhis: "+probe)
-				await _settle()
-				var r:=await _p_sample(rid)
-				r.merge({"mode":probe,"pose":pose,"diagnostic_only":true,"probe_reference":policy.probe_reference,"scale":vp.scaling_3d_scale,"viewport":[vp.size.x,vp.size.y],"estimated_render_px":[roundi(vp.size.x*vp.scaling_3d_scale),roundi(vp.size.y*vp.scaling_3d_scale)]})
-				rows.append(r)
-				print("STOCK_P_GPU ",JSON.stringify(r))
-				vp.scaling_3d_scale=scale
+	var probe_visuals: Array[Dictionary]=[]
+	if policy.measure and bool(accepted["k4"]):
+		_o_pose(0)
+		_p_apply("k4")
+		var ref:=await _p_capture("k4")
+		for probe in ["p7_no_tex","p7_unlit","p7_both"]:
+			_p_apply(probe)
+			var capture:=await _p_capture(probe)
+			var difference:=_diff(ref.image,capture.image)
+			var ok:=bool(capture.binding.ok) and bool(capture.stable) and int(difference.get("max_delta",0))>1
+			var check:={"mode":probe,"ok":ok,"diff":difference,"binding":capture.binding}
+			probe_visuals.append(check)
+			print("STOCK_P7_PROBE ",JSON.stringify(check))
+			if not ok:
+				failure.append("diagnostic probe did not render: "+probe)
+		if failure.is_empty():
+			for pose in timing_poses:
+				_o_pose(pose)
+				for round_index in range(2):
+					var order: Array=PCost.P7_MODES.duplicate()
+					if (round_index+int(pose==5))%2==1:
+						order.reverse()
+					for id: String in order:
+						if p_interrupted and not p_ci:
+							break
+						_p_apply(id)
+						await _p_progress_text("P7: "+id+" · konum "+str(pose))
+						var row:=await _p_sample(rid)
+						row.merge({"mode":id,"pose":pose,"round":round_index,"diagnostic_only":id!="k4","scale":vp.scaling_3d_scale,"viewport":[vp.size.x,vp.size.y],"binding":_p_binding(id),"native":terrain.get_meta("stock_native_stats",{}).duplicate(true)})
+						rows.append(row)
+						print("STOCK_P_GPU ",JSON.stringify(row))
 	else:
-		failure.append("reference invalid; timing blocked")
+		failure.append("K4 baseline invalid; timing blocked")
 	if p_interrupted and not p_ci:
 		failure.append("focus lost")
 	if not p_size_events.is_empty():
 		failure.append("viewport resized during benchmark")
-	if rows.any(func(row: Dictionary) -> bool: return bool(row.pacing.changed)):
+	if rows.any(func(row: Dictionary) -> bool: return not PCost.anchor_ok(pacing_before,row.pacing)):
 		failure.append("presentation settings changed during sample")
 	var pacing_after:=_p_pacing()
-	if pacing_before!=pacing_after:
+	if not pacing_before.is_empty() and pacing_before!=pacing_after:
 		failure.append("presentation settings changed during benchmark")
 	var wall_only_rows:=rows.filter(func(row: Dictionary) -> bool: return row.pacing.source=="presentation_only").size()
 	# Candidate rejection is evidence, not a reason to discard valid diagnostics.
 	# Release gate remains independent and strict. No automatic winner.
-	var complete: bool=failure.is_empty() and rows.size()==timing_poses.size()*(ids.size()*2+5)
-	var result: Dictionary={"schema":"terrain3d-p6-device-v1","p6_height_bytes":p6_height_bytes,"p6_available":p6_shaders.keys(),"quality_policy":policy,"strict_baseline_pass":policy.strict_baseline_pass,"rejected_modes":policy.rejected,"pacing_before":pacing_before,"pacing_after":pacing_after,"vsync_requested_mode":DisplayServer.VSYNC_DISABLED,"presentation_only_rows":wall_only_rows,"complete":complete,"failure":failure,"accepted":accepted,"rows":rows,"visuals":visuals,"device":OS.get_model_name(),"gpu_adapter":RenderingServer.get_video_adapter_name(),"renderer":RenderingServer.get_current_rendering_method(),"ci_software":p_ci,"viewport":[vp.size.x,vp.size.y],"scale":scale,"viewport_resize_events":p_size_events,"gpu_capture_freshness_verified":false,"gpu_nonzero_read_coverage_complete":complete and rows.all(func(row: Dictionary) -> bool: return bool(row.get("gpu_nonzero_read_coverage_complete",false))),"mesh_lods":terrain.mesh_lods,"mesh_size":terrain.mesh_size,"far":camera.far,"collision_mode":terrain.collision_mode,"note":"Stored GPU readings may repeat; capture freshness is not verified. Presentation-only rows cannot prove work headroom. Even when engine caps report off, an Android compositor can still limit presentation. Scale and hidden terrain probes are diagnostic only. No automatic winner."}
+	var complete: bool=failure.is_empty() and rows.size()==timing_poses.size()*2*PCost.P7_MODES.size() and probe_visuals.size()==3 and rows.all(func(row: Dictionary) -> bool: return bool(row.binding.ok) and float(row.scale)==1.0)
+	var result: Dictionary={"schema":"terrain3d-p7-device-v1","probe_visuals":probe_visuals,"quality_policy":policy,"strict_baseline_pass":policy.strict_baseline_pass,"rejected_modes":policy.rejected,"pacing_before":pacing_before,"pacing_after":pacing_after,"vsync_requested_mode":requested_sync,"presentation_only_rows":wall_only_rows,"complete":complete,"failure":failure,"accepted":accepted,"rows":rows,"visuals":visuals,"device":OS.get_model_name(),"gpu_adapter":RenderingServer.get_video_adapter_name(),"renderer":RenderingServer.get_current_rendering_method(),"ci_software":p_ci,"viewport":[vp.size.x,vp.size.y],"scale":1.0,"original_scale":scale,"viewport_resize_events":p_size_events,"gpu_capture_freshness_verified":false,"gpu_nonzero_read_coverage_complete":complete and rows.all(func(row: Dictionary) -> bool: return bool(row.get("gpu_nonzero_read_coverage_complete",false))),"mesh_lods":terrain.mesh_lods,"mesh_size":terrain.mesh_size,"far":camera.far,"collision_mode":terrain.collision_mode,"note":"Stored GPU readings may repeat; capture freshness is not verified. Presentation-only rows cannot prove work headroom. Even when engine caps report off, an Android compositor can still limit presentation. All four probe cells render at full resolution. Probe outputs are diagnostic only and cannot be used as production materials. Effects interact and are not additive."}
 	RenderingServer.viewport_set_measure_render_time(rid,false)
 	vp.scaling_3d_scale=scale
 	Engine.max_fps=cap
@@ -484,7 +519,7 @@ func run_p() -> void:
 	native_active=false
 	p_running=false
 	report_text=JSON.stringify(result)
-	var file:=FileAccess.open("user://Terrain3D_P6_GPU.json",FileAccess.WRITE)
+	var file:=FileAccess.open("user://Terrain3D_P7_GPU.json",FileAccess.WRITE)
 	if file!=null:
 		file.store_string(report_text)
 		file.close()
