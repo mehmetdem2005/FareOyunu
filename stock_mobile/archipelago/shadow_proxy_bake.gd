@@ -4,9 +4,46 @@ const SRC:="res://archipelago/shadow_proxy.res"
 const SECTOR:=64
 const SPACING:=2
 const GRID:=33
+const WORLD_GRID:=257
+const FINE:=8
+const CLEARANCE:=0.10
+
+func _height(land: Land,x: float,z: float) -> float:
+	return land.height(minf(x,511.75),minf(z,511.75))
+
+func _baked_heights(land: Land) -> PackedFloat32Array:
+	var top:=PackedFloat32Array()
+	top.resize(WORLD_GRID*WORLD_GRID)
+	var drop:=PackedFloat32Array()
+	drop.resize(top.size())
+	for z in WORLD_GRID:
+		for x in WORLD_GRID:
+			top[z*WORLD_GRID+x]=_height(land,x*SPACING,z*SPACING)
+	for z in WORLD_GRID-1:
+		for x in WORLD_GRID-1:
+			var v:=z*WORLD_GRID+x
+			var a:=top[v]
+			var b:=top[v+1]
+			var c:=top[v+WORLD_GRID]
+			var d:=top[v+WORLD_GRID+1]
+			var overshoot:=0.0
+			for iz in range(FINE+1):
+				var tz:=float(iz)/FINE
+				for ix in range(FINE+1):
+					var tx:=float(ix)/FINE
+					var proxy_h:=a+(b-a)*tx+(c-a)*tz if ix+iz<=FINE else d+(c-d)*(1.0-tx)+(b-d)*(1.0-tz)
+					var fine_h:=_height(land,(x+tx)*SPACING,(z+tz)*SPACING)
+					overshoot=maxf(overshoot,proxy_h-fine_h)
+			for i in [v,v+1,v+WORLD_GRID,v+WORLD_GRID+1]:
+				drop[i]=maxf(drop[i],overshoot)
+	# Shared dropped vertices keep neighbouring rows and sectors watertight.
+	for i in top.size():
+		top[i]-=drop[i]+CLEARANCE
+	return top
 
 func _initialize() -> void:
 	var land:=Land.new()
+	var heights:=_baked_heights(land)
 	var group:=Node3D.new()
 	group.name="TerrainShadowProxy"
 	var mat:=StandardMaterial3D.new()
@@ -20,9 +57,7 @@ func _initialize() -> void:
 			indices.resize((GRID-1)*(GRID-1)*6)
 			for z in GRID:
 				for x in GRID:
-					var wx:=sx*SECTOR+x*SPACING
-					var wz:=sz*SECTOR+z*SPACING
-					var h:=land.height(minf(wx,511.75),minf(wz,511.75))
+					var h:=heights[(sz*(GRID-1)+z)*WORLD_GRID+sx*(GRID-1)+x]
 					if not is_finite(h):
 						group.free()
 						quit(1)

@@ -23,7 +23,7 @@ jobs:
           version: 4.8-rc1
           export-templates: false
           name: godot
-      - run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers python3-pil
       - name: Verify shadows, geometry and V6 fallback
         run: |
           set -euo pipefail
@@ -42,6 +42,8 @@ jobs:
           grep -q '^ARCHIPELAGO_DIAG_OK rows=3$' evidence/diagnostics.log
           python3 - <<'PY'
           import json
+          from pathlib import Path
+          from PIL import Image, ImageChops
           rows = [json.loads(l.partition(" ")[2]) for l in open("evidence/diagnostics.log") if l.startswith("ARCHIPELAGO_DIAG_ROW ")]
           a, b, c = rows
           assert [r["mode"] for r in rows] == ["baseline","shadow_proxy","baseline_return"]
@@ -51,6 +53,11 @@ jobs:
               assert a[key] == b[key] == c[key], key
           assert b["shadow_primitives"] < min(a["shadow_primitives"], c["shadow_primitives"]), rows
           assert abs(b["visible_primitives"]-a["visible_primitives"]) < max(10,a["visible_primitives"]*.01), rows
+          out = Path("project/archipelago_runtime_evidence")
+          imgs = [Image.open(out / f"{r['mode']}.png").convert("RGB") for r in rows]
+          assert ImageChops.difference(imgs[0], imgs[2]).getbbox() is None, "V6 A/B/A image drift"
+          delta = ImageChops.difference(imgs[0], imgs[1])
+          assert max(hi for _, hi in delta.getextrema()) <= 1, "spawn shadow geometry artifacts"
           PY
           for m in baseline shadow_proxy baseline_return; do test -s "$p/archipelago_runtime_evidence/$m.png"; done
           if grep -Eqi 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|Program crashed|ARCHIPELAGO_FAIL|switching to OpenGL' evidence/*.log; then exit 1; fi
