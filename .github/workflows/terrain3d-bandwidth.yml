@@ -1,0 +1,56 @@
+name: Terrain3D N1 exact RF stencil bandwidth
+on:
+  push:
+    branches: [exp/terrain3d-n1-rf-reuse]
+    paths:
+      - 'stock_mobile/pbr_bandwidth_*'
+      - '.github/workflows/terrain3d-bandwidth.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46912420267
+          name: Terrain3D-K5-GPU-AB-phone
+          path: project
+      - uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.8-rc1
+          export-templates: false
+          name: godot
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers
+      - name: Compare lossless RF stencil fetch reuse and zero-weight morph endpoints
+        run: |
+          set -euo pipefail
+          p="$PWD/project"
+          cp stock_mobile/pbr_bandwidth_* "$p/"
+          rm -f "$p/grass_ground/pbr_exact/bandwidth_verified.json"
+          rm -rf "$p/.godot/shader_cache"
+          export VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
+          export LIBGL_ALWAYS_SOFTWARE=1
+          timeout 120s xvfb-run -a godot --path "$p" --editor --import --quit --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/n-import.log"
+          STOCK_N1_CI=1 timeout 720s xvfb-run -a godot --path "$p" res://pbr_bandwidth_walk.tscn --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/n-probe.log"
+          test "$(grep -c '^STOCK_N_VISUAL ' "$RUNNER_TEMP/n-probe.log")" = 90
+          test "$(grep -c '^STOCK_N_GPU ' "$RUNNER_TEMP/n-probe.log")" = 8
+          grep -q '^STOCK_N_DECISION ' "$RUNNER_TEMP/n-probe.log"
+          grep -q '^STOCK_N_READY' "$RUNNER_TEMP/n-probe.log"
+          test -s "$p/grass_ground/pbr_exact/bandwidth_verified.json"
+          STOCK_K5_AB_CI=1 timeout 180s xvfb-run -a godot --path "$p" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/n-regression.log"
+          grep -q '^STOCK_K5_READY .*"complete":true' "$RUNNER_TEMP/n-regression.log"
+          if grep -Eqi 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|STOCK_(BENCH|GRASS|PORTABLE)_FAIL|switching to OpenGL' "$RUNNER_TEMP"/n-*.log; then exit 1; fi
+          cp "$p/grass_ground/pbr_exact/bandwidth_verified.json" "$RUNNER_TEMP/bandwidth_verified.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Terrain3D-N1-evidence
+          path: |
+            ${{ runner.temp }}/n-*.log
+            ${{ runner.temp }}/bandwidth_verified.json
