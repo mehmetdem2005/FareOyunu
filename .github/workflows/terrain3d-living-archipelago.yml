@@ -1,0 +1,73 @@
+name: Terrain3D Living Archipelago
+on:
+  push:
+    branches: [feat/terrain3d-living-archipelago]
+    paths:
+      - 'stock_mobile/archipelago/**'
+      - '.github/workflows/terrain3d-living-archipelago.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  world:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46912420267
+          name: Terrain3D-K5-GPU-AB-phone
+          path: project
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46286816525
+          name: TerraForge-Godot48-Mobile-PBR-library
+          path: tf_source
+      - uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.8-rc1
+          export-templates: false
+          name: godot
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers
+      - name: Assemble original assets
+        run: |
+          set -euo pipefail
+          cp -r stock_mobile/archipelago project/
+          python3 project/archipelago/import_assets.py project tf_source
+          sed -i 's|^run/main_scene=.*|run/main_scene="res://archipelago/world.tscn"|' project/project.godot
+          grep -q 'run/main_scene="res://archipelago/world.tscn"' project/project.godot
+          rm -rf project/.godot/editor project/.godot/shader_cache
+      - name: Bake, import and render
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          export VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
+          export LIBGL_ALWAYS_SOFTWARE=1
+          export XDG_DATA_HOME="$PWD/evidence/userdata"
+          export XDG_CONFIG_HOME="$PWD/evidence/config"
+          p="$PWD/project"
+          timeout 420s xvfb-run -a godot --path "$p" --editor --import --quit --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee evidence/import.log
+          timeout 700s xvfb-run -a godot --path "$p" --script res://archipelago/bake.gd --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee evidence/bake.log
+          grep -q '^ARCHIPELAGO_BAKE_OK' evidence/bake.log
+          ARCHIPELAGO_CI=1 timeout 400s xvfb-run -a godot --path "$p" res://archipelago/world.tscn --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee evidence/world.log
+          grep -q '^ARCHIPELAGO_SMOKE_OK' evidence/world.log
+          if grep -Eqi 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|ARCHIPELAGO_FAIL|ARCHIPELAGO_ASSET_FAIL|ARCHIPELAGO_BAKE_FAIL|switching to OpenGL' evidence/*.log; then exit 1; fi
+          find evidence -name archipelago_spawn.png | grep .
+          find evidence -name archipelago_overview.png | grep .
+          cp project/archipelago/data/manifest.json evidence/
+          cp project/archipelago/asset_provenance.json evidence/
+          rm -rf project/.godot/editor project/.godot/shader_cache
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Archipelago-evidence
+          path: evidence
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Terrain3D-Living-Archipelago-phone
+          path: project
+          include-hidden-files: true
