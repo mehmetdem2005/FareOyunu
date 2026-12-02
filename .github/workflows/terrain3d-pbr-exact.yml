@@ -1,7 +1,7 @@
-name: Terrain3D K3 sample parity root cause
+name: Terrain3D K5 device GPU comparison
 on:
   push:
-    branches: [exp/terrain3d-k3-sample-parity]
+    branches: [exp/terrain3d-k5-device-ab]
     paths:
       - 'stock_mobile/pbr_exact_*'
       - '.github/workflows/terrain3d-pbr-exact.yml'
@@ -12,7 +12,7 @@ permissions:
 jobs:
   package:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 23
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -80,6 +80,14 @@ jobs:
           grep -q STOCK_COLLISION_CACHE_READY "$RUNNER_TEMP/grass-launch.log"
           grep -q 'STOCK_GRASS_READY far=160.0 lods=4 spacing=0.25' "$RUNNER_TEMP/grass-launch.log"
           if grep -Eqi 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|STOCK_(BENCH|GRASS|PORTABLE)_FAIL|switching to OpenGL' "$RUNNER_TEMP"/grass-*.log; then exit 1; fi
+          grep -q '^STOCK_K3_DECISION .*"k3_accepted":true.*"k4_accepted":true' "$RUNNER_TEMP/grass-launch.log"
+          grep -q '^k3:' "$p/grass_ground/pbr_exact/fast_path_verified.txt"
+          grep -q '^k4:' "$p/grass_ground/pbr_exact/fast_path_verified.txt"
+          STOCK_K5_AB_CI=1 timeout 180s xvfb-run -a godot --path "$p" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/grass-k5.log"
+          test "$(grep -c '^STOCK_K5_CASE ' "$RUNNER_TEMP/grass-k5.log")" = 5
+          test "$(grep -c '^STOCK_K5_DEVICE_VISUAL ' "$RUNNER_TEMP/grass-k5.log")" = 3
+          grep -q '^STOCK_K5_READY .*"complete":true' "$RUNNER_TEMP/grass-k5.log"
+          if grep -Eqi 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|STOCK_(BENCH|GRASS|PORTABLE)_FAIL|switching to OpenGL' "$RUNNER_TEMP"/grass-k5.log; then exit 1; fi
           rm -rf "$p/.godot/editor" "$p/.godot/shader_cache"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -88,6 +96,6 @@ jobs:
           path: ${{ runner.temp }}/grass-*.log
       - uses: actions/upload-artifact@v4
         with:
-          name: Terrain3D-K3-Sample-Parity-phone
+          name: Terrain3D-K5-GPU-AB-phone
           path: project
           include-hidden-files: true
