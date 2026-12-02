@@ -36,8 +36,7 @@ jobs:
           export VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
           export LIBGL_ALWAYS_SOFTWARE=1
           timeout 45s godot --headless --path "$p" --script res://pbr_integrated_pacing_test.gd 2>&1 | tee "$RUNNER_TEMP/p-pacing.log"
-          grep -q '^STOCK_P4_PACING_READY 10
-          timeout 120s xvfb-run -a godot --path "$p" --editor --import --quit --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/p-import.log"
+          grep -q '^STOCK_P4_PACING_READY 10          timeout 120s xvfb-run -a godot --path "$p" --editor --import --quit --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/p-import.log"
           STOCK_P3_UI_CI=1 timeout 120s xvfb-run -a -s "-screen 0 1920x1080x24" godot --path "$p" res://pbr_integrated_walk.tscn --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/p-ui.log" | awk '{print; fflush(); if ($0 ~ /SCRIPT ERROR:|Parse Error:|STOCK_GRASS_FAIL/) exit 1}'
           test "$(grep -c '^STOCK_P3_UI ' "$RUNNER_TEMP/p-ui.log")" = 3
           grep -q '^STOCK_P3_READY' "$RUNNER_TEMP/p-ui.log"
@@ -71,8 +70,7 @@ jobs:
           include-hidden-files: true
  "$RUNNER_TEMP/p-pacing.log"
           timeout 45s godot --headless --path "$p" --script res://pbr_integrated_quality_test.gd 2>&1 | tee "$RUNNER_TEMP/p-quality.log"
-          grep -q '^STOCK_P5_QUALITY_READY 7
-          timeout 120s xvfb-run -a godot --path "$p" --editor --import --quit --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/p-import.log"
+          grep -q '^STOCK_P5_QUALITY_READY 7          timeout 120s xvfb-run -a godot --path "$p" --editor --import --quit --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/p-import.log"
           STOCK_P3_UI_CI=1 timeout 120s xvfb-run -a -s "-screen 0 1920x1080x24" godot --path "$p" res://pbr_integrated_walk.tscn --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/p-ui.log" | awk '{print; fflush(); if ($0 ~ /SCRIPT ERROR:|Parse Error:|STOCK_GRASS_FAIL/) exit 1}'
           test "$(grep -c '^STOCK_P3_UI ' "$RUNNER_TEMP/p-ui.log")" = 3
           grep -q '^STOCK_P3_READY' "$RUNNER_TEMP/p-ui.log"
@@ -83,6 +81,7 @@ jobs:
           test "$(grep '^STOCK_P_GPU ' "$RUNNER_TEMP/p-probe.log" | grep -c '"pacing":')" = 42
           grep -q '^STOCK_P_READY .*"integrated":true' "$RUNNER_TEMP/p-probe.log"
           grep -q '^STOCK_P_READY .*"complete":true' "$RUNNER_TEMP/p-probe.log"
+          grep -q '^STOCK_P_READY .*"strict_baseline_pass":true' "$RUNNER_TEMP/p-probe.log"
           if grep -Eqi 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|STOCK_(BENCH|GRASS|PORTABLE)_FAIL|switching to OpenGL' "$RUNNER_TEMP"/p-*.log; then exit 1; fi
           # Open the tested scene directly when the user presses Play.
           sed -i 's@res://pbr_exact_walk.tscn@res://pbr_integrated_walk.tscn@' "$p/project.godot"
@@ -115,6 +114,7 @@ jobs:
           test "$(grep '^STOCK_P_GPU ' "$RUNNER_TEMP/p-probe.log" | grep -c '"pacing":')" = 42
           grep -q '^STOCK_P_READY .*"integrated":true' "$RUNNER_TEMP/p-probe.log"
           grep -q '^STOCK_P_READY .*"complete":true' "$RUNNER_TEMP/p-probe.log"
+          grep -q '^STOCK_P_READY .*"strict_baseline_pass":true' "$RUNNER_TEMP/p-probe.log"
           if grep -Eqi 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|STOCK_(BENCH|GRASS|PORTABLE)_FAIL|switching to OpenGL' "$RUNNER_TEMP"/p-*.log; then exit 1; fi
           # Open the tested scene directly when the user presses Play.
           sed -i 's@res://pbr_exact_walk.tscn@res://pbr_integrated_walk.tscn@' "$p/project.godot"
