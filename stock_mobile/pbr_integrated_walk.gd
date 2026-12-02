@@ -12,6 +12,12 @@ var p_ci:=false
 var p_progress: Label
 var p_progress_layer: CanvasLayer
 var p_progress_step:=0
+var p_menu: PanelContainer
+var p_advanced: ScrollContainer
+var p_advanced_button: Button
+var p_resolution: Label
+var p_size_events: Array[Dictionary]=[]
+var p_ui_ready:=false
 
 func _ready() -> void:
 	super._ready()
@@ -19,8 +25,127 @@ func _ready() -> void:
 		return
 	p_button=_button(render_button.get_parent(),"PBR derin GPU testi",run_p)
 	p_button.disabled=not k4_verified
-	if OS.get_environment("STOCK_P1_CI")=="1":
+	_p_rebuild_mobile_ui()
+	if OS.get_environment("STOCK_P3_UI_CI")=="1":
+		_p_ui_smoke.call_deferred()
+	elif OS.get_environment("STOCK_P1_CI")=="1":
 		run_p.call_deferred()
+
+func _p_rebuild_mobile_ui() -> void:
+	# Preserve HUD -> VBox -> Panel ancestry used by all benchmark scenes.
+	var v:=hud.get_parent() as VBoxContainer
+	p_menu=v.get_parent() as PanelContainer
+	var primary:=start_button.get_parent() as HBoxContainer
+	var previous: Array[Node]=v.get_children()
+	p_resolution=Label.new()
+	p_resolution.add_theme_font_size_override("font_size",16)
+	v.add_child(p_resolution)
+	v.move_child(p_resolution,2)
+	p_advanced_button=Button.new()
+	p_advanced_button.text="Gelişmiş ayarlar ▾"
+	p_advanced_button.custom_minimum_size.y=44
+	p_advanced_button.pressed.connect(_p_toggle_advanced)
+	v.add_child(p_advanced_button)
+	p_advanced=ScrollContainer.new()
+	p_advanced.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	p_advanced.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO
+	p_advanced.follow_focus=true
+	v.add_child(p_advanced)
+	var options:=VBoxContainer.new()
+	options.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	p_advanced.add_child(options)
+	for node in previous:
+		if node!=hud and node!=status and node!=primary and node!=p_button:
+			node.reparent(options)
+	# Important controls are above advanced menu, never inside scrolling content.
+	v.move_child(p_button,v.get_child_count()-3)
+	p_button.custom_minimum_size.y=48
+	p_button.text="DERİN GPU TESTİ"
+	status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	status.custom_minimum_size.x=0
+	status.max_lines_visible=2
+	for child in primary.get_children():
+		if child is Button:
+			child.custom_minimum_size.y=48
+			child.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	p_advanced.hide()
+	p_ui_ready=true
+	get_viewport().size_changed.connect(_p_layout)
+	_p_layout()
+
+func _p_layout() -> void:
+	if not p_ui_ready:
+		return
+	var screen:=get_viewport().get_visible_rect().size
+	var width:=clampf(screen.x*.31,285.0,440.0)
+	p_menu.custom_minimum_size.x=minf(width,screen.x-24.0)
+	# Keep controls in a bounded top-left region; reserve bottom space.
+	p_advanced.custom_minimum_size.y=clampf(screen.y*.26,80.0,230.0)
+	p_resolution.text="%d × %d · ölçek %.2f"%[int(screen.x),int(screen.y),get_viewport().scaling_3d_scale]
+	if p_running or running:
+		p_size_events.append({"viewport":[screen.x,screen.y],"t_us":Time.get_ticks_usec()})
+	# Shrink after collapses; container minimum size sets the true dimensions.
+	p_menu.reset_size()
+
+func _p_toggle_advanced() -> void:
+	if native_active or running or diagnostic.active:
+		return
+	stick.reset()
+	p_advanced.visible=not p_advanced.visible
+	p_advanced_button.text="Gelişmiş ayarlar ▴" if p_advanced.visible else "Gelişmiş ayarlar ▾"
+	_p_layout()
+
+func _input(event: InputEvent) -> void:
+	# Node._input runs before GUI dispatch. Never claim a NEW finger over UI.
+	# Existing movement/look fingers still receive their release and drag.
+	if p_ui_ready and event is InputEventScreenTouch and event.pressed:
+		if p_menu.is_visible_in_tree() and p_menu.get_global_rect().has_point(event.position):
+			return
+	super._input(event)
+
+func _p_ui_smoke() -> void:
+	native_active=false
+	var old:=get_window().size
+	for requested in [Vector2i(960,540),Vector2i(1280,720),Vector2i(1812,894)]:
+		get_window().size=requested
+		await _settle()
+		if p_advanced.visible:
+			_p_toggle_advanced()
+		await _settle()
+		var screen:=get_viewport().get_visible_rect()
+		var button:=p_button.get_global_rect()
+		var panel:=p_menu.get_global_rect()
+		var joy:=Rect2(Vector2(31,screen.size.y-179),Vector2(148,148))
+		var collapsed_ok:=screen.encloses(panel) and panel.encloses(button) and not button.intersects(joy) and p_button.is_visible_in_tree()
+		_p_toggle_advanced()
+		await _settle()
+		var scroll:=p_advanced.get_global_rect()
+		var expanded_ok:=screen.encloses(scroll) and screen.encloses(p_button.get_global_rect()) and p_advanced.get_v_scroll_bar().max_value>p_advanced.get_v_scroll_bar().page
+		# Simulate touch on the former overlapping lower menu region.
+		stick.reset()
+		var event:=InputEventScreenTouch.new()
+		event.index=11
+		event.pressed=true
+		event.position=scroll.get_center()
+		_input(event)
+		var routed: bool=stick.finger==-1 and stick.look_finger==-1
+		_p_toggle_advanced()
+		await _settle()
+		stick.reset()
+		event.position=Vector2(105,screen.size.y-105)
+		_input(event)
+		var joystick_ok: bool=stick.finger==11
+		event.pressed=false
+		_input(event)
+		joystick_ok=joystick_ok and stick.finger==-1
+		print("STOCK_P3_UI ",JSON.stringify({"requested":[requested.x,requested.y],"viewport":[screen.size.x,screen.size.y],"collapsed":collapsed_ok,"expanded":expanded_ok,"touch_routed":routed,"joystick":joystick_ok}))
+		if not collapsed_ok or not expanded_ok or not routed or not joystick_ok:
+			push_error("STOCK_GRASS_FAIL P3 UI geometry/input")
+			get_tree().quit(1)
+			return
+	get_window().size=old
+	print("STOCK_P3_READY")
+	get_tree().quit(0)
 
 func _notification(what: int) -> void:
 	super._notification(what)
@@ -28,6 +153,10 @@ func _notification(what: int) -> void:
 		p_interrupted=true
 
 func start() -> void:
+	if not running and not native_active:
+		p_size_events.clear()
+		if is_instance_valid(p_advanced) and p_advanced.visible:
+			_p_toggle_advanced()
 	super.start()
 	if running and is_instance_valid(p_button):
 		p_button.disabled=true
@@ -158,6 +287,7 @@ func run_p() -> void:
 	p_running=true
 	p_interrupted=false
 	p_capture_index=0
+	p_size_events.clear()
 	p_progress_step=0
 	p_progress_layer=CanvasLayer.new()
 	add_child(p_progress_layer)
@@ -253,7 +383,7 @@ func run_p() -> void:
 					await _p_progress_text("Ölçüm: "+id+" · konum "+str(pose)+" · tur "+str(round_index+1))
 					await _settle()
 					var r:=await _p_sample(rid)
-					r.merge({"mode":id,"pose":pose,"round":round_index,"scale":vp.scaling_3d_scale,"binding":_p_binding(id),"native":terrain.get_meta("stock_native_stats",{}).duplicate(true)})
+					r.merge({"mode":id,"pose":pose,"round":round_index,"scale":vp.scaling_3d_scale,"viewport":[vp.size.x,vp.size.y],"binding":_p_binding(id),"native":terrain.get_meta("stock_native_stats",{}).duplicate(true)})
 					rows.append(r)
 					print("STOCK_P_GPU ",JSON.stringify(r))
 			# Controlled resolution sensitivity and hidden terrain, not used for winner.
@@ -266,7 +396,7 @@ func run_p() -> void:
 				await _p_progress_text("Teşhis: "+probe)
 				await _settle()
 				var r:=await _p_sample(rid)
-				r.merge({"mode":probe,"pose":pose,"diagnostic_only":true,"scale":vp.scaling_3d_scale})
+				r.merge({"mode":probe,"pose":pose,"diagnostic_only":true,"scale":vp.scaling_3d_scale,"viewport":[vp.size.x,vp.size.y]})
 				rows.append(r)
 				print("STOCK_P_GPU ",JSON.stringify(r))
 				vp.scaling_3d_scale=scale
@@ -274,9 +404,11 @@ func run_p() -> void:
 		failure.append("packed/K4 baseline quality gate failed")
 	if p_interrupted and not p_ci:
 		failure.append("focus lost")
+	if not p_size_events.is_empty():
+		failure.append("viewport resized during benchmark")
 	# Candidate failure is evidence; baseline failure blocks the package.
 	var complete: bool=failure.is_empty() and rows.size()==timing_poses.size()*(ids.size()*2+5)
-	var result: Dictionary={"schema":"terrain3d-p2-device-v1","complete":complete,"failure":failure,"accepted":accepted,"rows":rows,"visuals":visuals,"device":OS.get_model_name(),"gpu_adapter":RenderingServer.get_video_adapter_name(),"renderer":RenderingServer.get_current_rendering_method(),"ci_software":p_ci,"viewport":[vp.size.x,vp.size.y],"scale":scale,"gpu_timestamps_complete":complete and rows.all(func(row: Dictionary) -> bool: return bool(row.get("gpu_complete",false))),"mesh_lods":terrain.mesh_lods,"mesh_size":terrain.mesh_size,"far":camera.far,"collision_mode":terrain.collision_mode,"note":"Viewport GPU time, not isolated terrain. Scale probe and hidden terrain are diagnostic only. No automatic winner."}
+	var result: Dictionary={"schema":"terrain3d-p2-device-v1","complete":complete,"failure":failure,"accepted":accepted,"rows":rows,"visuals":visuals,"device":OS.get_model_name(),"gpu_adapter":RenderingServer.get_video_adapter_name(),"renderer":RenderingServer.get_current_rendering_method(),"ci_software":p_ci,"viewport":[vp.size.x,vp.size.y],"scale":scale,"viewport_resize_events":p_size_events,"gpu_timestamps_complete":complete and rows.all(func(row: Dictionary) -> bool: return bool(row.get("gpu_complete",false))),"mesh_lods":terrain.mesh_lods,"mesh_size":terrain.mesh_size,"far":camera.far,"collision_mode":terrain.collision_mode,"note":"Viewport GPU time, not isolated terrain. Scale probe and hidden terrain are diagnostic only. No automatic winner."}
 	RenderingServer.viewport_set_measure_render_time(rid,false)
 	vp.scaling_3d_scale=scale
 	Engine.max_fps=cap
