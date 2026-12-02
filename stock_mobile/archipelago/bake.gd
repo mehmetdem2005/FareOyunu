@@ -25,6 +25,13 @@ func bake() -> void:
 			if reg==null:
 				quit(1)
 				return
+			var paint:=PackedInt32Array()
+			paint.resize(128*128)
+			for pz in range(128):
+				for px in range(128):
+					var wx: float=rx*128+px+.5
+					var wz: float=rz*128+pz+.5
+					paint[pz*128+px]=land.control_word(land.material(wx,wz,land.height(wx,wz)))
 			var raw:=PackedByteArray()
 			var controls:=PackedByteArray()
 			raw.resize(512*512*4)
@@ -37,10 +44,7 @@ func bake() -> void:
 					var p: int=(z*512+x)*4
 					raw.encode_float(p,h)
 					# Paint at 1m cadence, preserving 25cm height samples.
-					var bx: float=floor(wx)*1.0+.5
-					var bz: float=floor(wz)*1.0+.5
-					var m: Vector3i=land.material(bx,bz,land.height(bx,bz))
-					controls.encode_u32(p,land.control_word(m))
+					controls.encode_u32(p,paint[(z>>2)*128+(x>>2)])
 					lo=minf(lo,h)
 					hi=maxf(hi,h)
 			reg.height_map=Image.create_from_data(512,512,false,Image.FORMAT_RF,raw)
@@ -69,7 +73,7 @@ func bake() -> void:
 	for z in range(512):
 		for x in range(512):
 			mask.set_pixel(x,z,Color(land.height(x+.5,z+.5),0,0,1))
-	if ResourceSaver.save(mask,OUT.path_join("shore.res"))!=OK:
+	if ResourceSaver.save(mask,"res://archipelago/shore.res")!=OK:
 		quit(1)
 		return
 	var f:=FileAccess.open(OUT.path_join("manifest.json"),FileAccess.WRITE)

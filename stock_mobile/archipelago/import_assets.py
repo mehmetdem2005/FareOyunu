@@ -57,9 +57,9 @@ for aid in ["pine_tree_01","island_tree_03","boulder_01"]:
         if not uri or uri.startswith("data:"): continue
         rel=pathlib.PurePosixPath(uri)
         assert not rel.is_absolute() and ".." not in rel.parts,uri
-        info=deps.get(uri)
+        info=deps.get(uri) or deps.get("./"+uri)
         if info is None:
-            matches=[v for k,v in deps.items() if pathlib.PurePosixPath(k).name==rel.name]
+            matches=[v for k,v in deps.items() if pathlib.PurePosixPath(k).name==rel.name and isinstance(v,dict) and "url" in v]
             assert len(matches)==1,(aid,uri,list(deps))
             info=matches[0]
         target=dest/rel

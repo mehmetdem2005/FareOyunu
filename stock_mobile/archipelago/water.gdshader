@@ -6,7 +6,7 @@ uniform vec3 shallow : source_color=vec3(.08,.43,.39);
 uniform vec3 deep : source_color=vec3(.015,.16,.25);
 varying vec3 world;
 float wave(vec2 p,float t) {
-	return .085*sin(dot(p,vec2(.72,.34))*2.8+t*1.55)+.045*sin(dot(p,vec2(-.21,.93))*4.8-t*1.9)+.025*sin(dot(p,vec2(.91,-.42))*8.4+t*2.4);
+	return .085*sin(dot(p,vec2(.72,.34))*.48+t*1.55)+.045*sin(dot(p,vec2(-.21,.93))*.81-t*1.9)+.025*sin(dot(p,vec2(.91,-.42))*1.25+t*2.4);
 }
 void vertex() {
 	vec3 wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;

@@ -96,7 +96,7 @@ func _ready() -> void:
 			animation=a as AnimationPlayer
 			animation.get_animation("MouseRig").loop_mode=Animation.LOOP_LINEAR
 			break
-	if bones<49:
+	if bones<49 or animation==null:
 		fail("original rig lost "+str(bones))
 		return
 	camera=Camera3D.new()
@@ -107,7 +107,7 @@ func _ready() -> void:
 	add_child(camera)
 	_follow(1.0)
 	terrain.set_camera(camera)
-	var shore:=load(DIR.path_join("shore.res")) as Image
+	var shore:=load("res://archipelago/shore.res") as Image
 	if shore==null:
 		fail("shore data")
 		return
@@ -220,6 +220,7 @@ func _process(dt: float) -> void:
 func _smoke() -> void:
 	for i in range(90):
 		await get_tree().physics_frame
+	ready_ok=false
 	var p:=player.global_position
 	var q:=PhysicsRayQueryParameters3D.create(p+Vector3.UP*3,p-Vector3.UP*4,1)
 	var hit:=get_world_3d().direct_space_state.intersect_ray(q)

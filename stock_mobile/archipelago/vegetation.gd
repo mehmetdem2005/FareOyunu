@@ -34,9 +34,9 @@ func parts(id: String) -> Array:
 	obj.free()
 	if first or bounds.size.y<.01:
 		return []
-	var normalize:=Transform3D(Basis.IDENTITY.scaled(Vector3.ONE/bounds.size.y),Vector3(-bounds.get_center().x,-bounds.position.y,-bounds.get_center().z)/bounds.size.y)
+	var normalizer:=Transform3D(Basis.IDENTITY.scaled(Vector3.ONE/bounds.size.y),Vector3(-bounds.get_center().x,-bounds.position.y,-bounds.get_center().z)/bounds.size.y)
 	for p: Dictionary in out:
-		p.xf=normalize*p.xf
+		p.xf=normalizer*p.xf
 	return out
 func build(land: RefCounted) -> bool:
 	rng.seed=81023
