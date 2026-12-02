@@ -46,7 +46,7 @@ func fail(reason: String) -> void:
 	get_tree().quit(1)
 func _enter_tree() -> void:
 	# CI only: avoid software rendering on every physics tick. Gameplay is unchanged.
-	if ci_mode in ["physics","spawn","overview","quality"]:
+	if ci_mode in ["physics","spawn","overview","quality","stock_quality"]:
 		RenderingServer.render_loop_enabled=false
 		ci_start_usec=Time.get_ticks_usec()
 		print("ARCHIPELAGO_CI_PHASE enter mode=",ci_mode)
@@ -204,7 +204,8 @@ func _ready() -> void:
 	copy_report.pressed.connect(func(): DisplayServer.clipboard_set(report_text))
 	ready_ok=true
 	print("ARCHIPELAGO_READY bones=",bones," animation=",animation!=null," regions=",terrain.data.get_region_count())
-	RenderingServer.frame_post_draw.connect(_on_frame_drawn,CONNECT_DEFERRED)
+	if ci_mode not in ["quality","stock_quality"]:
+		RenderingServer.frame_post_draw.connect(_on_frame_drawn,CONNECT_DEFERRED)
 	if ci_mode in ["physics","spawn","overview"]:
 		_smoke.call_deferred()
 	elif ci_mode=="play":
@@ -213,6 +214,8 @@ func _ready() -> void:
 		_diagnose.call_deferred()
 	elif ci_mode=="quality":
 		_quality_smoke.call_deferred()
+	elif ci_mode=="stock_quality":
+		_stock_quality_smoke.call_deferred()
 func _reset_touch() -> void:
 	move_id=-1
 	look_id=-1
@@ -539,7 +542,11 @@ func _diagnose() -> void:
 	Engine.max_fps=0
 	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(),true)
 	var rows: Array[Dictionary]=[]
-	for mode in ["baseline","shader_reference","stock_shader","no_water","no_nature","no_shadow","no_terrain","no_mouse","scale_075","native_off","baseline_return"]:
+	var modes: Array[String]=["baseline","shader_reference","no_water","no_nature","no_shadow","no_terrain","no_mouse","scale_075","native_off","baseline_return"]
+	var stock_run:=OS.get_environment("ARCHIPELAGO_STOCK_SHADER")=="1"
+	if stock_run:
+		modes=["baseline"]
+	for mode in modes:
 		water.visible=water_visible and mode!="no_water"
 		nature.visible=nature_visible and mode!="no_nature"
 		terrain.visible=terrain_visible and mode!="no_terrain"
@@ -547,9 +554,7 @@ func _diagnose() -> void:
 		if mouse_holder!=null:
 			mouse_holder.visible=mouse_visible and mode!="no_mouse"
 		terrain.set_meta("stock_native_mode",0 if mode=="native_off" else native_mode)
-		terrain.material.shader_override_enabled=mode!="stock_shader"
-		if mode!="stock_shader":
-			terrain.material.shader_override=MobilePBR
+		if not stock_run:
 			terrain.material.set_shader_param("arch_fast",verified_fast and mode!="shader_reference")
 		vp.scaling_3d_scale=scale*.75 if mode=="scale_075" else scale
 		diagnostics_button.text=mode
@@ -563,14 +568,13 @@ func _diagnose() -> void:
 	if mouse_holder!=null:
 		mouse_holder.visible=mouse_visible
 	terrain.set_meta("stock_native_mode",native_mode)
-	terrain.material.shader_override=MobilePBR
-	terrain.material.shader_override_enabled=true
-	terrain.material.set_shader_param("arch_fast",verified_fast)
+	if not stock_run:
+		terrain.material.set_shader_param("arch_fast",verified_fast)
 	vp.scaling_3d_scale=scale
 	Engine.max_fps=cap
 	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(),false)
-	report_text=JSON.stringify({"schema":"archipelago-mobile-v5-quality-isolated","verified_native":verified_native,"verified_fast":verified_fast,"device":OS.get_model_name(),"gpu":RenderingServer.get_video_adapter_name(),"vsync":DisplayServer.window_get_vsync_mode(),"rows":rows,"note":"diagnostics only; settings restored; viewport GPU not isolated subsystem"})
-	var f:=FileAccess.open("user://Archipelago_FPS.json",FileAccess.WRITE)
+	report_text=JSON.stringify({"stock_shader":stock_run,"schema":"archipelago-mobile-v5-quality-isolated","verified_native":verified_native,"verified_fast":verified_fast,"device":OS.get_model_name(),"gpu":RenderingServer.get_video_adapter_name(),"vsync":DisplayServer.window_get_vsync_mode(),"rows":rows,"note":"diagnostics only; settings restored; viewport GPU not isolated subsystem"})
+	var f:=FileAccess.open("user://Archipelago_FPS_stock.json" if stock_run else "user://Archipelago_FPS.json",FileAccess.WRITE)
 	if f!=null:
 		f.store_string(report_text)
 		f.close()
@@ -698,12 +702,6 @@ func _quality_smoke() -> void:
 			if int(drift.max_delta)>1:
 				fail("reference return unstable "+str(c.id)+" pose "+str(i))
 				return
-		terrain.material.shader_override_enabled=false
-		var stock: Image=await _quality_image()
-		stock.save_png("user://quality_"+str(i)+"_stock.png")
-		terrain.material.shader_override=MobilePBR
-		terrain.material.shader_override_enabled=true
-		_quality_config(0,false)
 	var selected: Dictionary={}
 	# Feature priority only; this does not assert fastest phone performance.
 	for id: String in ["combined7","combined3","combined1","shader","native7","native3","native1"]:
@@ -721,4 +719,27 @@ func _quality_smoke() -> void:
 	marker.store_string(JSON.stringify({"schema":1,"manifest_hash":manifest_hash,"shader_hash":MobilePBR.code.sha256_text(),"accepted":accepted,"checked":checked,"selected":selected,"max_allowed_delta":1}))
 	marker.close()
 	print("ARCHIPELAGO_QUALITY_OK poses=",poses.size()," candidates=",candidates.size()," selected=",selected.id)
-	get_tree().quit(0)
+	get_tree().quit.call_deferred(0)
+
+func _stock_quality_smoke() -> void:
+	# Separate process; never mutate the active shader resource mid-capture.
+	ready_ok=false
+	water.hide()
+	touch_hud.hide()
+	hud.hide()
+	diagnostics_button.hide()
+	nature.overview_mode=true
+	nature.hide()
+	player.hide()
+	var poses: Array[Vector2]=[SPAWN,Vector2(127.75,128.0),Vector2(374,370),Vector2(478,358)]
+	for i in range(poses.size()):
+		var p: Vector2=poses[i]
+		var h: float=terrain.data.get_height(Vector3(p.x,0,p.y))
+		camera.global_position=Vector3(p.x,h+5.0,p.y+5.0)
+		camera.look_at(Vector3(p.x,h,p.y-6.0),Vector3.UP)
+		var img: Image=await _quality_image()
+		if img==null or img.is_empty() or img.save_png("user://quality_"+str(i)+"_stock.png")!=OK:
+			fail("stock quality capture "+str(i))
+			return
+	print("ARCHIPELAGO_STOCK_QUALITY_OK poses=",poses.size())
+	get_tree().quit.call_deferred(0)

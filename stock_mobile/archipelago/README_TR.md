@@ -26,3 +26,6 @@ Port of existing mobile_v6_stencil multi-material shader; original six terrain t
 
 ## V5 quality isolation follow-up
 Run 46955087977 compiled and built the world, but combined mode 7/fast failed pose 0 (max 77, mean 30.669488). Captures show large lighting difference, not established cause. Test native modes 1/3/7 independently of shader, and each combination, four fixed poses. Reference A/A and A/B/A stability are mandatory, candidate maximum channel delta remains <=1. Rebuild clipmap consistently for all cases. Only directly accepted configurations may ship via hash-bound quality marker; no accepted candidate means failure. Stock comparison remains visual evidence, not equivalence. No phone performance winner claimed.
+
+## V5 quality completion follow-up
+Run 46957874110 finished all 28 A/B/A comparisons: native1/3/7 each 4/4 zero delta, shader/combined each 0/4 max deltas 2/6/4/5. All baseline returns exact. Process crashed after last comparison, during/near stock shader switching, cause not yet proven. Remove hot shader resource changes from quality and diagnostics; stock visual/diagnostic comparisons run in dedicated processes. Quality capture does not subscribe to render signals. Keep max delta 1, full candidate gate, and require verified config during normal play. No Android timing claim.
