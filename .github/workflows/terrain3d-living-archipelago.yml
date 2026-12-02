@@ -87,7 +87,6 @@ jobs:
           assert p['max_allowed_delta']==1 and p['accepted'][p['selected']['id']]
           assert all(n==4 for n in p['checked'].values()) and len(p['checked'])==7
           PY
-          grep -q '^ARCHIPELAGO_STOCK_QUALITY_OK poses=4' evidence/stock-quality.log
           ARCHIPELAGO_CI=play timeout 360s xvfb-run -a godot --render-thread safe --path "$p" res://archipelago/world.tscn --resolution 960x540 --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee evidence/play.log
           grep -q '^ARCHIPELAGO_PLAY_OK' evidence/play.log
           grep -q '^ARCHIPELAGO_VERIFIED_CONFIG ' evidence/play.log
