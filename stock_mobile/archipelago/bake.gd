@@ -56,10 +56,10 @@ func bake() -> void:
 					var h: float=land.height(wx,wz)
 					var p: int=(z*512+x)*4
 					raw.encode_float(p,h)
-				var exact:=raw.decode_float(p)
-				var bi: int=((rz*8+(z>>6))*32+rx*8+(x>>6))*2
-				ranges[bi]=minf(ranges[bi],exact)
-				ranges[bi+1]=maxf(ranges[bi+1],exact)
+					var exact:=raw.decode_float(p)
+					var bi: int=((rz*8+(z>>6))*32+rx*8+(x>>6))*2
+					ranges[bi]=minf(ranges[bi],exact)
+					ranges[bi+1]=maxf(ranges[bi+1],exact)
 					# Paint at 1m cadence, preserving 25cm height samples.
 					controls.encode_u32(p,paint[(z>>2)*128+(x>>2)])
 					lo=minf(lo,h)
