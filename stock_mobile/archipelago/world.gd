@@ -6,7 +6,7 @@ const DIR:="res://archipelago/data"
 const LIB:="res://archipelago/materials"
 const MATERIALS:=["vegetation/grass_ground","forest/forrest_ground_03","coast/damp_beach_sand","rock/rock_face","gravel/dry_river_pebbles","soil/dirt"]
 const SPAWN:=Vector2(364,395)
-var land:=Land.new()
+var land: Land=Land.new()
 var terrain: Terrain3D
 var player: CharacterBody3D
 var camera: Camera3D
@@ -44,7 +44,7 @@ func _ready() -> void:
 	terrain.free_editor_textures=false
 	terrain.assets=Terrain3DAssets.new()
 	for i in range(MATERIALS.size()):
-		var p:=LIB.path_join(MATERIALS[i])
+		var p: String=LIB.path_join(MATERIALS[i])
 		var a:=load(p.path_join("albedo_height_mips.res")) as Image
 		var n:=load(p.path_join("normal_roughness_mips.res")) as Image
 		if a==null or n==null or a.get_size()!=Vector2i(1024,1024) or n.get_mipmap_count()!=10:
@@ -170,7 +170,7 @@ func _physics_process(dt: float) -> void:
 	var keys:=Vector2(float(Input.is_key_pressed(KEY_D))-float(Input.is_key_pressed(KEY_A)),float(Input.is_key_pressed(KEY_S))-float(Input.is_key_pressed(KEY_W)))
 	if keys.length_squared()>0.0:
 		axis=keys.limit_length()
-	var v:=Basis(Vector3.UP,yaw)*Vector3(axis.x,0,axis.y)
+	var v: Vector3=Basis(Vector3.UP,yaw)*Vector3(axis.x,0,axis.y)
 	var p:=player.global_position
 	var floor_h: float=terrain.data.get_height(p)
 	var water_y: float=land.water_level(p.x,p.z)
@@ -202,7 +202,7 @@ func _physics_process(dt: float) -> void:
 func _follow(dt: float) -> void:
 	var target:=player.global_position+Vector3(0,.25,0)
 	var offset:=Vector3(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))*3.0
-	var goal:=target+offset
+	var goal: Vector3=target+offset
 	if dt<1.0:
 		var q:=PhysicsRayQueryParameters3D.create(target,goal,1)
 		var hit:=get_world_3d().direct_space_state.intersect_ray(q)

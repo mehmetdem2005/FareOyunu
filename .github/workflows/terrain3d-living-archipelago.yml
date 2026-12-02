@@ -3,6 +3,9 @@ on:
   push:
     branches: [feat/terrain3d-living-archipelago]
   workflow_dispatch:
+concurrency:
+  group: archipelago-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
   actions: read
@@ -49,6 +52,11 @@ jobs:
           export XDG_CONFIG_HOME="$PWD/evidence/config"
           p="$PWD/project"
           timeout 420s xvfb-run -a godot --path "$p" --editor --import --quit --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee evidence/import.log
+          if grep -Eqi 'SCRIPT ERROR:|Parse Error:|Compile Error:|Shader compilation failed' evidence/import.log; then exit 1; fi
+          for script in landscape bake water vegetation world; do
+            timeout 60s xvfb-run -a godot --path "$p" --check-only --script "res://archipelago/$script.gd" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "evidence/check-$script.log"
+            if grep -Eqi 'SCRIPT ERROR:|Parse Error:|Compile Error:' "evidence/check-$script.log"; then exit 1; fi
+          done
           timeout 700s xvfb-run -a godot --path "$p" --script res://archipelago/bake.gd --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee evidence/bake.log
           grep -q '^ARCHIPELAGO_BAKE_OK' evidence/bake.log
           ARCHIPELAGO_CI=1 timeout 400s xvfb-run -a godot --path "$p" res://archipelago/world.tscn --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee evidence/world.log

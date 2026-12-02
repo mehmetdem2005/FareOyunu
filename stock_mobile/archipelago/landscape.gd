@@ -5,7 +5,7 @@ const SPACING:=0.25
 const REGION:=512
 const SEA:=0.0
 const ISLANDS:=[Vector4(118,113,91,83),Vector4(377,112,99,90),Vector4(125,378,96,88),Vector4(374,370,106,100)]
-const PEAKS:=[22.0,57.0,16.0,76.0]
+const PEAKS: Array[float]=[22.0,57.0,16.0,76.0]
 const RIVERS:=[Vector4(86,180,117,2.7),Vector4(350,478,358,3.8)]
 var broad:=FastNoiseLite.new()
 var detail:=FastNoiseLite.new()
@@ -31,8 +31,8 @@ func height(x: float,z: float) -> float:
 		var a: Vector4=ISLANDS[i]
 		var radius:=Vector2((x-a.x)/a.z,(z-a.y)/a.w).length()+n*.12
 		var coast:=clampf((1.0-radius)/.25,-1.0,1.0)
-		var uplift:=PEAKS[i]*pow(maxf(0.0,1.0-radius),1.55)
-		var hh:=coast*5.0+uplift+smoothstep(.03,.5,1.0-radius)*(n*9.0+d*1.3)
+		var uplift: float=PEAKS[i]*pow(maxf(0.0,1.0-radius),1.55)
+		var hh: float=coast*5.0+uplift+smoothstep(.03,.5,1.0-radius)*(n*9.0+d*1.3)
 		h=maxf(h,hh)
 	for r: Vector4 in RIVERS:
 		if x<r.x-8.0 or x>r.y+4.0:

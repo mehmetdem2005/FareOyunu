@@ -23,10 +23,10 @@ func parts(id: String) -> Array:
 			if at==obj:
 				break
 			at=at.get_parent()
-		var a:=xf*m.mesh.get_aabb()
+		var a: AABB=xf*m.mesh.get_aabb()
 		bounds=a if first else bounds.merge(a)
 		first=false
-		var copy:=m.mesh.duplicate() as Mesh
+		var copy: Mesh=m.mesh.duplicate() as Mesh
 		for s in range(copy.get_surface_count()):
 			if m.get_active_material(s)!=null:
 				copy.surface_set_material(s,m.get_active_material(s))
@@ -38,7 +38,7 @@ func parts(id: String) -> Array:
 	for p: Dictionary in out:
 		p.xf=normalizer*p.xf
 	return out
-func build(land: RefCounted) -> bool:
+func build(land: Land) -> bool:
 	rng.seed=81023
 	var assets: Dictionary={}
 	for id in MODEL_IDS:

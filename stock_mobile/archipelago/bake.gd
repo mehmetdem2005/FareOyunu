@@ -10,13 +10,21 @@ func bake() -> void:
 	t.material.max_regions=64
 	t.vertex_spacing=Land.SPACING
 	t.collision_mode=0
+	t.free_editor_textures=false
+	var camera:=Camera3D.new()
+	root.add_child(camera)
+	camera.current=true
 	root.add_child(t)
+	t.set_camera(camera)
+	var pick:=t.get_node_or_null("MouseViewport") as SubViewport
+	if pick!=null:
+		pick.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	t.change_region_size(Land.REGION)
 	if t.region_size!=Land.REGION:
 		push_error("ARCHIPELAGO_BAKE_FAIL region size")
 		quit(1)
 		return
-	var land:=Land.new()
+	var land: Land=Land.new()
 	var lo:=INF
 	var hi:=-INF
 	for rz in range(4):
