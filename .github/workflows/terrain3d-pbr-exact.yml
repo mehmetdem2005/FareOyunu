@@ -1,7 +1,7 @@
-name: Terrain3D K2 exact UV reuse
+name: Terrain3D K3 sample parity root cause
 on:
   push:
-    branches: [exp/terrain3d-k2-exact-uv]
+    branches: [exp/terrain3d-k3-sample-parity]
     paths:
       - 'stock_mobile/pbr_exact_*'
       - '.github/workflows/terrain3d-pbr-exact.yml'
@@ -12,7 +12,7 @@ permissions:
 jobs:
   package:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -41,7 +41,7 @@ jobs:
           export VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
           export LIBGL_ALWAYS_SOFTWARE=1
           timeout 120s xvfb-run -a godot --path "$p" --editor --import --quit --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/grass-import.log"
-          STOCK_GRASS_SMOKE=1 timeout 600s xvfb-run -a godot --path "$p" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/grass-launch.log"
+          STOCK_GRASS_SMOKE=1 timeout 780s xvfb-run -a godot --path "$p" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "$RUNNER_TEMP/grass-launch.log"
           grep -q 'STOCK_EXACT_RUNTIME_MIPS bytes=5592404' "$RUNNER_TEMP/grass-launch.log"
           test "$(grep -c '^STOCK_PACKED_DEFAULT_VISUAL ' "$RUNNER_TEMP/grass-launch.log")" = 8
           grep -Eq '^STOCK_EXACT_PBR_(ACCEPTED|REJECTED)' "$RUNNER_TEMP/grass-launch.log"
@@ -52,9 +52,12 @@ jobs:
           fi
           grep -q STOCK_COLLISION_PREFETCH "$RUNNER_TEMP/grass-launch.log"
           grep -q STOCK_FAST_RF_COLLISION "$RUNNER_TEMP/grass-launch.log"
-          test "$(grep -c '^STOCK_EXACT_UV_REUSE_VISUAL ' "$RUNNER_TEMP/grass-launch.log")" = 8
+          test "$(grep -c '^STOCK_K3_BINDING_CONTROL ' "$RUNNER_TEMP/grass-launch.log")" = 8
+          test "$(grep -c '^STOCK_K3_K2_REPRO ' "$RUNNER_TEMP/grass-launch.log")" = 8
+          test "$(grep -c '^STOCK_K3_PACKED_PARITY ' "$RUNNER_TEMP/grass-launch.log")" = 16
+          grep -q '^STOCK_K3_DECISION ' "$RUNNER_TEMP/grass-launch.log"
           grep -q STOCK_EXACT_PBR_READY "$RUNNER_TEMP/grass-launch.log"
-          test "$(grep -c '^STOCK_EXACT_PBR_VISUAL ' "$RUNNER_TEMP/grass-launch.log")" = 8
+          test "$(grep -c '^STOCK_EXACT_PBR_VISUAL ' "$RUNNER_TEMP/grass-launch.log")" = 16
           grep -q STOCK_SLIM_READY "$RUNNER_TEMP/grass-launch.log"
           test "$(grep -c '^STOCK_SLIM_VISUAL ' "$RUNNER_TEMP/grass-launch.log")" = 12
           grep -q STOCK_PAIR_READY "$RUNNER_TEMP/grass-launch.log"
@@ -85,6 +88,6 @@ jobs:
           path: ${{ runner.temp }}/grass-*.log
       - uses: actions/upload-artifact@v4
         with:
-          name: Terrain3D-K2-UV-phone
+          name: Terrain3D-K3-Sample-Parity-phone
           path: project
           include-hidden-files: true

@@ -332,19 +332,17 @@ void fragment() {
 	vec2 dx = dFdxCoarse(tuv);
 	vec2 dy = dFdyCoarse(tuv);
 	// One-step bounded parallax; no physical terrain displacement.
-	vec4 base = textureGrad(_texture_array_albedo,vec3(tuv,0.0),dx,dy);
-	float base_height = base.a;
-	vec3 view_ts = vec3(dot(VIEW,TANGENT),dot(VIEW,BINORMAL),dot(VIEW,NORMAL));
+	// K3: skip only the height lookup if its displacement weight is zero.
+	// Keep final color and surface fetches unconditional at their reference sites.
 	float fade = 1.0-smoothstep(0.01,0.08,max(length(dx),length(dy)));
+	float base_height = 0.5;
+	if (fade != 0.0) {
+		base_height = textureGrad(_texture_array_albedo,vec3(tuv,0.0),dx,dy).a;
+	}
+	vec3 view_ts = vec3(dot(VIEW,TANGENT),dot(VIEW,BINORMAL),dot(VIEW,NORMAL));
 	vec2 shift = vec2(view_ts.x,-view_ts.y)/max(abs(view_ts.z),0.35);
 	vec2 uvp = tuv + clamp(shift*(base_height-0.5)*grass_depth_m*grass_uv_per_meter,vec2(-0.02),vec2(0.02))*fade;
-	// Preserve the reference UV arithmetic and one final ALBEDO assignment.
-	// Reuse only when the computed UV is exactly identical.
-	vec4 alb = base;
-	if (any(notEqual(uvp,tuv))) {
-		alb = textureGrad(_texture_array_albedo,vec3(uvp,0.0),dx,dy);
-	}
-	ALBEDO = alb.rgb;
+	ALBEDO = textureGrad(_texture_array_albedo,vec3(uvp,0.0),dx,dy).rgb;
 	vec4 surface = textureGrad(raw_surface,uvp,dx,dy);
 	// No baked valley color tint: the entire world uses the grass material.
 	// Mobile renderer reconstructs normal Z from XY.
