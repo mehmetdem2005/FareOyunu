@@ -8,3 +8,6 @@ Ayrı oyun dalı. Kaynak tabanı P1 59950dec; native motor ikilisi, K5 doğrulan
 - Poly Haven CC0 pine_tree_01, island_tree_03, boulder_01 gerçek üç boyutlu modelleri; 32m sektör MultiMesh, basit collider. Kaynak ağacın yüksek poligonlu LOD'u otomatik olarak performanslı kabul edilmez.
 - CI: varlık edinimi ve doğrulama, dünya bake, Vulkan import, gerçek ray testi, spawn ve genel görünüm PNG, paket. Harita kaynakları CI'da üretilir, paket hazır olmadan çalıştığı iddia edilmez.
 - Editör ve runtime terrain verileri ayrıdır. Bu ilk tam dünya entegrasyonu, kalıcı streaming/LOD, mobil performans ve görsel sanat yönetimi için ayrıca gerçek cihaz doğrulaması gerekir. Oynanıştaki yüzme modeli yaklaşık, akış taşıması yoktur.
+
+## CI isolation
+The software Vulkan runner advances physics with automatic rendering disabled, then uses independent spawn and overview processes with two explicit draw/readbacks at a test-only 480x270 window. The actual phone project retains its normal resolution and continuous rendering. Physics must prove ground height and on-floor state, visual checks require nonblank captures, and phase logs identify a stall before a package can pass. Model source triangle totals are reported separately; not a measured device FPS claim.

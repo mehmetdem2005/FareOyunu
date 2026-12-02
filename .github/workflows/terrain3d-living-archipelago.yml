@@ -59,8 +59,15 @@ jobs:
           done
           timeout 700s xvfb-run -a godot --path "$p" --script res://archipelago/bake.gd --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee evidence/bake.log
           grep -q '^ARCHIPELAGO_BAKE_OK' evidence/bake.log
-          ARCHIPELAGO_CI=1 timeout 400s xvfb-run -a godot --path "$p" res://archipelago/world.tscn --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee evidence/world.log
-          grep -q '^ARCHIPELAGO_SMOKE_OK' evidence/world.log
+          if grep -Eqi 'SCRIPT ERROR:|Parse Error:|Compile Error:|ARCHIPELAGO_BAKE_FAIL' evidence/bake.log; then exit 1; fi
+          cp project/archipelago/data/manifest.json evidence/
+          cp project/archipelago/asset_provenance.json evidence/
+          ARCHIPELAGO_CI=physics timeout 120s xvfb-run -a godot --path "$p" res://archipelago/world.tscn --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee evidence/physics.log
+          grep -q '^ARCHIPELAGO_PHYSICS_OK' evidence/physics.log
+          for mode in spawn overview; do
+            ARCHIPELAGO_CI="$mode" timeout 360s xvfb-run -a godot --path "$p" res://archipelago/world.tscn --resolution 480x270 --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee "evidence/$mode.log"
+            grep -q "^ARCHIPELAGO_VISUAL_OK mode=$mode" "evidence/$mode.log"
+          done
           if grep -Eqi 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|ARCHIPELAGO_FAIL|ARCHIPELAGO_ASSET_FAIL|ARCHIPELAGO_BAKE_FAIL|switching to OpenGL' evidence/*.log; then exit 1; fi
           find evidence -name archipelago_spawn.png | grep .
           find evidence -name archipelago_overview.png | grep .

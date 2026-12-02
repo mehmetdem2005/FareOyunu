@@ -21,11 +21,19 @@ var jump:=false
 var ready_ok:=false
 var hud: Label
 var elapsed:=0.0
-var ticks:=0
-var samples: Array[float]=[]
+var ci_mode:=OS.get_environment("ARCHIPELAGO_CI")
+var ci_start_usec:=0
+var ci_draws:=0
+var ci_physics_ticks:=0
 func fail(reason: String) -> void:
 	push_error("ARCHIPELAGO_FAIL "+reason)
 	get_tree().quit(1)
+func _enter_tree() -> void:
+	# CI only: avoid software rendering on every physics tick. Gameplay is unchanged.
+	if ci_mode in ["physics","spawn","overview"]:
+		RenderingServer.render_loop_enabled=false
+		ci_start_usec=Time.get_ticks_usec()
+		print("ARCHIPELAGO_CI_PHASE enter mode=",ci_mode)
 func _ready() -> void:
 	Engine.max_fps=60
 	var manifest: Variant=JSON.parse_string(FileAccess.get_file_as_string(DIR.path_join("manifest.json")))
@@ -127,7 +135,7 @@ func _ready() -> void:
 	canvas.add_child(hud)
 	ready_ok=true
 	print("ARCHIPELAGO_READY bones=",bones," animation=",animation!=null," regions=",terrain.data.get_region_count())
-	if OS.get_environment("ARCHIPELAGO_CI")=="1":
+	if ci_mode in ["physics","spawn","overview"]:
 		_smoke.call_deferred()
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
@@ -166,6 +174,8 @@ func _input(e: InputEvent) -> void:
 func _physics_process(dt: float) -> void:
 	if not ready_ok:
 		return
+	if ci_mode in ["physics","spawn","overview"]:
+		ci_physics_ticks+=1
 	var axis:=stick
 	var keys:=Vector2(float(Input.is_key_pressed(KEY_D))-float(Input.is_key_pressed(KEY_A)),float(Input.is_key_pressed(KEY_S))-float(Input.is_key_pressed(KEY_W)))
 	if keys.length_squared()>0.0:
@@ -217,31 +227,65 @@ func _process(dt: float) -> void:
 	if elapsed>=.5:
 		elapsed=0.0
 		hud.text="FARE | Dört Ada   %d FPS\nSol: hareket • Sağ: kamera • çift dokun: zıpla" % Engine.get_frames_per_second()
+func _phase(name: String) -> void:
+	print("ARCHIPELAGO_CI_PHASE ",name," elapsed_ms=",(Time.get_ticks_usec()-ci_start_usec)/1000," physics_ticks=",ci_physics_ticks," draws=",ci_draws)
+func _capture(path: String) -> bool:
+	# Explicit draws with a synchronous readback. No wait for a signal from a disabled loop.
+	for i in range(2):
+		_phase("draw_begin_"+str(i))
+		RenderingServer.force_draw(true,1.0/60.0)
+		RenderingServer.force_sync()
+		ci_draws+=1
+		_phase("draw_end_"+str(i))
+	var img:=get_viewport().get_texture().get_image()
+	if img==null or img.is_empty():
+		return false
+	var colors: Dictionary={}
+	for y in range(0,img.get_height(),8):
+		for x in range(0,img.get_width(),8):
+			colors[img.get_pixel(x,y).to_html(false)]=true
+	if colors.size()<24:
+		push_error("ARCHIPELAGO_FAIL blank render unique_colors="+str(colors.size()))
+		return false
+	_phase("capture colors="+str(colors.size())+" size="+str(img.get_size()))
+	return img.save_png(path)==OK
 func _smoke() -> void:
+	_phase("physics_begin")
 	for i in range(90):
 		await get_tree().physics_frame
+		if i in [0,29,59,89]:
+			_phase("physics_"+str(i+1))
 	ready_ok=false
 	var p:=player.global_position
 	var q:=PhysicsRayQueryParameters3D.create(p+Vector3.UP*3,p-Vector3.UP*4,1)
 	var hit:=get_world_3d().direct_space_state.intersect_ray(q)
-	if hit.is_empty() or not is_finite(p.y):
+	var expected: float=terrain.data.get_height(p)
+	if hit.is_empty() or not is_finite(p.y) or not is_finite(expected):
 		fail("spawn physics")
 		return
-	await RenderingServer.frame_post_draw
-	var img:=get_viewport().get_texture().get_image()
-	if img==null or img.is_empty() or img.save_png("user://archipelago_spawn.png")!=OK:
-		fail("render capture")
+	if absf(float(hit.position.y)-expected)>.25 or absf(p.y-expected)>1.2 or not player.is_on_floor():
+		fail("spawn floor mismatch "+str([p,hit.position,expected,player.is_on_floor()]))
 		return
-	# Separate overview evidence; don't modify the actual gameplay camera permanently.
-	camera.global_position=Vector3(256,430,545)
-	camera.far=1000.0
-	camera.look_at(Vector3(256,0,256),Vector3.UP)
-	terrain.mesh_lods=7
-	for i in range(8):
-		await RenderingServer.frame_post_draw
-	img=get_viewport().get_texture().get_image()
-	if img.save_png("user://archipelago_overview.png")!=OK:
-		fail("overview")
+	_phase("physics_pass")
+	if ci_mode=="physics":
+		print("ARCHIPELAGO_PHYSICS_OK collision=",hit.position," expected=",expected," ticks=",ci_physics_ticks)
+		get_tree().quit(0)
 		return
-	print("ARCHIPELAGO_SMOKE_OK collision=",hit.position," renderer=",RenderingServer.get_current_rendering_method())
+	if ci_mode=="overview":
+		camera.global_position=Vector3(256,430,545)
+		camera.far=1000.0
+		camera.look_at(Vector3(256,0,256),Vector3.UP)
+		terrain.mesh_lods=7
+		# Keep distant nature visible for this overview only.
+		for n: Node in find_children("*","MultiMeshInstance3D",true,false):
+			(n as MultiMeshInstance3D).visibility_range_end=0.0
+		# Let native clipmap update camera/LOD before explicit draw.
+		for i in range(4):
+			await get_tree().process_frame
+		_phase("overview_camera_ready")
+	var out: String="user://archipelago_"+ci_mode+".png"
+	if not _capture(out):
+		fail("render capture "+ci_mode)
+		return
+	print("ARCHIPELAGO_VISUAL_OK mode=",ci_mode," renderer=",RenderingServer.get_current_rendering_method()," draws=",ci_draws)
 	get_tree().quit(0)

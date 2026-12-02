@@ -4,6 +4,7 @@ const MODEL_IDS:=["pine_tree_01","island_tree_03","boulder_01"]
 var batches: Dictionary={}
 var rng:=RandomNumberGenerator.new()
 var counts: Dictionary={}
+var triangles: Dictionary={}
 func parts(id: String) -> Array:
 	var scene:=load("res://archipelago/models/"+id+"/model.gltf") as PackedScene
 	if scene==null:
@@ -47,6 +48,16 @@ func build(land: Land) -> bool:
 			push_error("ARCHIPELAGO_ASSET_FAIL "+id)
 			return false
 		counts[id]=0
+		var tri:=0
+		for part: Dictionary in assets[id]:
+			var mesh: Mesh=part.mesh
+			for surface in range(mesh.get_surface_count()):
+				var arrays: Array=mesh.surface_get_arrays(surface)
+				var indices: Variant=arrays[Mesh.ARRAY_INDEX]
+				var vertices: Variant=arrays[Mesh.ARRAY_VERTEX]
+				var size: int=indices.size() if indices!=null and indices.size()>0 else vertices.size()
+				tri+=int(size/3.0)
+		triangles[id]=tri
 	# 8m candidate grid with deterministic jitter, habitat and slope gates.
 	for z in range(8,504,8):
 		for x in range(8,504,8):
@@ -96,5 +107,9 @@ func build(land: Land) -> bool:
 			node.visibility_range_end=160.0
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(node)
+	var total:=0
+	for id in MODEL_IDS:
+		total+=int(counts[id])*int(triangles[id])
+	print("ARCHIPELAGO_MODEL_TRIANGLES ",JSON.stringify(triangles)," full_world_unreduced=",total," sector_batches=",batches.size())
 	print("ARCHIPELAGO_VEGETATION ",JSON.stringify(counts))
 	return int(counts["pine_tree_01"])>0 and int(counts["island_tree_03"])>0 and int(counts["boulder_01"])>0
