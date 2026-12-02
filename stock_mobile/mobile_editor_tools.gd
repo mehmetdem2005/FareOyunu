@@ -1,5 +1,6 @@
 @tool
 extends RefCounted
+const AutoMobile=preload("res://addons/terrain_3d/src/mobile_auto_profile.gd")
 const Setup=preload("res://addons/terrain_3d/src/mobile_size_setup.gd")
 const MobileProfile=preload("res://addons/terrain_3d/src/mobile_shader_profile.gd")
 var plugin: EditorPlugin
@@ -94,11 +95,14 @@ func _create() -> void:
 	if not r.get("ok",false):
 		push_warning(str(r.get("message","")))
 	else:
+		var profile: Dictionary=r.get("auto_mobile",{})
+		result.text=("%s · Mobil native profil %d"%[r.message,int(profile.mode)]) if profile.get("apply",false) else str(r.message)
 		EditorInterface.mark_scene_as_unsaved()
 
 func prepare_empty(t: Terrain3D) -> void:
 	if is_instance_valid(t) and t.data!=null and t.data.get_region_count()==0 and t.data_directory.is_empty():
 		t.material.world_background=Terrain3DMaterial.NONE
+		AutoMobile.configure_new(t,false)
 		if not t.material.shader_override_enabled:
 			var configured: Dictionary=MobileProfile.apply(t)
 			if not configured.get("ok",false):

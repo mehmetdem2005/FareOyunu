@@ -1,0 +1,54 @@
+name: Terrain3D automatic mobile profile
+on:
+  push:
+    branches: [exp/terrain3d-auto-mobile-worlds]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46968906708
+          name: Terrain3D-Living-Archipelago-mobile-v6-world
+          path: upstream_package
+      - uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.8-rc1
+          export-templates: false
+          name: godot
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers
+      - name: Create a blank editor package and verify newly generated world
+        run: |
+          set -euo pipefail
+          p="$PWD/project"
+          mkdir -p "$p/.godot" evidence
+          cp -r upstream_package/addons "$p/"
+          cp upstream_package/.godot/extension_list.cfg "$p/.godot/"
+          cp stock_mobile/{project.godot,workspace.tscn,mobile_auto_profile_test.gd,MOBILE_AUTO_PROFILE_TR.md} "$p/"
+          cp stock_mobile/{mobile_auto_profile.gd,mobile_size_setup.gd,mobile_editor_tools.gd} "$p/addons/terrain_3d/src/"
+          sed -i 's|res://valley_walk.tscn|res://workspace.tscn|;s/"4.7", "Mobile"/"4.8", "Mobile"/' "$p/project.godot"
+          export VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
+          export LIBGL_ALWAYS_SOFTWARE=1
+          timeout 120s xvfb-run -a godot --render-thread safe --path "$p" --editor --import --quit --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee evidence/import.log
+          timeout 90s xvfb-run -a godot --render-thread safe --path "$p" --resolution 480x270 --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --script res://mobile_auto_profile_test.gd 2>&1 | tee evidence/test.log
+          grep -q '^TERRAIN_AUTO_READY 14$' evidence/test.log
+          if grep -Eqi 'SCRIPT ERROR|Parse Error|TERRAIN_AUTO_FAIL|Shader compilation failed|switching to OpenGL' evidence/*.log; then exit 1; fi
+          rm -rf "$p/terrain_data" "$p/.godot/editor" "$p/.godot/shader_cache"
+          rm -f "$p/mobile_auto_profile_test.gd" "$p/mobile_auto_profile_test.gd.uid"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Terrain3D-auto-profile-evidence
+          path: evidence
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Terrain3D-Auto-Mobile-New-Worlds
+          path: project
+          include-hidden-files: true

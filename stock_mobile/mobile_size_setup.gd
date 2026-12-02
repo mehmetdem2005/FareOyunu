@@ -1,5 +1,6 @@
 @tool
 extends RefCounted
+const AutoMobile=preload("res://addons/terrain_3d/src/mobile_auto_profile.gd")
 # Only configure an empty native terrain. Existing regions are never resized.
 static func create_grid(t: Terrain3D, region_size: int, spacing: float, nx: int, nz: int, directory: String) -> Dictionary:
 	if not is_instance_valid(t) or t.data==null or t.data.get_region_count()!=0 or not t.data_directory.is_empty():
@@ -39,4 +40,5 @@ static func create_grid(t: Terrain3D, region_size: int, spacing: float, nx: int,
 	t.data_directory=directory
 	t.save_16_bit=false
 	t.data.save_directory(directory)
-	return {"ok":true,"message":"%d bölge · %.2f × %.2f m"%[nx*nz,nx*region_size*spacing,nz*region_size*spacing],"allocate_us":allocated-begin,"upload_us":uploaded-allocated,"save_us":Time.get_ticks_usec()-uploaded}
+	var profile:=AutoMobile.configure_new(t,true)
+	return {"ok":true,"auto_mobile":profile,"message":"%d bölge · %.2f × %.2f m"%[nx*nz,nx*region_size*spacing,nz*region_size*spacing],"allocate_us":allocated-begin,"upload_us":uploaded-allocated,"save_us":Time.get_ticks_usec()-uploaded}

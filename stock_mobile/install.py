@@ -17,7 +17,7 @@ with zipfile.ZipFile(archive) as z:
         dest.parent.mkdir(parents=True,exist_ok=True)
         dest.write_bytes(z.read(entry))
 addon=root/"addons"/"terrain_3d"
-for name in ["mobile_size_setup.gd","mobile_editor_tools.gd","mobile_shader_profile.gd"]:
+for name in ["mobile_size_setup.gd","mobile_editor_tools.gd","mobile_shader_profile.gd","mobile_auto_profile.gd"]:
     shutil.copyfile(pathlib.Path(__file__).parent/name,addon/"src"/name)
 (addon/"extras"/"shaders").mkdir(parents=True,exist_ok=True)
 for shader_name in ["mobile_safe.gdshader","mobile_safe_v2.gdshader","mobile_safe_v2_single.gdshader"]:
