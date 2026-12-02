@@ -5,13 +5,13 @@ func build(land: Land,shore: Texture2D) -> void:
 	var sea:=ShaderMaterial.new()
 	sea.shader=ShaderCode
 	sea.set_shader_parameter("shore_height",shore)
-	# Separate spatial patches prevent a single huge un-cullable mesh.
+	# Share identical GPU geometry across every sea tile. Camera far plane still determines visibility.
+	var mesh:=PlaneMesh.new()
+	mesh.size=Vector2(128,128)
+	mesh.subdivide_width=31
+	mesh.subdivide_depth=31
 	for z in range(-1,5):
 		for x in range(-1,5):
-			var mesh:=PlaneMesh.new()
-			mesh.size=Vector2(128,128)
-			mesh.subdivide_width=63
-			mesh.subdivide_depth=63
 			var node:=MeshInstance3D.new()
 			node.mesh=mesh
 			node.material_override=sea

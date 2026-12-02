@@ -8,6 +8,7 @@ var triangles: Dictionary={}
 var lod_nodes: Dictionary={}
 var active_lods: Dictionary={}
 var lod_elapsed:=0.0
+var last_lod_pos:=Vector3(INF,INF,INF)
 var budget_peak:=0
 var overview_mode:=false
 const CAPS: Dictionary={"pine_tree_01":[1900,650,220],"island_tree_03":[1800,650,220],"boulder_01":[300,100,40]}
@@ -177,5 +178,6 @@ func _process(dt: float) -> void:
 		return
 	lod_elapsed=0.0
 	var cam:=get_viewport().get_camera_3d()
-	if cam!=null:
+	if cam!=null and (not last_lod_pos.is_finite() or last_lod_pos.distance_squared_to(cam.global_position)>1.0):
+		last_lod_pos=cam.global_position
 		update_lods(cam.global_position)

@@ -2,6 +2,7 @@ extends Node3D
 const Land=preload("res://archipelago/landscape.gd")
 const Water=preload("res://archipelago/water.gd")
 const Vegetation=preload("res://archipelago/vegetation.gd")
+const TouchHUD=preload("res://archipelago/touch_hud.gd")
 const DIR:="res://archipelago/data"
 const LIB:="res://archipelago/materials"
 const MATERIALS:=["vegetation/grass_ground","forest/forrest_ground_03","coast/damp_beach_sand","rock/rock_face","gravel/dry_river_pebbles","soil/dirt"]
@@ -18,7 +19,13 @@ var animation: AnimationPlayer
 var yaw:=0.0
 var pitch:=.27
 var stick:=Vector2.ZERO
-var touch_origin:=Vector2.ZERO
+var touch_hud: TouchHUD
+var water: Node3D
+var jump_id:=-1
+var diagnostics_running:=false
+var diagnostics_button: Button
+var report_text:=""
+var copy_report: Button
 var move_id:=-1
 var look_id:=-1
 var jump:=false
@@ -124,7 +131,7 @@ func _ready() -> void:
 	if shore==null:
 		fail("shore data")
 		return
-	var water:=Water.new()
+	water=Water.new()
 	add_child(water)
 	water.build(land,ImageTexture.create_from_image(shore))
 	nature=Vegetation.new()
@@ -137,8 +144,31 @@ func _ready() -> void:
 	add_child(canvas)
 	hud=Label.new()
 	hud.position=Vector2(14,10)
-	hud.text="FARE | Dört Ada\nSol: hareket • Sağ: kamera • çift dokun: zıpla"
+	hud.text="FARE | Dört Ada\nSol: hareket • Sağ: kamera • ↑ zıpla"
 	canvas.add_child(hud)
+	hud.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	touch_hud=TouchHUD.new()
+	canvas.add_child(touch_hud)
+	get_viewport().size_changed.connect(_reset_touch)
+	diagnostics_button=Button.new()
+	diagnostics_button.text="FPS teşhis"
+	canvas.add_child(diagnostics_button)
+	diagnostics_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	diagnostics_button.offset_left=-150
+	diagnostics_button.offset_right=-12
+	diagnostics_button.offset_top=12
+	diagnostics_button.offset_bottom=54
+	diagnostics_button.pressed.connect(_diagnose)
+	copy_report=Button.new()
+	copy_report.text="JSON kopyala"
+	canvas.add_child(copy_report)
+	copy_report.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	copy_report.offset_left=-150
+	copy_report.offset_right=-12
+	copy_report.offset_top=62
+	copy_report.offset_bottom=104
+	copy_report.hide()
+	copy_report.pressed.connect(func(): DisplayServer.clipboard_set(report_text))
 	ready_ok=true
 	print("ARCHIPELAGO_READY bones=",bones," animation=",animation!=null," regions=",terrain.data.get_region_count())
 	RenderingServer.frame_post_draw.connect(_on_frame_drawn)
@@ -146,42 +176,66 @@ func _ready() -> void:
 		_smoke.call_deferred()
 	elif ci_mode=="play":
 		_play_smoke.call_deferred()
+func _reset_touch() -> void:
+	move_id=-1
+	look_id=-1
+	jump_id=-1
+	stick=Vector2.ZERO
+	jump=false
+	if is_instance_valid(touch_hud):
+		touch_hud.reset()
 func _notification(what: int) -> void:
-	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
-		move_id=-1
-		look_id=-1
-		stick=Vector2.ZERO
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_APPLICATION_PAUSED:
+		_reset_touch()
+func _look(delta: Vector2) -> void:
+	var sensitivity:=2.25/maxf(240.0,get_viewport().get_visible_rect().size.y)
+	yaw=wrapf(yaw-delta.x*sensitivity,-PI,PI)
+	pitch=clampf(pitch+delta.y*sensitivity,-.15,1.1)
 func _input(e: InputEvent) -> void:
-	if not ready_ok:
+	if not ready_ok or diagnostics_running:
 		return
 	if e is InputEventScreenTouch:
-		if e.pressed:
-			if e.double_tap:
+		if e.pressed and not e.canceled:
+			if e.index in [move_id,look_id,jump_id]:
+				return
+			if diagnostics_button.get_global_rect().has_point(e.position) or (copy_report.visible and copy_report.get_global_rect().has_point(e.position)):
+				return
+			if jump_id<0 and touch_hud.jump_hit(e.position):
+				jump_id=e.index
 				jump=true
-			if e.position.x<get_viewport().get_visible_rect().size.x*.50 and move_id<0:
+			elif move_id<0 and e.position.x<get_viewport().get_visible_rect().size.x*.5:
 				move_id=e.index
-				touch_origin=e.position
-			elif look_id<0:
+				touch_hud.begin(e.position)
+			elif look_id<0 and e.position.x>=get_viewport().get_visible_rect().size.x*.5:
 				look_id=e.index
+			else:
+				return
+			get_viewport().set_input_as_handled()
 		else:
+			var owned: bool=e.index in [move_id,look_id,jump_id]
 			if e.index==move_id:
 				move_id=-1
 				stick=Vector2.ZERO
+				touch_hud.reset()
 			if e.index==look_id:
 				look_id=-1
+			if e.index==jump_id:
+				jump_id=-1
+			if owned:
+				get_viewport().set_input_as_handled()
 	elif e is InputEventScreenDrag:
 		if e.index==move_id:
-			stick=(e.position-touch_origin).limit_length(72.0)/72.0
+			stick=touch_hud.update_axis(e.position)
+			get_viewport().set_input_as_handled()
 		elif e.index==look_id:
-			yaw-=e.relative.x*.004
-			pitch=clampf(pitch-e.relative.y*.004,-.1,.9)
+			_look(e.relative)
+			get_viewport().set_input_as_handled()
 	elif e is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
-		yaw-=e.relative.x*.004
-		pitch=clampf(pitch-e.relative.y*.004,-.1,.9)
-	elif e is InputEventKey and e.pressed and e.keycode==KEY_SPACE:
+		_look(e.relative)
+	elif e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_SPACE:
 		jump=true
 func _physics_process(dt: float) -> void:
-	if not ready_ok:
+	if not ready_ok or diagnostics_running:
 		return
 	if ci_mode in ["physics","spawn","overview"]:
 		ci_physics_ticks+=1
@@ -195,8 +249,8 @@ func _physics_process(dt: float) -> void:
 	var water_y: float=land.water_level(p.x,p.z)
 	var swimming:=is_finite(floor_h) and floor_h<water_y-.2 and p.y<water_y+.25
 	var speed:=1.8 if swimming else (5.5 if Input.is_key_pressed(KEY_SHIFT) else 3.2)
-	player.velocity.x=move_toward(player.velocity.x,v.x*speed,dt*16)
-	player.velocity.z=move_toward(player.velocity.z,v.z*speed,dt*16)
+	player.velocity.x=move_toward(player.velocity.x,v.x*speed,dt*32)
+	player.velocity.z=move_toward(player.velocity.z,v.z*speed,dt*32)
 	if swimming:
 		player.velocity.y=clampf((water_y+.17-p.y)*5.0,-1.4,1.4)
 	elif player.is_on_floor():
@@ -220,7 +274,7 @@ func _physics_process(dt: float) -> void:
 			animation.pause()
 func _follow(dt: float) -> void:
 	var target:=player.global_position+Vector3(0,.25,0)
-	var offset:=Vector3(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))*3.0
+	var offset: Vector3=Basis(Vector3.UP,yaw)*Vector3(0,sin(pitch),cos(pitch))*3.0
 	var goal: Vector3=target+offset
 	if dt<1.0:
 		var q:=PhysicsRayQueryParameters3D.create(target,goal,1)
@@ -235,7 +289,7 @@ func _process(dt: float) -> void:
 	elapsed+=dt
 	if elapsed>=.5:
 		elapsed=0.0
-		hud.text="FARE | Dört Ada   %d FPS\nSol: hareket • Sağ: kamera • çift dokun: zıpla" % Engine.get_frames_per_second()
+		hud.text="FARE | Dört Ada   %d FPS\nSol: hareket • Sağ: kamera • ↑ zıpla" % Engine.get_frames_per_second()
 func _phase(name: String) -> void:
 	print("ARCHIPELAGO_CI_PHASE ",name," elapsed_ms=",(Time.get_ticks_usec()-ci_start_usec)/1000," physics_ticks=",ci_physics_ticks," draws=",ci_draws)
 func _capture(path: String) -> bool:
@@ -311,6 +365,9 @@ func _play_smoke() -> void:
 	var origin:=player.global_position
 	for i in range(30):
 		await RenderingServer.frame_post_draw
+	if not _test_touch():
+		fail("touch ownership")
+		return
 	stick=Vector2(0,-.5)
 	for i in range(90):
 		await RenderingServer.frame_post_draw
@@ -325,3 +382,123 @@ func _play_smoke() -> void:
 		return
 	print("ARCHIPELAGO_PLAY_OK frames=",rendered_frames," moved=",moved," nature_peak=",nature.budget_peak," viewport=",get_viewport().size)
 	get_tree().quit(0)
+
+func _test_touch() -> bool:
+	var start:=touch_hud.home()
+	var right:=Vector2(get_viewport().size.x*.75,get_viewport().size.y*.40)
+	var saved_yaw:=yaw
+	var saved_pitch:=pitch
+	var a:=InputEventScreenTouch.new()
+	a.index=11
+	a.pressed=true
+	a.position=start
+	_input(a)
+	var d:=InputEventScreenDrag.new()
+	d.index=11
+	d.position=start-Vector2(0,touch_hud.radius)
+	_input(d)
+	var ok:=move_id==11 and stick.y<-.95
+	var b:=InputEventScreenTouch.new()
+	b.index=12
+	b.pressed=true
+	b.position=right
+	_input(b)
+	var look:=InputEventScreenDrag.new()
+	look.index=12
+	look.relative=Vector2(30,0)
+	look.position=right+look.relative
+	_input(look)
+	ok=ok and look_id==12 and not is_equal_approx(yaw,saved_yaw) and stick.y<-.95
+	var j:=InputEventScreenTouch.new()
+	j.index=13
+	j.pressed=true
+	j.position=touch_hud.jump_center()
+	_input(j)
+	ok=ok and jump and jump_id==13 and move_id==11 and look_id==12
+	b.pressed=false
+	_input(b)
+	ok=ok and look_id==-1 and move_id==11
+	a.pressed=false
+	_input(a)
+	ok=ok and stick==Vector2.ZERO and move_id==-1
+	_reset_touch()
+	ok=ok and jump_id==-1 and not jump
+	yaw=saved_yaw
+	pitch=saved_pitch
+	print("ARCHIPELAGO_TOUCH_OK ",ok)
+	return ok
+func _diag_row(label: String) -> Dictionary:
+	for i in range(12):
+		await RenderingServer.frame_post_draw
+	var frames: Array[float]=[]
+	var gpu: Array[float]=[]
+	var cpu: Array[float]=[]
+	var rid:=get_viewport().get_viewport_rid()
+	var last:=Time.get_ticks_usec()
+	var draws:=0.0
+	var primitives:=0.0
+	for i in range(45):
+		await RenderingServer.frame_post_draw
+		var now:=Time.get_ticks_usec()
+		frames.append(float(now-last)/1000.0)
+		last=now
+		var g:=RenderingServer.viewport_get_measured_render_time_gpu(rid)
+		var c:=RenderingServer.viewport_get_measured_render_time_cpu(rid)
+		if is_finite(g) and g>0.0:
+			gpu.append(g)
+		if is_finite(c) and c>0.0:
+			cpu.append(c)
+		draws+=Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+		primitives+=Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
+	return {"mode":label,"frame_ms":_diag_stats(frames),"gpu_ms":_diag_stats(gpu),"cpu_render_ms":_diag_stats(cpu),"draws":draws/45.0,"primitives":primitives/45.0,"viewport":[get_viewport().size.x,get_viewport().size.y],"scale":get_viewport().scaling_3d_scale}
+func _diag_stats(values: Array[float]) -> Dictionary:
+	if values.is_empty():
+		return {"n":0}
+	values.sort()
+	var sum:=0.0
+	for value in values:
+		sum+=value
+	return {"n":values.size(),"mean":sum/values.size(),"p50":values[values.size()/2],"p95":values[mini(values.size()-1,ceili(values.size()*.95)-1)],"max":values[-1]}
+func _diagnose() -> void:
+	if diagnostics_running:
+		return
+	diagnostics_running=true
+	_reset_touch()
+	diagnostics_button.disabled=true
+	copy_report.hide()
+	var vp:=get_viewport()
+	var scale:=vp.scaling_3d_scale
+	var cap:=Engine.max_fps
+	var sun: DirectionalLight3D=$Sun
+	var shadow:=sun.shadow_enabled
+	var water_visible:=water.visible
+	var nature_visible:=nature.visible
+	var terrain_visible:=terrain.visible
+	Engine.max_fps=0
+	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(),true)
+	var rows: Array[Dictionary]=[]
+	for mode in ["baseline","no_water","no_nature","no_shadow","no_terrain","scale_075","baseline_return"]:
+		water.visible=water_visible and mode!="no_water"
+		nature.visible=nature_visible and mode!="no_nature"
+		terrain.visible=terrain_visible and mode!="no_terrain"
+		sun.shadow_enabled=shadow and mode!="no_shadow"
+		vp.scaling_3d_scale=scale*.75 if mode=="scale_075" else scale
+		diagnostics_button.text=mode
+		rows.append(await _diag_row(mode))
+	water.visible=water_visible
+	nature.visible=nature_visible
+	terrain.visible=terrain_visible
+	sun.shadow_enabled=shadow
+	vp.scaling_3d_scale=scale
+	Engine.max_fps=cap
+	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(),false)
+	report_text=JSON.stringify({"schema":"archipelago-mobile-v3","device":OS.get_model_name(),"gpu":RenderingServer.get_video_adapter_name(),"vsync":DisplayServer.window_get_vsync_mode(),"rows":rows,"note":"diagnostics only; settings restored; viewport GPU not isolated subsystem"})
+	var f:=FileAccess.open("user://Archipelago_FPS.json",FileAccess.WRITE)
+	if f!=null:
+		f.store_string(report_text)
+		f.close()
+	print("ARCHIPELAGO_DIAG ",report_text)
+	copy_report.show()
+	diagnostics_button.text="FPS teşhis"
+	diagnostics_button.disabled=false
+	diagnostics_running=false
