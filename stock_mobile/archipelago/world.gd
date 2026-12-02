@@ -32,6 +32,10 @@ var stick:=Vector2.ZERO
 var touch_hud: TouchHUD
 var water: Node3D
 var jump_id:=-1
+var shadow_proxy: Node3D
+var shadow_proxy_button: Button
+var shadow_proxy_active:=false
+var terrain_shadow_mode:=RenderingServer.SHADOW_CASTING_SETTING_ON
 var diagnostics_running:=false
 var diagnostics_button: Button
 var report_text:=""
@@ -165,6 +169,7 @@ func _ready() -> void:
 	add_child(camera)
 	_follow(1.0)
 	terrain.set_camera(camera)
+	terrain_shadow_mode=terrain.cast_shadows
 	var shore:=load("res://archipelago/shore.res") as Image
 	if shore==null:
 		fail("shore data")
@@ -207,6 +212,15 @@ func _ready() -> void:
 	copy_report.offset_bottom=104
 	copy_report.hide()
 	copy_report.pressed.connect(func(): DisplayServer.clipboard_set(report_text))
+	shadow_proxy_button=Button.new()
+	shadow_proxy_button.text="V7 gölge: kapalı"
+	canvas.add_child(shadow_proxy_button)
+	shadow_proxy_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	shadow_proxy_button.offset_left=-174
+	shadow_proxy_button.offset_right=-12
+	shadow_proxy_button.offset_top=110
+	shadow_proxy_button.offset_bottom=152
+	shadow_proxy_button.pressed.connect(_toggle_shadow_proxy)
 	ready_ok=true
 	print("ARCHIPELAGO_READY bones=",bones," animation=",animation!=null," regions=",terrain.data.get_region_count())
 	draw_start=Engine.get_frames_drawn()
@@ -242,7 +256,7 @@ func _input(e: InputEvent) -> void:
 		if e.pressed and not e.canceled:
 			if e.index in [move_id,look_id,jump_id]:
 				return
-			if diagnostics_button.get_global_rect().has_point(e.position) or (copy_report.visible and copy_report.get_global_rect().has_point(e.position)):
+			if diagnostics_button.get_global_rect().has_point(e.position) or (copy_report.visible and copy_report.get_global_rect().has_point(e.position)) or shadow_proxy_button.get_global_rect().has_point(e.position):
 				return
 			if jump_id<0 and touch_hud.jump_hit(e.position):
 				jump_id=e.index
@@ -499,6 +513,8 @@ func _diag_row(label: String) -> Dictionary:
 	var last:=Time.get_ticks_usec()
 	var draws:=0.0
 	var primitives:=0.0
+	var shadow_primitives:=0.0
+	var visible_primitives:=0.0
 	var samples:=12 if ci_mode=="diagnostics" else 45
 	var main_cpu: Array[float]=[]
 	var physics_cpu: Array[float]=[]
@@ -515,10 +531,12 @@ func _diag_row(label: String) -> Dictionary:
 			cpu.append(c)
 		draws+=Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
 		primitives+=Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
+		shadow_primitives+=RenderingServer.viewport_get_render_info(rid,RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW,RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME)
+		visible_primitives+=RenderingServer.viewport_get_render_info(rid,RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE,RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME)
 		main_cpu.append(Performance.get_monitor(Performance.TIME_PROCESS)*1000.0)
 		physics_cpu.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.0)
 	await get_tree().process_frame
-	return {"mode":label,"frame_ms":_diag_stats(frames),"gpu_ms":_diag_stats(gpu),"cpu_render_ms":_diag_stats(cpu),"draws":draws/samples,"primitives":primitives/samples,"main_cpu_ms":_diag_stats(main_cpu),"physics_cpu_ms":_diag_stats(physics_cpu),"native":terrain.get_meta("stock_native_stats",{}).duplicate(true),"viewport":[get_viewport().size.x,get_viewport().size.y],"scale":get_viewport().scaling_3d_scale}
+	return {"mode":label,"frame_ms":_diag_stats(frames),"gpu_ms":_diag_stats(gpu),"cpu_render_ms":_diag_stats(cpu),"draws":draws/samples,"primitives":primitives/samples,"shadow_primitives":shadow_primitives/samples,"visible_primitives":visible_primitives/samples,"main_cpu_ms":_diag_stats(main_cpu),"physics_cpu_ms":_diag_stats(physics_cpu),"native":terrain.get_meta("stock_native_stats",{}).duplicate(true),"viewport":[get_viewport().size.x,get_viewport().size.y],"scale":get_viewport().scaling_3d_scale}
 func _diag_stats(values: Array[float]) -> Dictionary:
 	if values.is_empty():
 		return {"n":0}
@@ -532,6 +550,37 @@ func _set_world_geometry(size_value: int,lods: int) -> void:
 		terrain.mesh_size=size_value
 	if terrain.mesh_lods!=lods:
 		terrain.mesh_lods=lods
+func _set_shadow_proxy(enabled: bool) -> bool:
+	if enabled and not is_instance_valid(shadow_proxy):
+		var res:=load("res://archipelago/shadow_proxy.res") as PackedScene if ResourceLoader.exists("res://archipelago/shadow_proxy.res") else null
+		if res==null:
+			return false
+		var candidate:=res.instantiate() as Node3D
+		if candidate==null:
+			return false
+		var valid:=candidate.get_child_count()==64
+		for n in candidate.get_children():
+			valid=valid and n is MeshInstance3D and n.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		if not valid:
+			candidate.free()
+			return false
+		candidate.visible=false
+		add_child(candidate)
+		shadow_proxy=candidate
+	terrain.cast_shadows=RenderingServer.SHADOW_CASTING_SETTING_OFF if enabled else terrain_shadow_mode
+	if is_instance_valid(shadow_proxy):
+		shadow_proxy.visible=enabled and terrain.visible
+	shadow_proxy_active=enabled
+	return true
+
+func _toggle_shadow_proxy() -> void:
+	if diagnostics_running:
+		return
+	var ok:=_set_shadow_proxy(not shadow_proxy_active)
+	shadow_proxy_button.text=("V7 gölge: açık" if shadow_proxy_active else "V7 gölge: kapalı") if ok else "V7 gölge: dosya yok"
+	if not ok:
+		shadow_proxy_button.disabled=true
+
 func _diagnose() -> void:
 	await get_tree().process_frame
 	if diagnostics_running:
@@ -539,6 +588,9 @@ func _diagnose() -> void:
 	diagnostics_running=true
 	_reset_touch()
 	diagnostics_button.disabled=true
+	var proxy_button_disabled:=shadow_proxy_button.disabled
+	shadow_proxy_button.disabled=true
+	var proxy_start:=shadow_proxy_active
 	copy_report.hide()
 	var vp:=get_viewport()
 	var scale:=vp.scaling_3d_scale
@@ -564,10 +616,12 @@ func _diagnose() -> void:
 	Engine.max_fps=0
 	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(),true)
 	var rows: Array[Dictionary]=[]
-	var modes: Array[String]=["baseline","v5_full","v5_shadows","v5_geometry","no_water","no_nature","no_shadow","no_terrain","no_mouse","scale_075","native_off","baseline_return"]
+	var modes: Array[String]=["baseline","shadow_proxy","baseline_return"]
 	var stock_run:=OS.get_environment("ARCHIPELAGO_STOCK_SHADER")=="1"
 	if stock_run:
 		modes=["baseline"]
+	var captures: Dictionary={}
+	var proxy_ok:=true
 	for mode in modes:
 		water.visible=water_visible and mode!="no_water"
 		nature.visible=nature_visible and mode!="no_nature"
@@ -586,7 +640,21 @@ func _diagnose() -> void:
 			terrain.material.set_shader_param("arch_fast",verified_fast and mode!="shader_reference")
 		vp.scaling_3d_scale=scale*.75 if mode=="scale_075" else scale
 		diagnostics_button.text=mode
+		var applied:=_set_shadow_proxy(mode=="shadow_proxy")
+		proxy_ok=proxy_ok and applied
+		if not applied:
+			continue
 		var row:=await _diag_row(mode)
+		row["terrain_cast_shadows"]=int(terrain.cast_shadows)
+		row["shadow_proxy"]=shadow_proxy_active
+		if ci_mode=="diagnostics" and not stock_run:
+			var directory:="res://archipelago_runtime_evidence"
+			DirAccess.make_dir_recursive_absolute(directory)
+			var overlay:=hud.get_parent() as CanvasLayer
+			overlay.hide()
+			await _next_draw()
+			captures[mode]=_capture(directory.path_join(mode+".png"))
+			overlay.show()
 		row["mesh_size"]=terrain.mesh_size
 		row["mesh_lods"]=terrain.mesh_lods
 		row["shadow_mode"]=int(sun.directional_shadow_mode)
@@ -598,6 +666,7 @@ func _diagnose() -> void:
 	water.visible=water_visible
 	nature.visible=nature_visible
 	terrain.visible=terrain_visible
+	_set_shadow_proxy(proxy_start)
 	sun.shadow_enabled=shadow
 	sun.directional_shadow_mode=shadow_mode
 	sun.directional_shadow_max_distance=shadow_distance
@@ -611,7 +680,7 @@ func _diagnose() -> void:
 	vp.scaling_3d_scale=scale
 	Engine.max_fps=cap
 	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(),false)
-	report_text=JSON.stringify({"stock_shader":stock_run,"schema":"archipelago-mobile-v6-world-budget","verified_native":verified_native,"verified_fast":verified_fast,"device":OS.get_model_name(),"gpu":RenderingServer.get_video_adapter_name(),"vsync":DisplayServer.window_get_vsync_mode(),"rows":rows,"note":"diagnostics only; settings restored; viewport GPU not isolated subsystem"})
+	report_text=JSON.stringify({"stock_shader":stock_run,"schema":"archipelago-mobile-v7-shadow-proxy","complete":proxy_ok and rows.size()==modes.size(),"captures":captures,"verified_native":verified_native,"verified_fast":verified_fast,"device":OS.get_model_name(),"gpu":RenderingServer.get_video_adapter_name(),"vsync":DisplayServer.window_get_vsync_mode(),"rows":rows,"note":"diagnostics only; settings restored; viewport GPU not isolated subsystem; coarse shadow silhouettes may differ; order V6/V7/V6, base mesh and PBR unchanged"})
 	var f:=FileAccess.open("user://Archipelago_FPS_stock.json" if stock_run else "user://Archipelago_FPS.json",FileAccess.WRITE)
 	if f!=null:
 		f.store_string(report_text)
@@ -620,8 +689,12 @@ func _diagnose() -> void:
 	copy_report.show()
 	diagnostics_button.text="FPS teşhis"
 	diagnostics_button.disabled=false
+	shadow_proxy_button.disabled=proxy_button_disabled
 	diagnostics_running=false
 	if ci_mode=="diagnostics":
+		if not stock_run and (not proxy_ok or rows.size()!=3 or captures.values().has(false)):
+			fail("V7 proxy controls or captures")
+			return
 		print("ARCHIPELAGO_DIAG_OK rows=",rows.size())
 		get_tree().quit(0)
 

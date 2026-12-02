@@ -1,0 +1,68 @@
+name: Archipelago V7 shadow-only geometry
+on:
+  push:
+    branches: [exp/archipelago-v7-shadow-proxy]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  world:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46968906708
+          name: Terrain3D-Living-Archipelago-mobile-v6-world
+          path: project
+      - uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.8-rc1
+          export-templates: false
+          name: godot
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers
+      - name: Verify shadows, geometry and V6 fallback
+        run: |
+          set -euo pipefail
+          p="$PWD/project"
+          mkdir -p evidence
+          cp stock_mobile/archipelago/{world.gd,shadow_proxy_bake.gd,README_TR.md} "$p/archipelago/"
+          export LIBGL_ALWAYS_SOFTWARE=1
+          export VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
+          godot --headless --path "$p" --script res://archipelago/world.gd --check-only 2>&1 | tee evidence/check.log
+          godot --headless --path "$p" --script res://archipelago/shadow_proxy_bake.gd 2>&1 | tee evidence/proxy-bake.log
+          grep -q '^ARCHIPELAGO_SHADOW_PROXY_BAKED sectors=64 triangles=131072$' evidence/proxy-bake.log
+          ARCHIPELAGO_CI=play timeout 180s xvfb-run -a godot --render-thread safe --path "$p" --resolution 480x270 --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee evidence/play.log
+          grep -q '^ARCHIPELAGO_TOUCH_OK true' evidence/play.log
+          grep -q '^ARCHIPELAGO_FIRST_FRAME' evidence/play.log
+          ARCHIPELAGO_CI=diagnostics timeout 240s xvfb-run -a godot --render-thread safe --path "$p" --resolution 480x270 --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy 2>&1 | tee evidence/diagnostics.log
+          grep -q '^ARCHIPELAGO_DIAG_OK rows=3$' evidence/diagnostics.log
+          python3 - <<'PY'
+          import json
+          rows = [json.loads(l.partition(" ")[2]) for l in open("evidence/diagnostics.log") if l.startswith("ARCHIPELAGO_DIAG_ROW ")]
+          a, b, c = rows
+          assert [r["mode"] for r in rows] == ["baseline","shadow_proxy","baseline_return"]
+          assert [r["shadow_proxy"] for r in rows] == [False, True, False]
+          assert [r["terrain_cast_shadows"] for r in rows] == [1, 0, 1]
+          for key in ("scale","camera_pos","viewport","mesh_size","mesh_lods","shadow_mode","shadow_distance","shadow_enabled"):
+              assert a[key] == b[key] == c[key], key
+          assert b["shadow_primitives"] < min(a["shadow_primitives"], c["shadow_primitives"]), rows
+          assert abs(b["visible_primitives"]-a["visible_primitives"]) < max(10,a["visible_primitives"]*.01), rows
+          PY
+          for m in baseline shadow_proxy baseline_return; do test -s "$p/archipelago_runtime_evidence/$m.png"; done
+          if grep -Eqi 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|Program crashed|ARCHIPELAGO_FAIL|switching to OpenGL' evidence/*.log; then exit 1; fi
+          mv "$p/archipelago_runtime_evidence" evidence/images
+          rm -rf "$p/.godot/editor" "$p/.godot/shader_cache"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Archipelago-V7-shadow-evidence
+          path: evidence
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Terrain3D-Living-Archipelago-mobile-v7-shadow
+          path: project
+          include-hidden-files: true
