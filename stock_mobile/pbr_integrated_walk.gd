@@ -4,6 +4,7 @@ const PStatic=preload("res://pbr_integrated_static.gdshader")
 const PAtlas=preload("res://pbr_integrated_atlas.gdshader")
 const PM1=preload("res://pbr_register_m1_static.gdshader")
 const PN2=preload("res://pbr_bandwidth_n2_static.gdshader")
+const PPacing=preload("res://pbr_integrated_pacing.gd")
 var p_button: Button
 var p_running:=false
 var p_interrupted:=false
@@ -245,6 +246,10 @@ func _p_capture(id: String) -> Dictionary:
 	p_capture_index+=1
 	return result
 
+func _p_pacing() -> Dictionary:
+	return PPacing.context(Engine.max_fps, DisplayServer.window_get_vsync_mode(),
+		DisplayServer.screen_get_refresh_rate(DisplayServer.window_get_current_screen()))
+
 func _p_sample(rid: RID) -> Dictionary:
 	await _settle()
 	var warm:=10 if p_ci else 45
@@ -257,6 +262,7 @@ func _p_sample(rid: RID) -> Dictionary:
 	var physics: Array[float]=[]
 	var draws: Array[float]=[]
 	var prim: Array[float]=[]
+	var pacing_start:=_p_pacing()
 	var last:=Time.get_ticks_usec()
 	for i in range(samples):
 		await RenderingServer.frame_post_draw
@@ -272,7 +278,7 @@ func _p_sample(rid: RID) -> Dictionary:
 		physics.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.0)
 		draws.append(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 		prim.append(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
-	return {"gpu":_k5_stats(g),"cpu":_k5_stats(c),"frame":_k5_stats(wall),"physics":_k5_stats(physics),"gpu_samples_ms":g,"frame_samples_ms":wall,"draws":diagnostic._avg(draws),"primitives":diagnostic._avg(prim),"gpu_complete":g.size()==samples}
+	return {"gpu":_k5_stats(g),"cpu":_k5_stats(c),"frame":_k5_stats(wall),"physics":_k5_stats(physics),"gpu_samples_ms":g,"frame_samples_ms":wall,"draws":diagnostic._avg(draws),"primitives":diagnostic._avg(prim),"gpu_complete":g.size()==samples,"pacing":PPacing.classify(pacing_start,_p_pacing(),g.size(),wall.size())}
 
 func run_p() -> void:
 	if running or native_active or diagnostic.active:
@@ -321,6 +327,7 @@ func run_p() -> void:
 	stick.hide()
 	Engine.max_fps=0
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	var pacing_before:=_p_pacing()
 	RenderingServer.viewport_set_measure_render_time(rid,true)
 	var rows: Array[Dictionary]=[]
 	var visuals: Array[Dictionary]=[]
@@ -406,9 +413,15 @@ func run_p() -> void:
 		failure.append("focus lost")
 	if not p_size_events.is_empty():
 		failure.append("viewport resized during benchmark")
+	if rows.any(func(row: Dictionary) -> bool: return bool(row.pacing.changed)):
+		failure.append("presentation settings changed during sample")
+	var pacing_after:=_p_pacing()
+	if pacing_before!=pacing_after:
+		failure.append("presentation settings changed during benchmark")
+	var wall_only_rows:=rows.filter(func(row: Dictionary) -> bool: return row.pacing.source=="presentation_only").size()
 	# Candidate failure is evidence; baseline failure blocks the package.
 	var complete: bool=failure.is_empty() and rows.size()==timing_poses.size()*(ids.size()*2+5)
-	var result: Dictionary={"schema":"terrain3d-p2-device-v1","complete":complete,"failure":failure,"accepted":accepted,"rows":rows,"visuals":visuals,"device":OS.get_model_name(),"gpu_adapter":RenderingServer.get_video_adapter_name(),"renderer":RenderingServer.get_current_rendering_method(),"ci_software":p_ci,"viewport":[vp.size.x,vp.size.y],"scale":scale,"viewport_resize_events":p_size_events,"gpu_timestamps_complete":complete and rows.all(func(row: Dictionary) -> bool: return bool(row.get("gpu_complete",false))),"mesh_lods":terrain.mesh_lods,"mesh_size":terrain.mesh_size,"far":camera.far,"collision_mode":terrain.collision_mode,"note":"Viewport GPU time, not isolated terrain. Scale probe and hidden terrain are diagnostic only. No automatic winner."}
+	var result: Dictionary={"schema":"terrain3d-p4-device-v1","pacing_before":pacing_before,"pacing_after":pacing_after,"vsync_requested_mode":DisplayServer.VSYNC_DISABLED,"presentation_only_rows":wall_only_rows,"complete":complete,"failure":failure,"accepted":accepted,"rows":rows,"visuals":visuals,"device":OS.get_model_name(),"gpu_adapter":RenderingServer.get_video_adapter_name(),"renderer":RenderingServer.get_current_rendering_method(),"ci_software":p_ci,"viewport":[vp.size.x,vp.size.y],"scale":scale,"viewport_resize_events":p_size_events,"gpu_timestamps_complete":complete and rows.all(func(row: Dictionary) -> bool: return bool(row.get("gpu_complete",false))),"mesh_lods":terrain.mesh_lods,"mesh_size":terrain.mesh_size,"far":camera.far,"collision_mode":terrain.collision_mode,"note":"Viewport GPU time is not isolated terrain or total work. Presentation-only rows cannot prove work headroom. Even when engine caps report off, an Android compositor can still limit presentation. Scale and hidden terrain probes are diagnostic only. No automatic winner."}
 	RenderingServer.viewport_set_measure_render_time(rid,false)
 	vp.scaling_3d_scale=scale
 	Engine.max_fps=cap
@@ -432,12 +445,12 @@ func run_p() -> void:
 	native_active=false
 	p_running=false
 	report_text=JSON.stringify(result)
-	var file:=FileAccess.open("user://Terrain3D_P2_GPU.json",FileAccess.WRITE)
+	var file:=FileAccess.open("user://Terrain3D_P4_GPU.json",FileAccess.WRITE)
 	if file!=null:
 		file.store_string(report_text)
 		file.close()
 	copy_button.disabled=false
 	status.text="Derin GPU test: "+str(rows.size())+" ölçüm · JSON kopyala" if complete else "Derin GPU test eksik · JSON kopyala"
-	print("STOCK_P_READY ",JSON.stringify({"complete":complete,"accepted":accepted,"failure":failure,"rows":rows.size(),"visuals":visuals.size()}))
+	print("STOCK_P_READY ",JSON.stringify({"complete":complete,"accepted":accepted,"failure":failure,"rows":rows.size(),"visuals":visuals.size(),"presentation_only_rows":wall_only_rows,"vsync_reported_mode":pacing_before.reported_vsync_mode}))
 	if p_ci:
 		get_tree().quit(0 if complete else 1)
