@@ -312,7 +312,7 @@ mat2 rotate_plane(float angle) {
 
 // Poly Haven grass_ground, one material over the whole terrain.
 uniform highp sampler2D raw_surface : filter_linear_mipmap_anisotropic, repeat_enable;
-// Verified dielectric: all original metallic mip samples are exactly zero.
+uniform float raw_metal_constant = 0.0;
 uniform float grass_uv_per_meter : hint_range(0.01,2.0)=0.4;
 uniform float grass_depth_m : hint_range(0.0,0.04)=0.012;
 void fragment() {
@@ -336,7 +336,7 @@ void fragment() {
 	NORMAL_MAP = vec3(surface.rg,1.0);
 	NORMAL_MAP_DEPTH = 1.0;
 	ROUGHNESS = surface.a;
-	METALLIC = 0.0;
+	METALLIC = raw_metal_constant;
 	AO = surface.b;
 	AO_LIGHT_AFFECT = 0.3;
 	SPECULAR = 0.5;

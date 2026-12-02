@@ -1,4 +1,4 @@
-extends "res://slim_shader_walk.gd"
+extends "res://collision_prefetch_walk.gd"
 
 const ExactStatic=preload("res://pbr_exact_static.gdshader")
 const ExactAtlas=preload("res://pbr_exact_atlas.gdshader")
@@ -7,6 +7,8 @@ var exact_enabled:=false
 var exact_applied:=false
 var exact_button: Button
 var exact_info: Dictionary={}
+var exact_verified:=false
+var exact_ci:=false
 
 func _ready() -> void:
 	super._ready()
@@ -15,14 +17,22 @@ func _ready() -> void:
 	exact_button=_button(render_button.get_parent(),"PBR hızlı: kapalı",_toggle_exact)
 	# New package starts with the fully featured candidate. If any resource
 	# fails its guard, leave the original full PBR material untouched.
+	exact_ci=OS.get_environment("STOCK_GRASS_SMOKE")=="1"
 	if static_verified.get("ok",false) and _build_surface():
-		exact_enabled=true
+		# The packed path already passed exact image checks in earlier CI.
+		# Only accept the aggressive variant when this package's own smoke
+		# has explicitly passed. Device retains manual original fallback.
+		exact_verified=FileAccess.file_exists(EXACT_ROOT+"fast_path_verified.txt") and FileAccess.get_file_as_string(EXACT_ROOT+"fast_path_verified.txt").strip_edges()==ExactStatic.code.sha256_text()+":"+ExactAtlas.code.sha256_text()
+		exact_enabled=exact_verified
 		static_enabled=true
 		surface_enabled=true
+		slim_enabled=true
 		albedo_only=false
 		surface_button.text="PBR tek yüzey: açık"
+		slim_button.text="GPU hafif shader: açık"
 		_apply_material()
-		exact_button.text="PBR hızlı: açık"
+		exact_button.text="PBR hızlı: açık" if exact_enabled else "PBR hızlı: doğrulanmadı"
+		exact_button.disabled=not exact_verified
 	else:
 		exact_button.disabled=true
 
@@ -46,6 +56,24 @@ func _build_surface() -> bool:
 	var image:=ResourceLoader.load(path,"Image",ResourceLoader.CACHE_MODE_IGNORE) as Image
 	if image==null or image.get_format()!=Image.FORMAT_RGBA8 or image.get_size()!=Vector2i(1024,1024) or not image.has_mipmaps():
 		return false
+	# Compare the offline data against the actual original runtime mip
+	# images in CI. The phone never does the per-texel verification loop.
+	if OS.get_environment("STOCK_GRASS_SMOKE")=="1":
+		var asset: Terrain3DTextureAsset=terrain.assets.get_texture_asset(0)
+		var n:=asset.normal_texture.get_image()
+		var a:=grass_arm.get_image()
+		n.convert(Image.FORMAT_RGBA8)
+		a.convert(Image.FORMAT_RGBA8)
+		var nb:=n.get_data()
+		var ab:=a.get_data()
+		var pb:=image.get_data()
+		if nb.size()!=pb.size() or ab.size()!=pb.size():
+			return false
+		for i in range(0,pb.size(),4):
+			if pb[i]!=nb[i] or pb[i+1]!=nb[i+1] or pb[i+2]!=ab[i] or pb[i+3]!=nb[i+3] or ab[i+2]!=0:
+				push_error("STOCK_GRASS_FAIL offline PBR mip mismatch")
+				return false
+		print("STOCK_EXACT_RUNTIME_MIPS bytes=",pb.size())
 	var tex:=ImageTexture.create_from_image(image)
 	if tex==null or not tex.get_rid().is_valid():
 		return false
@@ -66,6 +94,7 @@ func _apply_material() -> void:
 	_render_shader(selected)
 	grass_shader=terrain.material.shader_override
 	terrain.material.set_shader_param("raw_surface",surface_texture)
+	terrain.material.set_shader_param("raw_metal_constant",surface_info.metal_constant)
 	if use_atlas:
 		terrain.material.set_shader_param("dense_rf_atlas",atlas_texture)
 	terrain.material.set_shader_param("grass_uv_per_meter",0.4)
@@ -78,6 +107,8 @@ func _apply_material() -> void:
 
 func _toggle_exact() -> void:
 	if running or native_active or diagnostic.active:
+		return
+	if not exact_verified:
 		return
 	if not exact_enabled and not _build_surface():
 		status.text="PBR hızlı kaynak doğrulaması başarısız."
@@ -115,7 +146,7 @@ func start() -> void:
 func finish() -> void:
 	super.finish()
 	if is_instance_valid(exact_button):
-		exact_button.disabled=not is_instance_valid(surface_texture)
+		exact_button.disabled=not exact_verified or not is_instance_valid(surface_texture)
 
 func _smoke() -> void:
 	if not _build_surface() or not _build_atlas():
@@ -127,7 +158,7 @@ func _smoke() -> void:
 	stick.hide()
 	static_enabled=true
 	albedo_only=false
-	slim_enabled=false
+	var passed:=true
 	var poses: Array[Vector3]=[Vector3(280,55,PI),Vector3(127.75,128,PI*.5),Vector3(256,256,PI*.25),Vector3(3,3,PI)]
 	for use_atlas in [false,true]:
 		atlas_enabled=use_atlas
@@ -135,25 +166,49 @@ func _smoke() -> void:
 			_pose(pose.x,pose.y,pose.z)
 			exact_enabled=false
 			surface_enabled=false
+			slim_enabled=false
 			_apply_material()
 			await _settle()
 			var original:=await _image()
-			exact_enabled=true
 			surface_enabled=true
+			slim_enabled=true
+			_apply_material()
+			await _settle()
+			var packed:=await _image()
+			var safe_diff:=_diff(original,packed)
+			safe_diff["atlas"]=use_atlas
+			print("STOCK_PACKED_DEFAULT_VISUAL ",JSON.stringify(safe_diff))
+			if int(safe_diff.get("max_delta",999))>1:
+				push_error("STOCK_GRASS_FAIL packed default visual mismatch")
+				get_tree().quit(1)
+				return
+			exact_enabled=true
 			_apply_material()
 			await _settle()
 			var candidate:=await _image()
 			var diff:=_diff(original,candidate)
 			diff["atlas"]=use_atlas
+			diff["applied"]=exact_applied
 			print("STOCK_EXACT_PBR_VISUAL ",JSON.stringify(diff))
-			if int(diff.get("max_delta",999))>1 or not exact_applied:
-				push_error("STOCK_GRASS_FAIL exact PBR visual mismatch")
-				get_tree().quit(1)
-				return
+			passed=passed and int(diff.get("max_delta",999))<=1 and exact_applied
 	exact_enabled=false
 	surface_enabled=false
+	slim_enabled=false
 	atlas_enabled=false
 	_apply_material()
+	# Reject, rather than silently relax, the candidate's visual gate.
+	# The verified packed path is still a valid usable package.
+	if passed:
+		var f:=FileAccess.open(EXACT_ROOT+"fast_path_verified.txt",FileAccess.WRITE)
+		if f==null:
+			push_error("STOCK_GRASS_FAIL fast path marker")
+			get_tree().quit(1)
+			return
+		f.store_string(ExactStatic.code.sha256_text()+":"+ExactAtlas.code.sha256_text())
+		f.close()
+		print("STOCK_EXACT_PBR_ACCEPTED")
+	else:
+		print("STOCK_EXACT_PBR_REJECTED")
 	print("STOCK_EXACT_PBR_READY")
 	panel.show()
 	stick.show()
