@@ -27,6 +27,11 @@ func bake() -> void:
 	var land: Land=Land.new()
 	var lo:=INF
 	var hi:=-INF
+	var ranges:=PackedFloat32Array()
+	ranges.resize(2048)
+	for i in range(1024):
+		ranges[i*2]=INF
+		ranges[i*2+1]=-INF
 	for rz in range(4):
 		for rx in range(4):
 			var reg: Terrain3DRegion=t.data.add_region_blank(Vector2i(rx,rz),false)
@@ -51,6 +56,10 @@ func bake() -> void:
 					var h: float=land.height(wx,wz)
 					var p: int=(z*512+x)*4
 					raw.encode_float(p,h)
+				var exact:=raw.decode_float(p)
+				var bi: int=((rz*8+(z>>6))*32+rx*8+(x>>6))*2
+				ranges[bi]=minf(ranges[bi],exact)
+				ranges[bi+1]=maxf(ranges[bi+1],exact)
 					# Paint at 1m cadence, preserving 25cm height samples.
 					controls.encode_u32(p,paint[(z>>2)*128+(x>>2)])
 					lo=minf(lo,h)
@@ -85,7 +94,7 @@ func bake() -> void:
 		quit(1)
 		return
 	var f:=FileAccess.open(OUT.path_join("manifest.json"),FileAccess.WRITE)
-	f.store_string(JSON.stringify({"regions":16,"extent_m":[512,512],"spacing_m":.25,"samples":4194304,"min":lo,"max":hi,"files":hashes,"seed":120226,"materials":["grass","pine forest","sand","rock","river pebbles","dirt"]}))
+	f.store_string(JSON.stringify({"regions":16,"extent_m":[512,512],"spacing_m":.25,"samples":4194304,"paint_block_samples":4,"no_holes":true,"tight_ranges":Array(ranges),"min":lo,"max":hi,"files":hashes,"seed":120226,"materials":["grass","pine forest","sand","rock","river pebbles","dirt"]}))
 	f.close()
 	print("ARCHIPELAGO_BAKE_OK ",lo," ",hi)
 	quit(0)

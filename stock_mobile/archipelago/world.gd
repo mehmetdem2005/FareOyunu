@@ -3,6 +3,7 @@ const Land=preload("res://archipelago/landscape.gd")
 const Water=preload("res://archipelago/water.gd")
 const Vegetation=preload("res://archipelago/vegetation.gd")
 const TouchHUD=preload("res://archipelago/touch_hud.gd")
+const MobilePBR=preload("res://archipelago/mobile_multimaterial.gdshader")
 const DIR:="res://archipelago/data"
 const LIB:="res://archipelago/materials"
 const MATERIALS:=["vegetation/grass_ground","forest/forrest_ground_03","coast/damp_beach_sand","rock/rock_face","gravel/dry_river_pebbles","soil/dirt"]
@@ -41,7 +42,7 @@ func fail(reason: String) -> void:
 	get_tree().quit(1)
 func _enter_tree() -> void:
 	# CI only: avoid software rendering on every physics tick. Gameplay is unchanged.
-	if ci_mode in ["physics","spawn","overview"]:
+	if ci_mode in ["physics","spawn","overview","quality"]:
 		RenderingServer.render_loop_enabled=false
 		ci_start_usec=Time.get_ticks_usec()
 		print("ARCHIPELAGO_CI_PHASE enter mode=",ci_mode)
@@ -49,9 +50,25 @@ func _ready() -> void:
 	launch_usec=Time.get_ticks_usec()
 	Engine.max_fps=60
 	var manifest: Variant=JSON.parse_string(FileAccess.get_file_as_string(DIR.path_join("manifest.json")))
-	if not manifest is Dictionary or manifest.get("regions",0)!=16:
+	if not manifest is Dictionary or manifest.get("regions",0)!=16 or manifest.get("paint_block_samples",0)!=4 or not manifest.get("no_holes",false):
 		fail("world manifest")
 		return
+	var hashes: Dictionary=manifest.get("files",{})
+	if hashes.size()!=16:
+		fail("immutable region hashes")
+		return
+	for file: String in hashes:
+		if FileAccess.get_sha256(DIR.path_join(file))!=str(hashes[file]):
+			fail("region integrity "+file)
+			return
+	var ranges:=PackedFloat32Array(manifest.get("tight_ranges",[]))
+	if ranges.size()!=2048:
+		fail("tight ranges size")
+		return
+	for i in range(1024):
+		if not is_finite(ranges[i*2]) or not is_finite(ranges[i*2+1]) or ranges[i*2]>ranges[i*2+1]:
+			fail("tight ranges values")
+			return
 	terrain=Terrain3D.new()
 	terrain.material=Terrain3DMaterial.new()
 	terrain.material.world_background=Terrain3DMaterial.NONE
@@ -61,7 +78,9 @@ func _ready() -> void:
 	terrain.mesh_lods=4
 	terrain.collision_mode=1
 	# Finite immutable baked regions, exact native transform reuse and conservative region culling.
-	terrain.set_meta("stock_native_mode",3 if OS.get_environment("ARCHIPELAGO_NATIVE_BASELINE")!="1" else 0)
+	terrain.set_meta("stock_native_mode",7 if OS.get_environment("ARCHIPELAGO_NATIVE_BASELINE")!="1" else 0)
+	terrain.set_meta("stock_static_bounds_verified",true)
+	terrain.set_meta("mobile_tight_height_ranges",ranges)
 	terrain.set_meta("mobile_tile_strips",true)
 	terrain.data_directory=DIR
 	terrain.free_editor_textures=false
@@ -82,6 +101,11 @@ func _ready() -> void:
 	add_child(terrain)
 	# Retain generic multilayer material. Single-grass P1 shader is invalid here.
 	terrain.material.shader_override_enabled=false
+	if OS.get_environment("ARCHIPELAGO_STOCK_SHADER")!="1":
+		terrain.material.shader_override=MobilePBR
+		terrain.material.shader_override_enabled=true
+		terrain.material.set_shader_param("arch_fast",true)
+		print("ARCHIPELAGO_PBR_ACTIVE ",MobilePBR.code.sha256_text()," materials=",terrain.assets.get_texture_count())
 	var pick:=terrain.get_node_or_null("MouseViewport") as SubViewport
 	if pick!=null:
 		pick.render_target_update_mode=SubViewport.UPDATE_DISABLED
@@ -181,6 +205,8 @@ func _ready() -> void:
 		_play_smoke.call_deferred()
 	elif ci_mode=="diagnostics":
 		_diagnose.call_deferred()
+	elif ci_mode=="quality":
+		_quality_smoke.call_deferred()
 func _reset_touch() -> void:
 	move_id=-1
 	look_id=-1
@@ -215,7 +241,8 @@ func _input(e: InputEvent) -> void:
 				look_id=e.index
 			else:
 				return
-			get_viewport().set_input_as_handled()
+			if ci_mode!="play":
+				get_viewport().set_input_as_handled()
 		else:
 			var owned: bool=e.index in [move_id,look_id,jump_id]
 			if e.index==move_id:
@@ -226,15 +253,17 @@ func _input(e: InputEvent) -> void:
 				look_id=-1
 			if e.index==jump_id:
 				jump_id=-1
-			if owned:
+			if owned and ci_mode!="play":
 				get_viewport().set_input_as_handled()
 	elif e is InputEventScreenDrag:
 		if e.index==move_id:
 			stick=touch_hud.update_axis(e.position)
-			get_viewport().set_input_as_handled()
+			if ci_mode!="play":
+				get_viewport().set_input_as_handled()
 		elif e.index==look_id:
 			_look(e.relative)
-			get_viewport().set_input_as_handled()
+			if ci_mode!="play":
+				get_viewport().set_input_as_handled()
 	elif e is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 		_look(e.relative)
 	elif e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_SPACE:
@@ -358,6 +387,11 @@ func _smoke() -> void:
 	print("ARCHIPELAGO_VISUAL_OK mode=",ci_mode," renderer=",RenderingServer.get_current_rendering_method()," draws=",ci_draws)
 	get_tree().quit(0)
 
+# Signal handler is deferred; all coroutines run from SceneTree.process_frame.
+func _next_draw() -> void:
+	var before:=rendered_frames
+	while rendered_frames<=before:
+		await get_tree().process_frame
 func _on_frame_drawn() -> void:
 	rendered_frames+=1
 	if rendered_frames==1:
@@ -369,14 +403,14 @@ func _play_smoke() -> void:
 	# Full default render loop, normal gameplay settings; no forced draws.
 	var origin:=player.global_position
 	for i in range(30):
-		await RenderingServer.frame_post_draw
+		await _next_draw()
 	await get_tree().process_frame
 	if not _test_touch():
 		fail("touch ownership")
 		return
 	stick=Vector2(0,-.5)
 	for i in range(90):
-		await RenderingServer.frame_post_draw
+		await _next_draw()
 	await get_tree().process_frame
 	stick=Vector2.ZERO
 	var moved:=player.global_position.distance_to(origin)
@@ -436,7 +470,7 @@ func _test_touch() -> bool:
 	return ok
 func _diag_row(label: String) -> Dictionary:
 	for i in range(5 if ci_mode=="diagnostics" else 12):
-		await RenderingServer.frame_post_draw
+		await _next_draw()
 	var frames: Array[float]=[]
 	var gpu: Array[float]=[]
 	var cpu: Array[float]=[]
@@ -448,7 +482,7 @@ func _diag_row(label: String) -> Dictionary:
 	var main_cpu: Array[float]=[]
 	var physics_cpu: Array[float]=[]
 	for i in range(samples):
-		await RenderingServer.frame_post_draw
+		await _next_draw()
 		var now:=Time.get_ticks_usec()
 		frames.append(float(now-last)/1000.0)
 		last=now
@@ -499,7 +533,7 @@ func _diagnose() -> void:
 	Engine.max_fps=0
 	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(),true)
 	var rows: Array[Dictionary]=[]
-	for mode in ["baseline","no_water","no_nature","no_shadow","no_terrain","no_mouse","scale_075","native_off","baseline_return"]:
+	for mode in ["baseline","shader_reference","stock_shader","no_water","no_nature","no_shadow","no_terrain","no_mouse","scale_075","native_off","baseline_return"]:
 		water.visible=water_visible and mode!="no_water"
 		nature.visible=nature_visible and mode!="no_nature"
 		terrain.visible=terrain_visible and mode!="no_terrain"
@@ -507,6 +541,10 @@ func _diagnose() -> void:
 		if mouse_holder!=null:
 			mouse_holder.visible=mouse_visible and mode!="no_mouse"
 		terrain.set_meta("stock_native_mode",0 if mode=="native_off" else native_mode)
+		terrain.material.shader_override_enabled=mode!="stock_shader"
+		if mode!="stock_shader":
+			terrain.material.shader_override=MobilePBR
+			terrain.material.set_shader_param("arch_fast",mode!="shader_reference")
 		vp.scaling_3d_scale=scale*.75 if mode=="scale_075" else scale
 		diagnostics_button.text=mode
 		var row:=await _diag_row(mode)
@@ -519,10 +557,13 @@ func _diagnose() -> void:
 	if mouse_holder!=null:
 		mouse_holder.visible=mouse_visible
 	terrain.set_meta("stock_native_mode",native_mode)
+	terrain.material.shader_override=MobilePBR
+	terrain.material.shader_override_enabled=true
+	terrain.material.set_shader_param("arch_fast",true)
 	vp.scaling_3d_scale=scale
 	Engine.max_fps=cap
 	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(),false)
-	report_text=JSON.stringify({"schema":"archipelago-mobile-v3","device":OS.get_model_name(),"gpu":RenderingServer.get_video_adapter_name(),"vsync":DisplayServer.window_get_vsync_mode(),"rows":rows,"note":"diagnostics only; settings restored; viewport GPU not isolated subsystem"})
+	report_text=JSON.stringify({"schema":"archipelago-mobile-v5","device":OS.get_model_name(),"gpu":RenderingServer.get_video_adapter_name(),"vsync":DisplayServer.window_get_vsync_mode(),"rows":rows,"note":"diagnostics only; settings restored; viewport GPU not isolated subsystem"})
 	var f:=FileAccess.open("user://Archipelago_FPS.json",FileAccess.WRITE)
 	if f!=null:
 		f.store_string(report_text)
@@ -535,3 +576,62 @@ func _diagnose() -> void:
 	if ci_mode=="diagnostics":
 		print("ARCHIPELAGO_DIAG_OK rows=",rows.size())
 		get_tree().quit(0)
+
+func _quality_image() -> Image:
+	for i in range(3):
+		await get_tree().process_frame
+		RenderingServer.force_draw(true,1.0/60.0)
+		RenderingServer.force_sync()
+	var img:=get_viewport().get_texture().get_image()
+	img.convert(Image.FORMAT_RGB8)
+	return img
+func _quality_smoke() -> void:
+	# Compare fixed camera poses with no animated water or HUD in the comparison.
+	ready_ok=false
+	water.hide()
+	touch_hud.hide()
+	hud.hide()
+	diagnostics_button.hide()
+	nature.overview_mode=true
+	nature.hide()
+	player.hide()
+	var poses: Array[Vector2]=[SPAWN,Vector2(127.75,128.0),Vector2(374,370),Vector2(478,358)]
+	for i in range(poses.size()):
+		var p: Vector2=poses[i]
+		var h: float=terrain.data.get_height(Vector3(p.x,0,p.y))
+		camera.global_position=Vector3(p.x,h+5.0,p.y+5.0)
+		camera.look_at(Vector3(p.x,h,p.y-6.0),Vector3.UP)
+		terrain.set_meta("stock_native_mode",0)
+		terrain.material.set_shader_param("arch_fast",false)
+		var before: Image=await _quality_image()
+		terrain.set_meta("stock_native_mode",7)
+		terrain.material.set_shader_param("arch_fast",true)
+		var after: Image=await _quality_image()
+		if before==null or after==null or before.is_empty() or before.get_size()!=after.get_size():
+			fail("quality images")
+			return
+		var a:=before.get_data()
+		var b:=after.get_data()
+		var max_delta:=0
+		var sum:=0
+		var changed:=0
+		for k in range(a.size()):
+			var delta:=absi(int(a[k])-int(b[k]))
+			max_delta=maxi(max_delta,delta)
+			sum+=delta
+			changed+=int(delta>0)
+		var stats: Dictionary=terrain.get_meta("stock_native_stats",{})
+		print("ARCHIPELAGO_QUALITY ",JSON.stringify({"pose":i,"max_delta":max_delta,"changed":changed,"mean_delta":float(sum)/a.size(),"native":stats}))
+		before.save_png("user://quality_"+str(i)+"_reference.png")
+		after.save_png("user://quality_"+str(i)+"_fast.png")
+		if max_delta>1 or int(stats.get("mode",-1))!=7:
+			fail("quality gate pose "+str(i))
+			return
+		# Preserve an upstream comparison separately, not an exact-equivalence claim.
+		terrain.material.shader_override_enabled=false
+		var stock: Image=await _quality_image()
+		stock.save_png("user://quality_"+str(i)+"_stock.png")
+		terrain.material.shader_override=MobilePBR
+		terrain.material.shader_override_enabled=true
+	print("ARCHIPELAGO_QUALITY_OK poses=",poses.size())
+	get_tree().quit(0)
