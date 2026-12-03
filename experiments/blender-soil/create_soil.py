@@ -37,15 +37,16 @@ for _ in range(1650):
     stone_tone[ix]=np.where(new>prev,mask*rng.uniform(.45,1),stone_tone[ix])
     stones[ix]=np.maximum(prev,new)
 # Muted mineral/organic soil color, no baked directional lighting.
-t=unit(.48*broad+.32*clods+.20*fine)
-palette=np.array([[.115,.068,.039],[.225,.137,.079],[.357,.234,.147],[.482,.341,.225],[.60,.456,.323]],np.float32)
+t=unit(.20*broad+.52*clods+.28*fine)
+palette=np.array([[.205,.126,.072],[.285,.184,.112],[.365,.253,.166],[.443,.327,.228],[.525,.412,.304]],np.float32)
 def ramp(t,p):
     z=np.clip(t,0,1)*(len(p)-1); i=np.minimum(z.astype(np.int32),len(p)-2); f=(z-i)[...,None]
     return p[i]*(1-f)+p[i+1]*f
 rgb=ramp(t,palette)
-rgb*= (.90+.20*grain)[...,None]
-rock=ramp(unit(.48*stone_tone+.32*clods+.20*fine),np.array([[.24,.21,.17],[.43,.39,.33],[.60,.55,.47]],np.float32))
+rgb*= (.87+.26*grain)[...,None]
+rock=ramp(unit(.48*stone_tone+.32*clods+.20*fine),np.array([[.22,.18,.14],[.36,.31,.25],[.51,.46,.38]],np.float32))
 blend=np.clip(stones*1.4,0,1)[...,None]
+rock*= (.88+.24*fine)[...,None]
 rgb=np.clip(rgb*(1-blend)+rock*blend,0,1)
 height=.45*clods+.15*broad+.13*fine+.07*grain+.20*stones
 # Derivatives across wrapped tile: tangent-space OpenGL +Y.
