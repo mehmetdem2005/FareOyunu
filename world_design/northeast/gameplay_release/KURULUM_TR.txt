@@ -1,1 +1,1 @@
-V5.8: V5.7 üzerine proje köküne çıkar. PBR A/B düğmesi ve GPU_WATCH. Tam varlıklar önceki sürümden gereklidir.
+V5.8.1: V5.7 veya V5.8 kurulu proje köküne çıkar. V5.6 ağaç çizimi geri gelir, PBR A/B düğmesi dahil. Eski tree_quality dosyaları kullanılmaz, silmek zorunlu değil. V5.6 varlıkları gereklidir.
