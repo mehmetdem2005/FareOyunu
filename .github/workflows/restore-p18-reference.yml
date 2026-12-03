@@ -1,0 +1,61 @@
+name: Restore exact P18 reference files
+on:
+  push:
+    branches: [reference/p18-60fps]
+    paths: [P18_reference_delta.txt]
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: p18-reference-restore
+  cancel-in-progress: false
+jobs:
+  restore:
+    if: github.ref == 'refs/heads/reference/p18-60fps'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download existing P7 reference artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 46958254478 --repo "${{ github.repository }}" --name Terrain3D-P7-pixel-phone --dir "$RUNNER_TEMP/p18-base"
+      - name: Restore and verify all 594 files
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import base64, hashlib, json, os, pathlib, zlib
+          base = pathlib.Path(os.environ['RUNNER_TEMP']) / 'p18-base'
+          raw = pathlib.Path('P18_reference_delta.txt').read_bytes()
+          assert hashlib.sha256(raw).hexdigest() == 'c2c442fb01ff5504a8bbdcf174c860249aa1b4e7c29104f5469200620747f747'
+          delta = json.loads(zlib.decompress(base64.b64decode(b''.join(raw.split()), validate=True)))
+          assert delta['base_artifact_id'] == 15645809529
+          expected = delta['files_sha256']
+          assert len(expected) == 594
+          dest = pathlib.Path('P18_verified')
+          assert not dest.exists(), 'Reference directory already exists; refusing to overwrite it'
+          for name, digest in expected.items():
+              relative = pathlib.PurePosixPath(name)
+              assert not relative.is_absolute() and '..' not in relative.parts
+              if name in delta['changed']:
+                  data = base64.b64decode(delta['changed'][name], validate=True)
+              else:
+                  source = base / name
+                  assert source.is_file() and not source.is_symlink(), name
+                  data = source.read_bytes()
+              assert hashlib.sha256(data).hexdigest() == digest, name
+              target = dest / name
+              target.parent.mkdir(parents=True, exist_ok=True)
+              target.write_bytes(data)
+          actual = {f.relative_to(dest).as_posix(): hashlib.sha256(f.read_bytes()).hexdigest() for f in dest.rglob('*') if f.is_file()}
+          assert actual == expected
+          pathlib.Path('P18_RESTORED.md').write_text('# P18 verified reference\nAll 594 project files match the original device-tested P18 archive by SHA-256.\nOpen P18_verified/project.godot, not inherited P7 project files.\nOriginal ZIP container bytes and metadata are not reproduced; extracted file contents are identical.\nThe original device result was 59.8556 FPS, not a new CI performance measurement.\n')
+          print('P18 SHA-256: 594/594 PASS')
+          PY
+      - name: Commit verified project files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f P18_verified P18_RESTORED.md
+          git commit -m "Preserve all 594 byte-identical P18 reference project files"
+          git push origin HEAD:reference/p18-60fps
