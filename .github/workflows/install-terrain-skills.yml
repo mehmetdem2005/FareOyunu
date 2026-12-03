@@ -1,0 +1,67 @@
+name: Install pinned terrain agent skills
+on:
+  push:
+    branches: [world/p18-four-islands]
+    paths: [.github/workflows/install-terrain-skills.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  install:
+    if: github.ref == 'refs/heads/world/p18-four-islands'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download exact upstream skill sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib, subprocess, shutil, json, hashlib
+          root=pathlib.Path('.agents/skills')
+          root.mkdir(parents=True,exist_ok=True)
+          sources=[
+            ('scenario-labs/skills','90a863e445c8db41c580fd489842c4e905474efe','skills/game-engines/godot',['scenario-godot-expert','scenario-godot-3d-world']),
+            ('thedivergentai/Game-Dev-Agentic-Skills','db004d74c40686ca2f7a35fe067b119a9cda593e','skills',['godot-procedural-generation']),
+            ('bgrenat/godot-game-dev-studio','10551aec82a89ae15d1f56beaba35e954803193f','skills',['gamedev-procedural-gen','gamedev-level-design'])
+          ]
+          import tempfile
+          manifest=[]
+          with tempfile.TemporaryDirectory() as td:
+              for idx,(repo,sha,base,names) in enumerate(sources):
+                  checkout=pathlib.Path(td)/str(idx)
+                  subprocess.run(['git','init','-q',str(checkout)],check=True)
+                  subprocess.run(['git','-C',str(checkout),'fetch','--depth=1','https://github.com/'+repo+'.git',sha],check=True)
+                  subprocess.run(['git','-C',str(checkout),'checkout','--detach','FETCH_HEAD'],check=True)
+                  assert subprocess.check_output(['git','-C',str(checkout),'rev-parse','HEAD'],text=True).strip()==sha
+                  for name in names:
+                      src=checkout/base/name; dst=root/name
+                      assert (src/'SKILL.md').is_file()
+                      assert not any(p.is_symlink() for p in src.rglob('*'))
+                      assert not dst.exists(), str(dst)+' already exists; no overwrite'
+                      shutil.copytree(src,dst)
+                      license=checkout/'LICENSE'
+                      assert license.is_file()
+                      shutil.copy2(license,dst/'UPSTREAM_LICENSE.txt')
+                      files={p.relative_to(dst).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(dst.rglob('*')) if p.is_file()}
+                      manifest.append(dict(name=name,repo=repo,commit=sha,source=base+'/'+name,files=files))
+          (root/'terrain-skills.lock.json').write_text(json.dumps(manifest,indent=2)+'\n')
+          for s in manifest: print(s['name'],len(s['files']),'files',s['commit'])
+          assert len(manifest)==5
+          PY
+      - name: Commit development skills only
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f .agents/skills
+          git diff --cached --name-only
+          test -z "$(git diff --cached --name-only | grep -v '^.agents/skills/' || true)"
+          git commit -m "Install five pinned terrain and Godot development skills"
+          git push origin HEAD:world/p18-four-islands
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Terrain-Agent-Skills
+          path: .agents/skills/
+          include-hidden-files: true
+          if-no-files-found: error
