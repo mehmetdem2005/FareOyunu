@@ -1,0 +1,29 @@
+name: Blender mobile soil asset
+on:
+  push:
+    branches: [lab/blender-soil-mobile]
+    paths: ['experiments/blender-soil/**', '.github/workflows/blender-soil.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  make:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y blender
+          blender --version
+      - name: Generate tile and packed Blender material
+        run: |
+          mkdir -p "${RUNNER_TEMP}/soil"
+          blender -b --factory-startup --python-exit-code 1 --python experiments/blender-soil/create_soil.py -- "${RUNNER_TEMP}/soil"
+          cat "${RUNNER_TEMP}/soil/report.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Blender-Mobile-Soil-1K
+          path: ${{ runner.temp }}/soil/
+          if-no-files-found: error
