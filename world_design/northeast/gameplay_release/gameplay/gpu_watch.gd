@@ -8,6 +8,11 @@ var peak_ms:float=0.0
 var frames:int=0
 var running:bool=false
 var pbr_enabled:bool=true
+var occlusion_enabled:bool=false
+func set_occlusion_mode(value:bool):
+	occlusion_enabled=value
+	elapsed=0.0;frames=0;peak_ms=0.0
+	if running:sample("occlusion_switch")
 func set_pbr_mode(value:bool):
 	pbr_enabled=value
 	elapsed=0.0;frames=0;peak_ms=0.0
@@ -36,7 +41,7 @@ func sample(event:String):
 	if not is_instance_valid(actor):return
 	var p:Vector3=actor.global_position
 	var v:Vector3=actor.get("velocity") if actor is CharacterBody3D else Vector3.ZERO
-	var row:Dictionary={"event":event,"pbr_enabled":pbr_enabled,"ms":Time.get_ticks_msec(),"pos":[p.x,p.y,p.z],"velocity":[v.x,v.y,v.z],"fps":Engine.get_frames_per_second(),"frames":frames,"peak_frame_ms":peak_ms,"video_bytes":int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)),"texture_bytes":int(Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED)),"buffer_bytes":int(Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED)),"primitives":int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),"draw_calls":int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),"objects":int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),"static_bytes":int(Performance.get_monitor(Performance.MEMORY_STATIC))}
+	var row:Dictionary={"event":event,"pbr_enabled":pbr_enabled,"occlusion_enabled":occlusion_enabled,"ms":Time.get_ticks_msec(),"pos":[p.x,p.y,p.z],"velocity":[v.x,v.y,v.z],"fps":Engine.get_frames_per_second(),"frames":frames,"peak_frame_ms":peak_ms,"video_bytes":int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)),"texture_bytes":int(Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED)),"buffer_bytes":int(Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED)),"primitives":int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),"draw_calls":int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),"objects":int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),"static_bytes":int(Performance.get_monitor(Performance.MEMORY_STATIC))}
 	var f:=FileAccess.open(LOG_PATH,FileAccess.READ_WRITE)
 	if f!=null:
 		f.seek_end();f.store_line(JSON.stringify(row));f.flush()

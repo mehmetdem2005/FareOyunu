@@ -1,0 +1,1 @@
+V5.9: Native Godot occlusion with conservative static terrain proxy, 16m grid, 112m safety radius, 2m clearance. Mobile/Forward+ only. Runtime switch, no custom per-frame rays or physics changes. Height/control/region edits invalidate the proxy. PBR independent. Performance is unverified on Android. Existing 32 rays/thread setting preserved.

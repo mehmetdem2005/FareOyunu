@@ -18,6 +18,9 @@ var rock_transforms:Array[Transform3D]=[]
 var rock_variants:Array[int]=[]
 var rock_meshes:Array[Mesh]=[]
 const GPU_WATCH=preload("res://gameplay/gpu_watch.gd")
+const OCCLUSION=preload("res://gameplay/terrain_occlusion.gd")
+var terrain_occluder:OccluderInstance3D
+var occlusion_available:bool=false
 const PBR_MODE=preload("res://gameplay/pbr_mode.gd")
 var pbr_mode=PBR_MODE.new()
 var gpu_watch:Node
@@ -85,10 +88,36 @@ func _ready():
 	for g:Dictionary in groups:
 		if g.has("base_source"):pbr_mode.register_mesh(g.base_source)
 	ui.pbr_changed.connect(set_pbr_enabled)
+	ui.occlusion_changed.connect(set_occlusion_enabled)
+	build_terrain_occluder()
 	gpu_watch=GPU_WATCH.new();add_child(gpu_watch);gpu_watch.start(player)
+	set_occlusion_enabled(occlusion_available)
 	print("PBR_AB_READY materials=",pbr_mode.materials.size())
 	print("GROUNDED_TREE_GROUPS ",grounded_tree_groups," relocated_rocks=",relocated_rocks)
 	print("GAME_READY trees=",tree_count," rocks=",rock_count," chunks=",groups.size()," spawn=",spawn," full_collision=",terrain.collision_mode)
+func build_terrain_occluder():
+	var started:int=Time.get_ticks_msec()
+	var proxy=OCCLUSION.build(OCCLUSION.block_minima(terrain))
+	if proxy==null:
+		print("OCCLUSION_UNAVAILABLE no safe terrain proxy")
+		return
+	terrain_occluder=OccluderInstance3D.new();terrain_occluder.name="TerrainOccluder";terrain_occluder.occluder=proxy;add_child(terrain_occluder)
+	occlusion_available=RenderingServer.get_current_rendering_method() in ["mobile","forward_plus"]
+	for node in player.find_children("*","GeometryInstance3D",true,false):node.ignore_occlusion_culling=true
+	terrain.data.height_maps_changed.connect(invalidate_occluder)
+	terrain.data.control_maps_changed.connect(invalidate_occluder)
+	terrain.data.region_map_changed.connect(invalidate_occluder)
+	print("OCCLUSION_PROXY triangles=",proxy.indices.size()/3," build_ms=",Time.get_ticks_msec()-started)
+func invalidate_occluder():
+	occlusion_available=false
+	set_occlusion_enabled(false)
+	if is_instance_valid(terrain_occluder):terrain_occluder.hide()
+func set_occlusion_enabled(value:bool):
+	var actual:bool=value and occlusion_available
+	get_viewport().use_occlusion_culling=actual
+	player.touch.occlusion_enabled=actual;player.touch.queue_redraw()
+	if is_instance_valid(gpu_watch):gpu_watch.set_occlusion_mode(actual)
+	print("OCCLUSION_MODE ",actual)
 func set_pbr_enabled(value:bool):
 	pbr_mode.set_enabled(value)
 	if is_instance_valid(gpu_watch):gpu_watch.set_pbr_mode(value)

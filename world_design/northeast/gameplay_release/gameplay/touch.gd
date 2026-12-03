@@ -1,5 +1,7 @@
 extends Control
 signal pbr_changed(enabled:bool)
+signal occlusion_changed(enabled:bool)
+var occlusion_enabled:bool=false
 var pbr_enabled:bool=true
 var move_id:int=-1
 var look_id:int=-1
@@ -22,7 +24,8 @@ func button_center(id:int)->Vector2:
 		1:return Vector2(size.x*.76,size.y*.90)
 		2:return Vector2(size.x*.12,size.y*.13)
 		3:return Vector2(size.x*.89,size.y*.13)
-		_:return Vector2(size.x*.52,size.y*.13)
+		4:return Vector2(size.x*.52,size.y*.13)
+		_:return Vector2(size.x*.70,size.y*.13)
 func reset_controls():
 	move_id=-1;look_id=-1;stick=Vector2.ZERO;look_delta=Vector2.ZERO
 	attack=false;jump=false;sprint=false;recenter=false
@@ -36,7 +39,7 @@ func _input(e):
 		if e.pressed and not e.canceled:
 			if e.index==move_id or e.index==look_id:return
 			var hit:int=-1
-			for i in range(5):
+			for i in range(6):
 				if p.distance_to(button_center(i))<=radius()*.50:hit=i;break
 			match hit:
 				0:attack=true
@@ -44,6 +47,7 @@ func _input(e):
 				2:sprint=not sprint
 				3:recenter=true
 				4:toggle_pbr()
+				5:toggle_occlusion()
 				_:
 					if p.x<size.x*.48 and p.y>size.y*.30 and move_id==-1:
 						move_id=e.index;start=p;stick=Vector2.ZERO
@@ -66,13 +70,17 @@ func toggle_pbr():
 	pbr_enabled=not pbr_enabled
 	pbr_changed.emit(pbr_enabled)
 	queue_redraw()
+func toggle_occlusion():
+	occlusion_enabled=not occlusion_enabled
+	occlusion_changed.emit(occlusion_enabled)
+	queue_redraw()
 func _draw():
 	var r:float=radius()
 	var c:Vector2=start if move_id!=-1 else Vector2(size.x*.16,size.y*.76)
 	draw_circle(c,r,Color(0,0,0,.24));draw_arc(c,r,0,TAU,48,Color(1,1,1,.4),2)
 	draw_circle(c+stick*r,r*.37,Color(1,1,1,.42))
 	var f=ThemeDB.fallback_font
-	var names=["ISIR","ZIPLA","KOS: ACIK" if sprint else "KOS","KAMERA","PBR ACIK" if pbr_enabled else "PBR KAPALI"]
-	for i in range(5):
+	var names=["ISIR","ZIPLA","KOS: ACIK" if sprint else "KOS","KAMERA","PBR ACIK" if pbr_enabled else "PBR KAPALI","OCC ACIK" if occlusion_enabled else "OCC KAPALI"]
+	for i in range(6):
 		var p:Vector2=button_center(i)
 		draw_circle(p,r*.50,Color(0,0,0,.35));draw_string(f,p+Vector2(-r*.36,5),names[i],HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color.WHITE)
