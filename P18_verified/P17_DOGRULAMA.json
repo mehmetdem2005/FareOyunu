@@ -1,0 +1,122 @@
+{
+  "engine": "Godot 4.8 RC1 Mobile Vulkan llvmpipe",
+  "resolution": [
+    2134,
+    955
+  ],
+  "software_only": true,
+  "boot": {
+    "mode": 3,
+    "native": 7,
+    "pass": true,
+    "sun_shadows": false,
+    "terrain_occluder": true
+  },
+  "physics": {
+    "body_gaps_m": [
+      0.344871520996094,
+      0.312614440917969,
+      0.318244934082031,
+      0.569694519042969
+    ],
+    "full_mode": 3,
+    "inspector": true,
+    "invalidate_on_edit": true
+  },
+  "frustum": {
+    "objects_hidden": 121640,
+    "objects_in_scene": 121640,
+    "pass": true
+  },
+  "observer": {
+    "before": true,
+    "high_lift": true,
+    "low_again": true,
+    "pass": true
+  },
+  "editor_import_ok": true,
+  "visual": [
+    {
+      "off": {
+        "enabled": false,
+        "gpu": 143.496002197266,
+        "vis": 160400,
+        "wall": 158.914
+      },
+      "on": {
+        "enabled": false,
+        "gpu": 150.891998291016,
+        "vis": 160400,
+        "wall": 162.717
+      },
+      "pixel_exact": true,
+      "pose": 6
+    },
+    {
+      "off": {
+        "enabled": false,
+        "gpu": 114.258003234863,
+        "vis": 143192,
+        "wall": 127.361
+      },
+      "on": {
+        "enabled": true,
+        "gpu": 110.813003540039,
+        "vis": 143192,
+        "wall": 124.909
+      },
+      "pixel_exact": true,
+      "pose": 0
+    },
+    {
+      "off": {
+        "enabled": false,
+        "gpu": 75.8509979248047,
+        "vis": 141544,
+        "wall": 85.315
+      },
+      "on": {
+        "enabled": true,
+        "gpu": 74.3280029296875,
+        "vis": 141544,
+        "wall": 84.443
+      },
+      "pixel_exact": true,
+      "pose": 1
+    },
+    {
+      "off": {
+        "enabled": false,
+        "gpu": 77.5619964599609,
+        "vis": 104776,
+        "wall": 88.751
+      },
+      "on": {
+        "enabled": true,
+        "gpu": 74.4469985961914,
+        "vis": 103992,
+        "wall": 83.965
+      },
+      "pixel_exact": true,
+      "pose": 5
+    },
+    {
+      "off": {
+        "enabled": false,
+        "gpu": 104.416999816895,
+        "vis": 196004,
+        "wall": 115.825
+      },
+      "on": {
+        "enabled": true,
+        "gpu": 116.662002563477,
+        "vis": 143204,
+        "wall": 127.432
+      },
+      "pixel_exact": true,
+      "pose": 9
+    }
+  ],
+  "object_fixture_pose": 9,
+  "redmi_fps_verified": false
+}

@@ -1,0 +1,77 @@
+{
+  "engine": "Godot 4.8 RC1 Mobile Vulkan llvmpipe",
+  "startup": {
+    "bounds_active": true,
+    "lazy_arm": true,
+    "mode": "ultra",
+    "packed": true,
+    "panel": true,
+    "pass": true,
+    "renderer": "mobile",
+    "shadow_primitives": 117956,
+    "size": [
+      2134,
+      955
+    ]
+  },
+  "profile_cycle_ok": true,
+  "ultra_bounds_ab": [
+    {
+      "exact": true,
+      "pose": 0,
+      "shadow_a": 118324,
+      "shadow_b": 117956,
+      "vis_a": 143738,
+      "vis_b": 143738
+    },
+    {
+      "exact": true,
+      "pose": 1,
+      "shadow_a": 111944,
+      "shadow_b": 97320,
+      "vis_a": 141544,
+      "vis_b": 141544
+    },
+    {
+      "exact": true,
+      "pose": 2,
+      "shadow_a": 82000,
+      "shadow_b": 72000,
+      "vis_a": 101200,
+      "vis_b": 101200
+    },
+    {
+      "exact": true,
+      "pose": 3,
+      "shadow_a": 83456,
+      "shadow_b": 83456,
+      "vis_a": 99616,
+      "vis_b": 99616
+    },
+    {
+      "exact": true,
+      "pose": 4,
+      "shadow_a": 121960,
+      "shadow_b": 110416,
+      "vis_a": 120962,
+      "vis_b": 120962
+    },
+    {
+      "exact": true,
+      "pose": 5,
+      "shadow_a": 132948,
+      "shadow_b": 117956,
+      "vis_a": 153216,
+      "vis_b": 104800
+    },
+    {
+      "exact": true,
+      "pose": 6,
+      "shadow_a": 146552,
+      "shadow_b": 118912,
+      "vis_a": 170546,
+      "vis_b": 160946
+    }
+  ],
+  "redmi_fps_verified": false
+}

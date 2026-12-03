@@ -1,0 +1,12 @@
+Terrain3D P9 - Tek Harita
+P8'in üzerine eklenmiştir. Aynı harita, panel, PBR, çözünürlük,
+çarpışma ve P8 çizim sınırları duruyor. Normal olarak F5 ile açılır.
+
+Paketlenmiş tam PBR etkinken eski yolun AO/pürüzlülük/metalik dokusu
+açılışta yüklenmez; orijinal malzeme yolu istendiğinde yüklenir.
+Atlanan ham mip zinciri 4194303 bayt. Kesin VRAM kazancı değildir.
+2134x955 yazılımsal Mobile Vulkan'da açılış, eski yol ve tam PBR'ye
+dönüş görüntüleri P8 davranışıyla piksel piksel aynı.
+Sis/gölge uzmanlaştırması ve yükseklik textureGather adayları aynı
+görüntüyü verdi ancak her pozda tutarlı hızlanmadı; varsayılan değiller.
+Bu pakette Redmi FPS ölçümü yok.

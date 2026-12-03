@@ -1,0 +1,22 @@
+Terrain3D P13 - Tek Harita ve Mobil Atmosfer
+Önceki P9 çalışması korunur. Aynı tek harita ve panel, ayrı ZIP klasöründe F5 ile açılır.
+Varsayılan Kapalı konumu eski P9 görüntüsüdür.
+
+Gelişmiş ayarlar > Atmosfer ve ışık düğmesinin sırası:
+Kapalı -> Mobil -> Radikal -> Kapalı.
+Mobil: hazır gökyüzü, mesafe sisi, aynı pozlama ve genel parlama.
+Güneş 2 bölge / 56 m, 3 gerçek lamba, 1 lamba gölge atar.
+Radikal: güneş 2 bölge / 36 m, yalnız ana lamba gerçek zamanlı ışık verir.
+Nokta ışığı gölgeleri yok. Diğer lambalar etrafında halka ve zeminde
+yumuşak aydınlık izi; tam ekran parlama yerine yerel efekt.
+Atmosfer değişir; arazi PBR malzemesi, çözünürlük, harita ve çarpışma düşürülmez.
+Efektli modlar P8'in gölgesiz sahneye özel culling yolunu kullanmaz;
+Kapalı'ya dönünce P8'in doğrulanmış ayarı geri yüklenir.
+
+İsteğe bağlı başka sahnede kullanım: mobile_fx/budget.gd bir Node'a takılabilir.
+Sadece Inspector üzerinden açıkça bağlanan ışıklara Mobil gölge bütçesi uygulanır.
+Hazır atmosferi de kullanmak için ilgili WorldEnvironment'ı ve use_baked_atmosphere'i seç.
+Radikal önizlemedeki yerel parlama halkaları ve ışık izleri ana sahne örneğine aittir.
+
+Doğrulama: Godot 4.8 RC1 Mobile Vulkan yazılımsal cihaz, 2134x955.
+P13_DOGRULAMA.json karşılaştırmaları içerir. Bu Redmi FPS testi değildir.

@@ -1,0 +1,27 @@
+[gd_scene load_steps=5 format=3]
+[ext_resource type="Script" path="res://pbr_integrated_walk.gd" id="1"]
+[ext_resource type="Script" path="res://addons/terrain_3d/src/mobile_view_budget.gd" id="2"]
+[ext_resource type="ArrayOccluder3D" path="res://valley_data/p17_terrain_occ.res" id="3"]
+[sub_resource type="Environment" id="Env"]
+background_mode = 1
+background_color = Color(0.39, 0.53, 0.68, 1)
+ambient_light_source = 3
+ambient_light_color = Color(0.78, 0.83, 0.93, 1)
+ambient_light_energy = 0.65
+[node name="NativeWalk" type="Node3D"]
+script = ExtResource("1")
+[node name="Environment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env")
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-42, -35, 0)
+light_energy = 1.1
+[node name="Camera3D" type="Camera3D" parent="."]
+current = true
+far = 160.0
+
+[node name="VisibilityBudget" type="Node" parent="."]
+script = ExtResource("2")
+auto_apply = false
+use_occlusion = false
+baked_terrain_occluder = ExtResource("3")
+baked_signature = "1063a042fd4b9e9ca3dff4cfe94603c3d9ebb6a98a707c2fddbd8f56a69a0ba4"

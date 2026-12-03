@@ -1,0 +1,336 @@
+{
+  "engine": "Godot 4.8 RC1 Mobile Vulkan",
+  "software_render": true,
+  "redmi_fps_verified": false,
+  "opening_ab": [
+    {
+      "arm_at_boot": false,
+      "boot": "4d132dc65e421c695f1b18d9fbf7add08a80ed1ec0c1a6b603cb354ba7d4ef49",
+      "eager": false,
+      "exact_restored": true,
+      "fallback_binding_ok": true,
+      "launch_us": 692457,
+      "lazy_saved_source_bytes": 4194303,
+      "original": "4d132dc65e421c695f1b18d9fbf7add08a80ed1ec0c1a6b603cb354ba7d4ef49",
+      "p8_bounds_restored": true,
+      "panel": true,
+      "pass": true,
+      "restored": "4d132dc65e421c695f1b18d9fbf7add08a80ed1ec0c1a6b603cb354ba7d4ef49",
+      "viewport": [
+        2134,
+        955
+      ]
+    },
+    {
+      "arm_at_boot": true,
+      "boot": "4d132dc65e421c695f1b18d9fbf7add08a80ed1ec0c1a6b603cb354ba7d4ef49",
+      "eager": true,
+      "exact_restored": true,
+      "fallback_binding_ok": true,
+      "launch_us": 705027,
+      "lazy_saved_source_bytes": 4194303,
+      "original": "4d132dc65e421c695f1b18d9fbf7add08a80ed1ec0c1a6b603cb354ba7d4ef49",
+      "p8_bounds_restored": true,
+      "panel": true,
+      "pass": true,
+      "restored": "4d132dc65e421c695f1b18d9fbf7add08a80ed1ec0c1a6b603cb354ba7d4ef49",
+      "viewport": [
+        2134,
+        955
+      ]
+    }
+  ],
+  "fog_shadow_ab": [
+    {
+      "gpu_p50": 63.9410018920898,
+      "gpu_reads": 14,
+      "pixels_equal": true,
+      "pose": 0,
+      "specialized": false,
+      "viewport": [
+        1200,
+        537
+      ],
+      "wall_p50": 70.088
+    },
+    {
+      "gpu_p50": 56.5419998168945,
+      "gpu_reads": 14,
+      "pixels_equal": true,
+      "pose": 0,
+      "specialized": true,
+      "viewport": [
+        1200,
+        537
+      ],
+      "wall_p50": 61.642
+    },
+    {
+      "gpu_p50": 56.2610015869141,
+      "gpu_reads": 14,
+      "pixels_equal": true,
+      "pose": 0,
+      "specialized": true,
+      "viewport": [
+        1200,
+        537
+      ],
+      "wall_p50": 60.465
+    },
+    {
+      "gpu_p50": 56.1549987792969,
+      "gpu_reads": 14,
+      "pixels_equal": true,
+      "pose": 0,
+      "specialized": false,
+      "viewport": [
+        1200,
+        537
+      ],
+      "wall_p50": 61.697
+    },
+    {
+      "gpu_p50": 30.0030002593994,
+      "gpu_reads": 14,
+      "pixels_equal": true,
+      "pose": 5,
+      "specialized": false,
+      "viewport": [
+        1200,
+        537
+      ],
+      "wall_p50": 33.807
+    },
+    {
+      "gpu_p50": 30.7819995880127,
+      "gpu_reads": 14,
+      "pixels_equal": true,
+      "pose": 5,
+      "specialized": true,
+      "viewport": [
+        1200,
+        537
+      ],
+      "wall_p50": 35.783
+    },
+    {
+      "gpu_p50": 34.2939987182617,
+      "gpu_reads": 14,
+      "pixels_equal": true,
+      "pose": 5,
+      "specialized": true,
+      "viewport": [
+        1200,
+        537
+      ],
+      "wall_p50": 38.624
+    },
+    {
+      "gpu_p50": 32.9440002441406,
+      "gpu_reads": 14,
+      "pixels_equal": true,
+      "pose": 5,
+      "specialized": false,
+      "viewport": [
+        1200,
+        537
+      ],
+      "wall_p50": 37.644
+    }
+  ],
+  "gather_ab": [
+    {
+      "gpu_p50": 56.4599990844727,
+      "gpu_reads": 10,
+      "pixels_equal": true,
+      "pose": 0,
+      "specialized": false,
+      "viewport": [
+        1200,
+        537
+      ],
+      "wall_p50": 62.106
+    },
+    {
+      "gpu_p50": 57.7290000915527,
+      "gpu_reads": 10,
+      "pixels_equal": true,
+      "pose": 0,
+      "specialized": true,
+      "viewport": [
+        1200,
+        537
+      ],
+      "wall_p50": 63.277
+    },
+    {
+      "gpu_p50": 59.9519996643066,
+      "gpu_reads": 10,
+      "pixels_equal": true,
+      "pose": 0,
+      "specialized": true,
+      "viewport": [
+        1200,
+        537
+      ],
+      "wall_p50": 64.213
+    },
+    {
+      "gpu_p50": 58.2210006713867,
+      "gpu_reads": 10,
+      "pixels_equal": true,
+      "pose": 0,
+      "specialized": false,
+      "viewport": [
+        1200,
+        537
+      ],
+      "wall_p50": 63.174
+    },
+    {
+      "gpu_p50": 44.382999420166,
+      "gpu_reads": 10,
+      "pixels_equal": true,
+      "pose": 1,
+      "specialized": false,
+      "viewport": [
+        1200,
+        537
+      ],
+      "wall_p50": 49.814
+    },
+    {
+      "gpu_p50": 42.1860008239746,
+      "gpu_reads": 10,
+      "pixels_equal": true,
+      "pose": 1,
+      "specialized": true,
+      "viewport": [
+        1200,
+        537
+      ],
+      "wall_p50": 47.257
+    },
+    {
+      "gpu_p50": 58.5169982910156,
+      "gpu_reads": 10,
+      "pixels_equal": true,
+      "pose": 1,
+      "specialized": true,
+      "viewport": [
+        1200,
+        537
+      ],
+      "wall_p50": 68.647
+    },
+    {
+      "gpu_p50": 57.2120018005371,
+      "gpu_reads": 10,
+      "pixels_equal": true,
+      "pose": 1,
+      "specialized": false,
+      "viewport": [
+        1200,
+        537
+      ],
+      "wall_p50": 63.151
+    },
+    {
+      "gpu_p50": 54.5530014038086,
+      "gpu_reads": 10,
+      "pixels_equal": true,
+      "pose": 5,
+      "specialized": false,
+      "viewport": [
+        1200,
+        537
+      ],
+      "wall_p50": 63.465
+    },
+    {
+      "gpu_p50": 50.9749984741211,
+      "gpu_reads": 10,
+      "pixels_equal": true,
+      "pose": 5,
+      "specialized": true,
+      "viewport": [
+        1200,
+        537
+      ],
+      "wall_p50": 56.071
+    },
+    {
+      "gpu_p50": 43.3810005187988,
+      "gpu_reads": 10,
+      "pixels_equal": true,
+      "pose": 5,
+      "specialized": true,
+      "viewport": [
+        1200,
+        537
+      ],
+      "wall_p50": 53.547
+    },
+    {
+      "gpu_p50": 44.4879989624023,
+      "gpu_reads": 10,
+      "pixels_equal": true,
+      "pose": 5,
+      "specialized": false,
+      "viewport": [
+        1200,
+        537
+      ],
+      "wall_p50": 49.746
+    },
+    {
+      "gpu_p50": 80.5920028686523,
+      "gpu_reads": 10,
+      "pixels_equal": true,
+      "pose": 6,
+      "specialized": false,
+      "viewport": [
+        1200,
+        537
+      ],
+      "wall_p50": 87.102
+    },
+    {
+      "gpu_p50": 86.8600006103516,
+      "gpu_reads": 10,
+      "pixels_equal": true,
+      "pose": 6,
+      "specialized": true,
+      "viewport": [
+        1200,
+        537
+      ],
+      "wall_p50": 96.647
+    },
+    {
+      "gpu_p50": 109.886001586914,
+      "gpu_reads": 10,
+      "pixels_equal": true,
+      "pose": 6,
+      "specialized": true,
+      "viewport": [
+        1200,
+        537
+      ],
+      "wall_p50": 119.875
+    },
+    {
+      "gpu_p50": 104.603996276855,
+      "gpu_reads": 10,
+      "pixels_equal": true,
+      "pose": 6,
+      "specialized": false,
+      "viewport": [
+        1200,
+        537
+      ],
+      "wall_p50": 118.311
+    }
+  ],
+  "gpu_candidates_default": false
+}

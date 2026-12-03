@@ -1,0 +1,33 @@
+Terrain3D P17 | Görüş ve fizik | Tek Harita
+
+ZIP'i yeni klasöre çıkar, project.godot'u Godot 4.8 RC1 ile aç, F5'e bas.
+Aynı vadi ve panel, Mobile Renderer ve PBR duruyor. Yalnızca güneş ışığı
+var, gölge haritası, ekstra lambalar ve atmosfer efektleri yok.
+
+Inspector:
+- Örnek sahnenin VisibilityBudget düğümünü seç.
+- Mesh Chunk Samples (görsel parça boyu, örnek cinsinden), Mesh LOD Levels,
+  Camera Fov ve Camera Far M ayarlanır. Bölge dosyalarını yeniden boyutlandırmaz.
+- Kendi haritanda Terrain3D altına Terrain3DViewBudget düğümünü ekle,
+  kamerayı ata ve Inspector'da Arazi örtücüsünü hazırla'ya bas. Sahneyi kaydet.
+  Büyük örtücü kaynağını Inspector'dan ayrı bir .res olarak kaydedebilirsin.
+- Duvar veya büyük bina gibi sabit nesneler için içlerine oturan Godot
+  OccluderInstance3D ekle. Saydam, delikli ve hareketli nesneleri örtücü yapma.
+  Görüş konisi ve örtülme çizimi etkiler, fizik ve NPC çalışmasını değil.
+- Örtücü geçersizse arazi çizimi normal şekilde devam eder. Yükseklik veya
+  delikler düzenlenirse örtücüyü yeniden hazırla. Gizli bir yüzey her durumda
+  atlanmaz; sistem tereddüt ettiği parçaları çizer. Yerden 10 m’den yukarıda
+  ufuk çizgisi için örtülme otomatik beklemeye alınır. Eşik Inspector’da.
+  Hareketi izlemek için kare döngüsü yok; kamera dönüşüm bildirimi kullanılır.
+
+Fizik:
+- Full World Physics açık: Terrain3D Full / Game. Kamera dışında da
+  çarpışma kalır. Örnek vadi için güvenli; geniş dünyada bellek ve açılış
+  maliyeti artar. Ayarı kapatmak mevcut Terrain3D fizik modunu korur.
+- Görünürlük ve kamera ayarları terrain veri dosyalarını değiştirmez.
+  Çok oyunculu ağ, kayıt sistemi ve oyuncu/NPC etrafı çok merkezli fizik
+  akışı bu pakette yok. Bunlar kameradan bağımsız eklenebilir.
+
+P17_DOGRULAMA.json yazılımsal Vulkan sonuçlarıdır. 9 numaralı açı yapay
+duvar/nesne doğrulamasıdır; teslim edilen haritaya eklenmedi. Redmi FPS
+ölçümü değildir. Boş alanlarda örtülme kontrolü her zaman hız kazandırmaz.

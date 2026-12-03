@@ -1,0 +1,301 @@
+{
+  "engine": "Godot 4.8 RC1 Forward Mobile Vulkan llvmpipe",
+  "resolution": [
+    2134,
+    955
+  ],
+  "moving_route": true,
+  "summary_median_of_three_runs": {
+    "off": {
+      "wall_mean": 121.7637,
+      "wall_p50": 118.984,
+      "wall_p95": 147.024,
+      "gpu_p50": 109.458000183105,
+      "tris_mean": 120086.666666667
+    },
+    "32": {
+      "wall_mean": 120.233333333333,
+      "wall_p50": 120.48,
+      "wall_p95": 138.095,
+      "gpu_p50": 107.709999084473,
+      "tris_mean": 119535.2
+    },
+    "64": {
+      "wall_mean": 124.881066666667,
+      "wall_p50": 123.724,
+      "wall_p95": 143.93,
+      "gpu_p50": 110.018997192383,
+      "tris_mean": 119535.2
+    }
+  },
+  "software_only": true,
+  "redmi_fps_verified": false,
+  "selected": {
+    "rays_per_thread": 32,
+    "chunk_samples": 48,
+    "mesh_lods": 4,
+    "camera_fov": 75,
+    "camera_far_m": 160
+  },
+  "visuals": [
+    {
+      "exact": true,
+      "pose": 0,
+      "tier": "32",
+      "tri": 143192
+    },
+    {
+      "exact": true,
+      "pose": 0,
+      "tier": "64",
+      "tri": 143192
+    },
+    {
+      "exact": true,
+      "pose": 1,
+      "tier": "32",
+      "tri": 141544
+    },
+    {
+      "exact": true,
+      "pose": 1,
+      "tier": "64",
+      "tri": 141544
+    },
+    {
+      "exact": true,
+      "pose": 5,
+      "tier": "32",
+      "tri": 103992
+    },
+    {
+      "exact": true,
+      "pose": 5,
+      "tier": "64",
+      "tri": 103992
+    },
+    {
+      "exact": true,
+      "pose": 6,
+      "tier": "32",
+      "tri": 160400
+    },
+    {
+      "exact": true,
+      "pose": 6,
+      "tier": "64",
+      "tri": 160400
+    }
+  ],
+  "geometry": [
+    {
+      "draws": 49,
+      "exact": true,
+      "mode": "48",
+      "pose": 0,
+      "tris": 143192
+    },
+    {
+      "draws": 50,
+      "exact": false,
+      "mode": "40",
+      "pose": 0,
+      "tris": 102120
+    },
+    {
+      "draws": 49,
+      "exact": false,
+      "mode": "56",
+      "pose": 0,
+      "tris": 192088
+    },
+    {
+      "draws": 48,
+      "exact": false,
+      "mode": "64",
+      "pose": 0,
+      "tris": 247096
+    },
+    {
+      "draws": 49,
+      "exact": true,
+      "mode": "k4",
+      "pose": 0,
+      "tris": 143192
+    },
+    {
+      "draws": 37,
+      "exact": true,
+      "mode": "48",
+      "pose": 5,
+      "tris": 104776
+    },
+    {
+      "draws": 41,
+      "exact": false,
+      "mode": "40",
+      "pose": 5,
+      "tris": 81960
+    },
+    {
+      "draws": 39,
+      "exact": false,
+      "mode": "56",
+      "pose": 5,
+      "tris": 147304
+    },
+    {
+      "draws": 39,
+      "exact": false,
+      "mode": "64",
+      "pose": 5,
+      "tris": 196936
+    },
+    {
+      "draws": 37,
+      "exact": true,
+      "mode": "k4",
+      "pose": 5,
+      "tris": 104776
+    },
+    {
+      "draws": 51,
+      "exact": true,
+      "mode": "48",
+      "pose": 6,
+      "tris": 160400
+    },
+    {
+      "draws": 51,
+      "exact": false,
+      "mode": "40",
+      "pose": 6,
+      "tris": 113232
+    },
+    {
+      "draws": 51,
+      "exact": false,
+      "mode": "56",
+      "pose": 6,
+      "tris": 215760
+    },
+    {
+      "draws": 51,
+      "exact": false,
+      "mode": "64",
+      "pose": 6,
+      "tris": 279312
+    },
+    {
+      "draws": 51,
+      "exact": true,
+      "mode": "k4",
+      "pose": 6,
+      "tris": 160400
+    }
+  ],
+  "boot": {
+    "aerial_fallback": true,
+    "inside": true,
+    "launch": true,
+    "manual_off": true,
+    "npc_physics_mode": 3,
+    "outside": true,
+    "pass": true,
+    "rays": 32,
+    "reentry": true,
+    "terrain_edit_fallback": true
+  },
+  "rows": [
+    {
+      "gpu_p50": 113.476997375488,
+      "round": 0,
+      "samples": 30,
+      "tier": "64",
+      "tris_mean": 119535.2,
+      "wall_mean": 124.881066666667,
+      "wall_p50": 124.245,
+      "wall_p95": 143.93
+    },
+    {
+      "gpu_p50": 113.259002685547,
+      "round": 0,
+      "samples": 30,
+      "tier": "off",
+      "tris_mean": 120086.666666667,
+      "wall_mean": 124.330033333333,
+      "wall_p50": 123.795,
+      "wall_p95": 147.024
+    },
+    {
+      "gpu_p50": 107.709999084473,
+      "round": 0,
+      "samples": 30,
+      "tier": "32",
+      "tris_mean": 119535.2,
+      "wall_mean": 120.233333333333,
+      "wall_p50": 120.48,
+      "wall_p95": 138.095
+    },
+    {
+      "gpu_p50": 104.75,
+      "round": 1,
+      "samples": 30,
+      "tier": "off",
+      "tris_mean": 120086.666666667,
+      "wall_mean": 116.997133333333,
+      "wall_p50": 116.24,
+      "wall_p95": 138.34
+    },
+    {
+      "gpu_p50": 108.309997558594,
+      "round": 1,
+      "samples": 30,
+      "tier": "32",
+      "tris_mean": 119535.2,
+      "wall_mean": 120.483033333333,
+      "wall_p50": 120.671,
+      "wall_p95": 135.471
+    },
+    {
+      "gpu_p50": 110.018997192383,
+      "round": 1,
+      "samples": 30,
+      "tier": "64",
+      "tris_mean": 119535.2,
+      "wall_mean": 126.463866666667,
+      "wall_p50": 123.724,
+      "wall_p95": 148.839
+    },
+    {
+      "gpu_p50": 107.119003295898,
+      "round": 2,
+      "samples": 30,
+      "tier": "32",
+      "tris_mean": 119535.2,
+      "wall_mean": 118.999533333333,
+      "wall_p50": 117.097,
+      "wall_p95": 139.906
+    },
+    {
+      "gpu_p50": 107.861000061035,
+      "round": 2,
+      "samples": 30,
+      "tier": "64",
+      "tris_mean": 119535.2,
+      "wall_mean": 120.417633333333,
+      "wall_p50": 120.932,
+      "wall_p95": 141.104
+    },
+    {
+      "gpu_p50": 109.458000183105,
+      "round": 2,
+      "samples": 30,
+      "tier": "off",
+      "tris_mean": 120086.666666667,
+      "wall_mean": 121.7637,
+      "wall_p50": 118.984,
+      "wall_p95": 152.677
+    }
+  ]
+}

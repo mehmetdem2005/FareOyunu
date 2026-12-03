@@ -1,0 +1,49 @@
+{
+  "asset": "grass_ground",
+  "source": "https://polyhaven.com/a/grass_ground",
+  "license": "CC0",
+  "resolution": "1k",
+  "width_m": 2.5,
+  "originals": {
+    "ao": {
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/grass_ground/grass_ground_ao_1k.png",
+      "sha256": "c3f018cfe9293ee43541c54422b77e420b6e95b1d66d32f87f233f4fd9fec41a",
+      "bytes": 2000077
+    },
+    "arm": {
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/grass_ground/grass_ground_arm_1k.png",
+      "sha256": "ec5d434f3d5a0a471f74cb4050e45b0e83ffb4035d6125631f68690c6232c0ca",
+      "bytes": 4284843
+    },
+    "diff": {
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/grass_ground/grass_ground_diff_1k.png",
+      "sha256": "fbab95206455b849677a07372ea2050956afbb559d9da6db946e3e6c02aae6a1",
+      "bytes": 5696034
+    },
+    "disp": {
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/grass_ground/grass_ground_disp_1k.png",
+      "sha256": "919a6fe7abe0cc966b3f8f6a3f529b13326ea91fa1d172f6e22497dc358b48d8",
+      "bytes": 1897975
+    },
+    "nor_dx": {
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/grass_ground/grass_ground_nor_dx_1k.png",
+      "sha256": "23b614d2a37c193accf0ed8dbe62da8293a4a5834702fa080f02110f67b32828",
+      "bytes": 6072086
+    },
+    "nor_gl": {
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/grass_ground/grass_ground_nor_gl_1k.png",
+      "sha256": "27b4902c4cf5d70c35045f1855ff2bd2eda015037fb5c36187fa69de0077d689",
+      "bytes": 6072059
+    },
+    "rough": {
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/grass_ground/grass_ground_rough_1k.png",
+      "sha256": "3f9d83af217765364d96fbffcbf384e57c0e9f7b88c9150d4c8657b2c5ef2f13",
+      "bytes": 1648048
+    }
+  },
+  "packing": {
+    "albedo_height": "diff RGB + disp A",
+    "normal_rough": "nor_gl RGB + rough A",
+    "ao_rough_metal": "AO R + rough G + original ARM metallic B"
+  }
+}

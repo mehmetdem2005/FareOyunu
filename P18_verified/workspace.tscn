@@ -1,0 +1,16 @@
+[gd_scene load_steps=2 format=3]
+[sub_resource type="Environment" id="Environment_1"]
+background_mode = 1
+background_color = Color(0.22, 0.25, 0.3, 1)
+ambient_light_source = 3
+ambient_light_color = Color(0.8, 0.82, 0.9, 1)
+ambient_light_energy = 0.5
+[node name="Workspace" type="Node3D"]
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_1")
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-45, -30, 0)
+[node name="Camera3D" type="Camera3D" parent="."]
+position = Vector3(16, 20, 24)
+rotation_degrees = Vector3(-35, 25, 0)
+current = true

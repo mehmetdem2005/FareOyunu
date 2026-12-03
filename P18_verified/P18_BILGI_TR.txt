@@ -1,0 +1,19 @@
+Terrain3D P18 | Tek Harita | Kaliteyi koruyan ayarlar
+
+ZIP'i çıkar; Godot 4.8 RC1 ile project.godot'u açıp F5'e bas.
+P17'deki tek vadi, panel, çözünürlük, görüş mesafesi, PBR, Full/Game
+çarpışma ve gölgesiz güneş korunur. Ekstra ışık ve atmosfer yoktur.
+
+Bu projede örtülme bütçesi artık iş parçacığı başına 32 ışın.
+Örtülmesi açık 64 ve 32 ayarları aynı kamera rotasında aynı çizim miktarına
+sahipti, seçilen ayarın yazılım testi kare süresi daha iyiydi.
+40, 56 ve 64 örnekli ağ parçaları görünümü değiştirdiği için varsayılan 48 korundu.
+
+VisibilityBudget Inspector'da isteğe bağlı Only Inside Occlusion Zones
+ile örtülmeyi dünya koordinatlarındaki Occlusion Zones kutularına sınırla.
+Kutu yoksa bu seçenek açıkken örtülme çalışmaz. Normal görüş konisi
+elemesi ve NPC fiziği bu seçimden etkilenmez. Demo 32 bütçe ile
+örtülme açık başlar; panelden kapatılabilir.
+
+P18_DOGRULAMA.json: 3 tekrarlı rota, piksel kıyasları, parça boyu taraması
+ve bölge/irtifa geri dönüş testi. Bunlar Redmi FPS ölçümü değildir.

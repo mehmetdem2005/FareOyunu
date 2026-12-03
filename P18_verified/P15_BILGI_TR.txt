@@ -1,0 +1,16 @@
+Terrain3D P15 | Hafif Arazi Gölgesi
+
+ZIP'i çıkar; Godot 4.8 RC1'de project.godot'u aç ve F5'e bas.
+Tek vadi, panel, Ultra atmosfer, tam PBR ve P8 yerel sınırları korunur.
+Hafif gölge açılışta açık. Gelişmiş Ayarlar > Arazi gölgesi düğmesi
+ile standart gölgeye dönüp tekrar hafif gölgeyi seçebilirsin.
+
+Arazinin normal çizimi ve fiziği değiştirilmez. Godot'un 24 m güneş
+gölgesi yalnızca araziyi 1 m aralıklı ayrı bir ağdan çiziyor. Ampuller ve
+diğer sahne nesneleri normalde olduğu gibi gölge atmaya devam ediyor.
+Yalnızca paketli, doğrulanan tek vadi ve Ultra profili için etkindir.
+Arazi verisi değişirse, paket eşleşmezse ya da Ultra'dan çıkılırsa
+standart gölgeye dönülür. Bu, başka dünyalara hazır genel bir araç değildir.
+
+P15_DOGRULAMA.json tam çözünürlüklü 5 açı ve geri dönüş testini içerir.
+Yazılımsal Vulkan sonuçları Redmi'nin gerçek FPS ölçümü değildir.

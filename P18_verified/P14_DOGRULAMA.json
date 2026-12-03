@@ -1,0 +1,165 @@
+{
+  "engine": "Godot 4.8 RC1 Mobile Vulkan llvmpipe",
+  "resolution": [
+    2134,
+    955
+  ],
+  "software_only": true,
+  "redmi_fps_verified": false,
+  "ui": {
+    "bounds_restored": true,
+    "labels": [
+      "Atmosfer ve ışık: Mobil",
+      "Atmosfer ve ışık: Radikal",
+      "Atmosfer ve ışık: Ultra",
+      "Atmosfer ve ışık: Kapalı"
+    ],
+    "off_exact": true,
+    "pass": true
+  },
+  "summary": {
+    "0": {
+      "radical_ms": 285.8370056152345,
+      "ultra_ms": 236.5595016479495,
+      "render_time_reduction_pct": 17.24,
+      "shadow_tris_radical": 208640,
+      "shadow_tris_ultra": 118324
+    },
+    "5": {
+      "radical_ms": 230.3914947509765,
+      "ultra_ms": 182.760498046875,
+      "render_time_reduction_pct": 20.67,
+      "shadow_tris_radical": 240716,
+      "shadow_tris_ultra": 132948
+    },
+    "6": {
+      "radical_ms": 260.7005004882815,
+      "ultra_ms": 227.284004211426,
+      "render_time_reduction_pct": 12.82,
+      "shadow_tris_radical": 298104,
+      "shadow_tris_ultra": 146552
+    }
+  },
+  "samples": [
+    {
+      "camera_locked": true,
+      "gpu_p50": 305.959014892578,
+      "local_lights": 1,
+      "mode": "radical",
+      "n": 10,
+      "pose": 0,
+      "shadow_primitives": 208640,
+      "visible_primitives": 143738
+    },
+    {
+      "camera_locked": true,
+      "gpu_p50": 242.477005004883,
+      "local_lights": 0,
+      "mode": "ultra",
+      "n": 10,
+      "pose": 0,
+      "shadow_primitives": 118324,
+      "visible_primitives": 143738
+    },
+    {
+      "camera_locked": true,
+      "gpu_p50": 230.641998291016,
+      "local_lights": 0,
+      "mode": "ultra",
+      "n": 10,
+      "pose": 0,
+      "shadow_primitives": 118324,
+      "visible_primitives": 143738
+    },
+    {
+      "camera_locked": true,
+      "gpu_p50": 265.714996337891,
+      "local_lights": 1,
+      "mode": "radical",
+      "n": 10,
+      "pose": 0,
+      "shadow_primitives": 208640,
+      "visible_primitives": 143738
+    },
+    {
+      "camera_locked": true,
+      "gpu_p50": 217.220001220703,
+      "local_lights": 0,
+      "mode": "ultra",
+      "n": 10,
+      "pose": 5,
+      "shadow_primitives": 132948,
+      "visible_primitives": 153216
+    },
+    {
+      "camera_locked": true,
+      "gpu_p50": 262.213989257812,
+      "local_lights": 1,
+      "mode": "radical",
+      "n": 10,
+      "pose": 5,
+      "shadow_primitives": 240716,
+      "visible_primitives": 153216
+    },
+    {
+      "camera_locked": true,
+      "gpu_p50": 198.569000244141,
+      "local_lights": 1,
+      "mode": "radical",
+      "n": 10,
+      "pose": 5,
+      "shadow_primitives": 240716,
+      "visible_primitives": 153216
+    },
+    {
+      "camera_locked": true,
+      "gpu_p50": 148.300994873047,
+      "local_lights": 0,
+      "mode": "ultra",
+      "n": 10,
+      "pose": 5,
+      "shadow_primitives": 132948,
+      "visible_primitives": 153216
+    },
+    {
+      "camera_locked": true,
+      "gpu_p50": 276.968994140625,
+      "local_lights": 1,
+      "mode": "radical",
+      "n": 10,
+      "pose": 6,
+      "shadow_primitives": 298104,
+      "visible_primitives": 170546
+    },
+    {
+      "camera_locked": true,
+      "gpu_p50": 244.22900390625,
+      "local_lights": 0,
+      "mode": "ultra",
+      "n": 10,
+      "pose": 6,
+      "shadow_primitives": 146552,
+      "visible_primitives": 170546
+    },
+    {
+      "camera_locked": true,
+      "gpu_p50": 210.339004516602,
+      "local_lights": 0,
+      "mode": "ultra",
+      "n": 10,
+      "pose": 6,
+      "shadow_primitives": 146552,
+      "visible_primitives": 170546
+    },
+    {
+      "camera_locked": true,
+      "gpu_p50": 244.432006835938,
+      "local_lights": 1,
+      "mode": "radical",
+      "n": 10,
+      "pose": 6,
+      "shadow_primitives": 298104,
+      "visible_primitives": 170546
+    }
+  ]
+}

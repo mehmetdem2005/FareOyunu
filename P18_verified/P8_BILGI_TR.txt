@@ -1,0 +1,16 @@
+Terrain3D P8 — Tek Harita
+P7 haritasını ve panelini açan ayrı ZIP. Godot 4.8 RC1 Mobile Renderer.
+Ayrı klasöre çıkar, project.godot dosyasını aç, normal şekilde F5 bas.
+Test tuşlarını kullanman gerekmez.
+
+Bu paket doğrulanmış aynı 16 bölge için paketlenmiş sınırları kullanır.
+Yükseklik ve kontrol haritaları parmak iziyle eşleşmezse bu yol açılmaz.
+Oyun içi harita değişikliği sinyalinde varsayılan eleme moduna döner.
+Güneş gölgesi bu özgün sahnede zaten kapalıdır; yeni gölge sistemi yok.
+PBR, çözünürlük, LOD, doku, çarpışma, panel ve harita değişmedi.
+
+Aynı motor sürümünde yazılımsal Mobile Vulkan doğrulandı:
+7 pozda sınır adayının pikselleri aynı. 2134×955 boyutunda ayrıca 3 poz eşit.
+Bir yere yakın pozda çizilen üçgenler 153192 -> 104776.
+32/5 örgü adayı daha az üçgen çizdi ancak piksel farkı oluşturdu; dahil değil.
+Telefon hızı bu paket için ölçülmedi. Yazılımsal Vulkan bir FPS garantisi değildir.

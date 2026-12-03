@@ -1,0 +1,230 @@
+{
+  "engine": "Godot 4.8 RC1 Mobile Vulkan llvmpipe",
+  "resolution": [
+    2134,
+    955
+  ],
+  "backend": "software Vulkan",
+  "redmi_fps_verified": false,
+  "boot": {
+    "active_at_boot": true,
+    "click_ok": true,
+    "edit_fallback": true,
+    "off_restored": true,
+    "pass": true,
+    "shadow_prims_boot": 23068,
+    "stale_rejected": true,
+    "switch_ok": true
+  },
+  "summary": {
+    "0": {
+      "stock_ms": 188.3175048828125,
+      "lite_ms": 159.904006958008,
+      "software_change_pct": 15.09,
+      "stock_shadow_tri": 117956,
+      "lite_shadow_tri": 23068,
+      "shadow_tri_reduction_pct": 80.44
+    },
+    "5": {
+      "stock_ms": 139.449996948242,
+      "lite_ms": 121.22299957275399,
+      "software_change_pct": 13.07,
+      "stock_shadow_tri": 117956,
+      "lite_shadow_tri": 18972,
+      "shadow_tri_reduction_pct": 83.92
+    },
+    "6": {
+      "stock_ms": 204.942497253418,
+      "lite_ms": 178.292999267578,
+      "software_change_pct": 13.0,
+      "stock_shadow_tri": 118912,
+      "lite_shadow_tri": 14336,
+      "shadow_tri_reduction_pct": 87.94
+    },
+    "7": {
+      "stock_ms": 176.360000610352,
+      "lite_ms": 158.845001220703,
+      "software_change_pct": 9.93,
+      "stock_shadow_tri": 110720,
+      "lite_shadow_tri": 18792,
+      "shadow_tri_reduction_pct": 83.03
+    },
+    "8": {
+      "stock_ms": 162.3209991455075,
+      "lite_ms": 163.759002685547,
+      "software_change_pct": -0.89,
+      "stock_shadow_tri": 120612,
+      "lite_shadow_tri": 21020,
+      "shadow_tri_reduction_pct": 82.57
+    }
+  },
+  "visual": {
+    "0": {
+      "mean": 0.0,
+      "above8_pct": 0.0,
+      "above16_pct": 0.0,
+      "max": 0
+    },
+    "5": {
+      "mean": 0.0,
+      "above8_pct": 0.0,
+      "above16_pct": 0.0,
+      "max": 0
+    },
+    "6": {
+      "mean": 0.0,
+      "above8_pct": 0.0,
+      "above16_pct": 0.0,
+      "max": 0
+    },
+    "7": {
+      "mean": 0.0,
+      "above8_pct": 0.0,
+      "above16_pct": 0.0,
+      "max": 0
+    },
+    "8": {
+      "mean": 0.0,
+      "above8_pct": 0.0,
+      "above16_pct": 0.0,
+      "max": 0
+    }
+  },
+  "samples": [
+    {
+      "gpu_p50": 194.335006713867,
+      "mode": "stock",
+      "n": 8,
+      "pose": 0,
+      "shadow": 117956,
+      "shadow_draws": 45,
+      "visible": 143738
+    },
+    {
+      "gpu_p50": 159.904006958008,
+      "mode": "lite",
+      "n": 8,
+      "pose": 0,
+      "shadow": 23068,
+      "shadow_draws": 17,
+      "visible": 143738
+    },
+    {
+      "gpu_p50": 182.300003051758,
+      "mode": "stock",
+      "n": 8,
+      "pose": 0,
+      "shadow": 117956,
+      "shadow_draws": 45,
+      "visible": 143738
+    },
+    {
+      "gpu_p50": 122.731002807617,
+      "mode": "lite",
+      "n": 8,
+      "pose": 5,
+      "shadow": 18972,
+      "shadow_draws": 15,
+      "visible": 104800
+    },
+    {
+      "gpu_p50": 139.449996948242,
+      "mode": "stock",
+      "n": 8,
+      "pose": 5,
+      "shadow": 117956,
+      "shadow_draws": 45,
+      "visible": 104800
+    },
+    {
+      "gpu_p50": 119.714996337891,
+      "mode": "lite",
+      "n": 8,
+      "pose": 5,
+      "shadow": 18972,
+      "shadow_draws": 15,
+      "visible": 104800
+    },
+    {
+      "gpu_p50": 203.132995605469,
+      "mode": "stock",
+      "n": 8,
+      "pose": 6,
+      "shadow": 118912,
+      "shadow_draws": 41,
+      "visible": 160946
+    },
+    {
+      "gpu_p50": 178.292999267578,
+      "mode": "lite",
+      "n": 8,
+      "pose": 6,
+      "shadow": 14336,
+      "shadow_draws": 7,
+      "visible": 160946
+    },
+    {
+      "gpu_p50": 206.751998901367,
+      "mode": "stock",
+      "n": 8,
+      "pose": 6,
+      "shadow": 118912,
+      "shadow_draws": 41,
+      "visible": 160946
+    },
+    {
+      "gpu_p50": 164.559997558594,
+      "mode": "lite",
+      "n": 8,
+      "pose": 7,
+      "shadow": 18792,
+      "shadow_draws": 13,
+      "visible": 131524
+    },
+    {
+      "gpu_p50": 176.360000610352,
+      "mode": "stock",
+      "n": 8,
+      "pose": 7,
+      "shadow": 110720,
+      "shadow_draws": 39,
+      "visible": 131524
+    },
+    {
+      "gpu_p50": 153.130004882812,
+      "mode": "lite",
+      "n": 8,
+      "pose": 7,
+      "shadow": 18792,
+      "shadow_draws": 13,
+      "visible": 131524
+    },
+    {
+      "gpu_p50": 161.305999755859,
+      "mode": "stock",
+      "n": 8,
+      "pose": 8,
+      "shadow": 120612,
+      "shadow_draws": 43,
+      "visible": 122788
+    },
+    {
+      "gpu_p50": 163.759002685547,
+      "mode": "lite",
+      "n": 8,
+      "pose": 8,
+      "shadow": 21020,
+      "shadow_draws": 16,
+      "visible": 122788
+    },
+    {
+      "gpu_p50": 163.335998535156,
+      "mode": "stock",
+      "n": 8,
+      "pose": 8,
+      "shadow": 120612,
+      "shadow_draws": 43,
+      "visible": 122788
+    }
+  ]
+}

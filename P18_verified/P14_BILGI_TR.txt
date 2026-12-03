@@ -1,0 +1,18 @@
+Terrain3D P14 MAX | Tek Harita
+
+ZIP'i çıkar, Godot 4.8 RC1 ile project.godot dosyasını aç ve F5'e bas.
+Ayar değiştirmen gerekmez: Ultra açılışta etkindir.
+Gelişmiş Ayarlar > Atmosfer ve ışık düğmesi sıradaki profili seçer.
+Ultra > Kapalı > Mobil > Radikal > Ultra.
+
+Tek vadi ve eski panel korunur. Mobile Renderer, paketli PBR ve gerekmedikçe
+eski ARM dokusunu belleğe almayan yol varsayılandır. Ultra profili sis ve hazır
+gökyüzü, üç hafif lamba izi ve 24 m'lik tek güneş gölgesi kullanır.
+Gerçek zamanlı nokta ışığı ve tam ekran parlama Ultra'da çalıştırılmaz.
+Bu derleme, haritası doğrulanan tek vadide Ultra ile P8 yerel arazi
+sınırlarını birlikte kullanır. Farklı ışık profillerinde güvenli
+sınırlara dönülür; arazi düzenlenirse doğrulanmış sınır kullanımı düşer.
+Desteklenmeyen deney modları otomatik olarak açılmaz.
+
+P14_MAX_DOGRULAMA.json: 2134x955 yazılımsal Vulkan açılış ve 7 açı
+piksel karşılaştırması. Redmi üzerinde FPS doğrulanmadı.

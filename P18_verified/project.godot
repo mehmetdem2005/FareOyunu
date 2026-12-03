@@ -1,0 +1,32 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
+config_version=5
+
+[application]
+
+config/name="Terrain3D P18 - Tek Harita"
+run/main_scene="res://pbr_integrated_walk.tscn"
+config/features=PackedStringArray("4.8", "Mobile")
+
+[display]
+
+window/size/viewport_width=960
+window/size/viewport_height=540
+window/frame_pacing/android/enable_frame_pacing=false
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/terrain_3d/plugin.cfg")
+
+[rendering]
+
+renderer/rendering_method="mobile"
+scaling_3d/scale=0.75
+
+occlusion_culling/occlusion_rays_per_thread=32
