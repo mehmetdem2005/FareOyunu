@@ -1,0 +1,22 @@
+name: Northeast existing mouse asset export
+on:
+  push:
+    branches: [world/p18-four-islands]
+    paths: ['.github/workflows/northeast-mouse-export.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Retrieve existing public mouse models
+        run: |
+          mkdir -p models
+          curl -fL --retry 3 'https://raw.githubusercontent.com/mehmetdem2005/Fare/game/godot-mobile-mouse-valley-clean/assets/mouse/mouse_r39_corrected.glb' -o models/mouse_r39_corrected.glb
+          curl -fL --retry 3 'https://raw.githubusercontent.com/mehmetdem2005/Fare/game/godot-mobile-mouse-valley-clean/assets/mouse/mouse_rigged.glb' -o models/mouse_rigged.glb
+          python -c 'import pathlib; assert all(p.read_bytes()[:4] == b"glTF" for p in pathlib.Path("models").glob("*.glb"))'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Northeast-Existing-Mouse
+          path: models/
