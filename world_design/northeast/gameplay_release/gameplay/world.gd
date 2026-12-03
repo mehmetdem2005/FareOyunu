@@ -1,0 +1,170 @@
+extends Node3D
+const MOUSE=preload("res://gameplay/mouse.gd")
+const TOUCH=preload("res://gameplay/touch.gd")
+const TARGET=preload("res://gameplay/target.gd")
+const ROCK_SHADER=preload("res://gameplay/rock.gdshader")
+const GROUNDING=preload("res://gameplay/tree_grounding.gd")
+var tree_footprints:Array[Vector3]=[]
+var grounded_tree_groups:int=0
+var relocated_rocks:int=0
+const SCATTER_SEED:int=940723
+@export var tree_near:float=65
+@export var tree_far:float=180
+@export var rock_far:float=85
+var terrain:Terrain3D
+var player:CharacterBody3D
+var camera:Camera3D
+var groups:Array[Dictionary]=[]
+var tree_count:int=0
+var rock_count:int=0
+var hud:Label
+var timer:float=0
+var terrain_scene:Node3D
+var nature_wind:AudioStreamPlayer
+var nature_birds:AudioStreamPlayer
+var music:AudioStreamPlayer
+const RECORDED="res://gameplay/audio/recorded/"
+func _ready():
+	for bus in [&"Nature",&"Foley",&"Music"]:
+		if AudioServer.get_bus_index(bus)<0:
+			AudioServer.add_bus();AudioServer.set_bus_name(AudioServer.bus_count-1,bus)
+	# Limit summed peaks; keep recorded sample gains independent of camera distance.
+	var has_limiter:=false
+	for i in range(AudioServer.get_bus_effect_count(0)):
+		if AudioServer.get_bus_effect(0,i) is AudioEffectHardLimiter:has_limiter=true
+	if not has_limiter:
+		var limiter:=AudioEffectHardLimiter.new();limiter.ceiling_db=-1.0;limiter.release=.10;AudioServer.add_bus_effect(0,limiter)
+	terrain_scene=load("res://Kuzeydogu_Adasi.tscn").instantiate();add_child(terrain_scene)
+	terrain=terrain_scene.get_node("Terrain3D");terrain.collision_mode=3
+	terrain.material.shader_override=load("res://gameplay/terrain_pbr.gdshader")
+	terrain.material.shader_override_enabled=true
+	var world=WorldEnvironment.new();var env=Environment.new();env.background_mode=Environment.BG_COLOR;env.background_color=Color(.60,.71,.78);env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR;env.ambient_light_color=Color(.79,.83,.89);env.ambient_light_energy=.57;world.environment=env;add_child(world)
+	var sun=DirectionalLight3D.new();sun.rotation_degrees=Vector3(-48,-35,0);sun.light_energy=.95;sun.shadow_enabled=false;add_child(sun)
+	var canvas=CanvasLayer.new();add_child(canvas);var ui=Control.new();ui.set_script(TOUCH);canvas.add_child(ui);ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hud=Label.new();canvas.add_child(hud);hud.position=Vector2(15,8);hud.add_theme_font_size_override("font_size",18);hud.add_theme_color_override("font_color",Color.WHITE);hud.add_theme_color_override("font_shadow_color",Color.BLACK)
+	player=CharacterBody3D.new();player.set_script(MOUSE);player.terrain=terrain;player.touch=ui;add_child(player)
+	camera=Camera3D.new();camera.fov=62;camera.near=.055;camera.far=tree_far+20;add_child(camera);camera.make_current();player.cam=camera;terrain.set_camera(camera)
+	var spawn=Vector3(650,0,810);spawn.y=terrain.data.get_height(spawn)+.15;player.global_position=spawn;player.spawn=spawn
+	camera.global_position=spawn+Vector3(0,.75,1.35);camera.look_at(spawn+Vector3.UP*.34)
+	build_scatter()
+	for i in range(3):
+		var p=spawn+Vector3(2+i*2,0,-3-i*2);p.y=terrain.data.get_height(p)+.13
+		var bug=Node3D.new();bug.set_script(TARGET);bug.add_to_group("bite_target");add_child(bug);bug.position=p
+		var m=MeshInstance3D.new();var s=SphereMesh.new();s.radius=.19;s.height=.25;m.mesh=s;m.scale=Vector3(.7,.65,1.2);var mat=StandardMaterial3D.new();mat.albedo_color=Color(.12,.07,.04);mat.roughness=.9;m.material_override=mat;m.cast_shadow=0;bug.add_child(m)
+	nature_wind=recorded_loop("wind",8,&"Nature")
+	nature_birds=recorded_loop("birds",18,&"Nature")
+	music=recorded_loop("ambient_music",-10,&"Music")
+	refresh_lod()
+	print("GROUNDED_TREE_GROUPS ",grounded_tree_groups," relocated_rocks=",relocated_rocks)
+	print("GAME_READY trees=",tree_count," rocks=",rock_count," chunks=",groups.size()," spawn=",spawn," full_collision=",terrain.collision_mode)
+func recorded_loop(filename:String,db:float,bus:StringName)->AudioStreamPlayer:
+	var a=AudioStreamPlayer.new();a.bus=bus;a.volume_db=db;add_child(a)
+	var st=AudioStreamOggVorbis.load_from_file(RECORDED+filename+".ogg")
+	if st:
+		st.loop=true;a.stream=st;a.play()
+	else:push_error("Recorded audio missing: "+filename)
+	return a
+func _process(dt):
+	timer+=dt
+	if is_instance_valid(player) and is_instance_valid(nature_wind) and is_instance_valid(nature_birds):
+		var exposed:float=smoothstep(25.0,115.0,player.position.y)
+		nature_wind.volume_db=lerpf(nature_wind.volume_db,lerpf(8.0,12.0,exposed),1.0-exp(-dt*1.0))
+		nature_birds.volume_db=lerpf(nature_birds.volume_db,lerpf(18.0,6.0,exposed),1.0-exp(-dt*1.0))
+	if timer>.25:
+		timer=0;refresh_lod();hud.text="FPS %d | Can %d | Isirma %d"%[Engine.get_frames_per_second(),player.health,player.hits]
+func refresh_lod():
+	if not is_instance_valid(player):return
+	for g in groups:
+		var dist:float=Vector2(g.center.x-player.position.x,g.center.z-player.position.z).length()
+		var half:float=45.3
+		if g.has("far"):
+			g.near.visible=dist<tree_near+half
+			g.far.visible=dist>=tree_near+half and dist<tree_far+half
+			if g.has("roots"):g.roots.visible=g.near.visible
+		else:g.near.visible=dist<rock_far+half
+func multi(mesh:Mesh,trans:Array)->MultiMeshInstance3D:
+	var mm=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.mesh=mesh;mm.instance_count=trans.size()
+	for i in range(trans.size()):mm.set_instance_transform(i,trans[i])
+	var n=MultiMeshInstance3D.new();n.multimesh=mm;n.cast_shadow=0;add_child(n);return n
+func build_scatter():
+	var doc=GLTFDocument.new();var state=GLTFState.new();var err=doc.append_from_file("res://gameplay/assets/pine_seed_variants.glb",state)
+	if err!=OK:push_error("Tree GLB failed "+str(err));return
+	var tree_scene=doc.generate_scene(state);var variants={}
+	for node in tree_scene.find_children("*","MeshInstance3D",true,false):variants[str(node.name)]=node.mesh
+	if variants.size()!=16:push_error("Tree variants expected 16 got "+str(variants.keys()));tree_scene.free();return
+	tree_scene.free()
+	var fitted_variants:Dictionary={}
+	for k in variants:fitted_variants[k]=GROUNDING.tree_mesh(variants[k])
+	var rocks:Array[Mesh]=[]
+	for i in range(6):rocks.append(make_rock(i))
+	var data:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://gameplay/assets/scatter.json"));var tree_groups={};var rock_groups={}
+	assert(int(data.seed)==SCATTER_SEED)
+	# World geometry is immutable; stable IDs/seed permit later delta persistence.
+	for a in data.trees:
+		var pos:=Vector3(a[0],0,a[2]);pos.y=terrain.data.get_height(pos)
+		var key:=Vector3i(floori(pos.x/64),floori(pos.z/64),int(a[3]));var scale_factor:float=a[4]
+		var basis:=Basis(Vector3.UP,a[5]).scaled(Vector3.ONE*scale_factor);var tx:=Transform3D(basis,pos)
+		var radius:float=GROUNDING.footprint(variants["Pine_%d_LOD0"%key.z])*scale_factor
+		tree_footprints.append(Vector3(pos.x,radius,pos.z))
+		if not tree_groups.has(key):tree_groups[key]=[]
+		tree_groups[key].append(tx);tree_count+=1
+		add_collider(pos+Vector3.UP*scale_factor*1.17,scale_factor*.22,scale_factor*2.7,true)
+	for a in data.rocks:
+		var pos:=Vector3(a[0],0,a[2]);var scale_factor:float=a[4];var mesh:Mesh=rocks[int(a[3])]
+		var rock_radius:float=maxf(mesh.get_aabb().size.x,mesh.get_aabb().size.z)*.5*scale_factor
+		if overlaps_root(pos,rock_radius):
+			var found:=false
+			for ring in range(1,5):
+				for sector in range(12):
+					var angle:float=a[5]+sector*TAU/12.0
+					var candidate:=pos+Vector3(cos(angle),0,sin(angle))*ring*4.0
+					var h:float=terrain.data.get_height(candidate)
+					var n:Vector3=terrain.data.get_normal(candidate)
+					if is_finite(h) and h>3.0 and n.y>.74 and not overlaps_root(candidate,rock_radius):
+						pos=candidate;found=true;relocated_rocks+=1;break
+				if found:break
+			if not found:continue
+		pos.y=terrain.data.get_height(pos)
+		var lowest:=pos.y
+		for i in range(8):
+			var angle:=i*TAU/8.0
+			var h:float=terrain.data.get_height(pos+Vector3(cos(angle),0,sin(angle))*rock_radius*.65)
+			if is_finite(h):lowest=minf(lowest,h)
+		pos.y=lerpf(pos.y,lowest,.65)-mesh.get_aabb().position.y*scale_factor-scale_factor*.32
+		var key:=Vector3i(floori(pos.x/64),floori(pos.z/64),int(a[3]));var basis:=Basis(Vector3.UP,a[5]).scaled(Vector3.ONE*scale_factor);var tx:=Transform3D(basis,pos)
+		if not rock_groups.has(key):rock_groups[key]=[]
+		rock_groups[key].append(tx);rock_count+=1
+		if scale_factor>.85:add_collider(pos,scale_factor*.65,scale_factor*.7,false)
+	for key in tree_groups:
+		var center:=Vector3(key.x*64+32,0,key.y*64+32)
+		var near=multi(fitted_variants["Pine_%d_LOD0"%key.z],tree_groups[key]);var far=multi(fitted_variants["Pine_%d_LOD1"%key.z],tree_groups[key])
+		var roots:=MeshInstance3D.new();roots.mesh=GROUNDING.fit_roots(variants["Pine_%d_LOD0"%key.z],tree_groups[key],terrain.data,center)
+		assert(roots.mesh!=null);roots.cast_shadow=0;add_child(roots);roots.position=center;grounded_tree_groups+=1
+		groups.append({"center":center,"near":near,"far":far,"roots":roots})
+	for key in rock_groups:
+		var n=multi(rocks[key.z],rock_groups[key]);groups.append({"center":Vector3(key.x*64+32,0,key.y*64+32),"near":n})
+func overlaps_root(pos:Vector3,radius:float)->bool:
+	for f in tree_footprints:
+		if Vector2(pos.x-f.x,pos.z-f.z).length_squared()<pow(f.y+radius+.3,2):return true
+	return false
+func add_collider(pos:Vector3,radius:float,height:float,trunk:bool):
+	var b=StaticBody3D.new();b.collision_layer=1;b.collision_mask=0;add_child(b);b.position=pos
+	var c=CollisionShape3D.new()
+	if trunk:
+		var s=CylinderShape3D.new();s.radius=radius;s.height=height;c.shape=s
+	else:
+		var s=SphereShape3D.new();s.radius=radius;c.shape=s;c.scale=Vector3(1,.75,1)
+	b.add_child(c)
+func make_rock(seed:int)->Mesh:
+	var rng=RandomNumberGenerator.new();rng.seed=940723+seed*713
+	var n=FastNoiseLite.new();n.seed=940723+seed*23;n.frequency=1.8
+	var m=SphereMesh.new();m.radial_segments=13;m.rings=7;m.radius=.8;m.height=1.3
+	var arrays=m.get_mesh_arrays();var verts:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX];var uv:PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV];var indices:PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
+	var stretch=Vector3(rng.randf_range(.8,1.4),rng.randf_range(.58,.98),rng.randf_range(.8,1.3))
+	for i in range(verts.size()):
+		var v=verts[i];var w=1.0+n.get_noise_3dv(v*2.1)*.42;v=v*w*stretch;v.y+=.14*sin(v.x*3+seed);verts[i]=v
+	arrays[Mesh.ARRAY_VERTEX]=verts;arrays[Mesh.ARRAY_NORMAL]=null;arrays[Mesh.ARRAY_TANGENT]=null
+	var base=ArrayMesh.new();base.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	var st=SurfaceTool.new();st.create_from(base,0);st.generate_normals();st.generate_tangents();var rock=st.commit()
+	var mat=ShaderMaterial.new();mat.shader=ROCK_SHADER;var names=["04_rock_face_03","19_rock_face","20_cliff_side","21_aerial_rocks_02","23_mossy_rock","03_rock_ground"];var prefix="res://northeast/paint/runtime/"+names[seed]
+	mat.set_shader_parameter("color_ao",load(prefix+"_albedo.res"));mat.set_shader_parameter("normal_rough",load(prefix+"_normal.res"));rock.surface_set_material(0,mat);return rock
