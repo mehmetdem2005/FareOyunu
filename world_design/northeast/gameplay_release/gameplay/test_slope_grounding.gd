@@ -12,7 +12,7 @@ func run():
 		if not g.has("roots"):continue
 		var m:MeshInstance3D=g.roots
 		assert(m.mesh.get_surface_count()==1 and m.mesh.surface_get_material(0).resource_name=="Root")
-		assert(g.near.multimesh.mesh.get_surface_count()==4 and g.far.multimesh.mesh.get_surface_count()==2)
+		assert(g.near.multimesh.mesh.get_surface_count()==2 and g.far.multimesh.mesh.get_surface_count()==2)
 		var a:=m.mesh.surface_get_arrays(0)
 		for v:Vector3 in a[Mesh.ARRAY_VERTEX]:
 			var q:Vector3=m.position+v;var dy:float=q.y-data.get_height(q);assert(is_finite(dy));max_root_top=maxf(max_root_top,dy);min_root_bottom=minf(min_root_bottom,dy);roots+=1

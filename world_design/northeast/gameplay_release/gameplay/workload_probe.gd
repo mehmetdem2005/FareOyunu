@@ -13,6 +13,10 @@ func workload(w)->Dictionary:
 			if g.roots.visible:out.root_triangles+=tris(g.roots.mesh);out.root_surfaces+=g.roots.mesh.get_surface_count()
 			if g.has("base") and g.base.visible and g.base.mesh!=null:out.root_triangles+=tris(g.base.mesh);out.root_surfaces+=g.base.mesh.get_surface_count()
 			var nodes:Array=[g.near,g.far]
+			if g.near.visible and g.has("crown_parts"):
+				for part in g.crown_parts:
+					out.tree_triangles+=tris(part.multimesh.mesh)*part.multimesh.instance_count
+					out.tree_surfaces+=part.multimesh.mesh.get_surface_count();out.visible_batches+=1
 			if g.has("distant"):nodes.append(g.distant)
 			for n in nodes:
 				if not n.visible:continue
@@ -26,6 +30,10 @@ func workload(w)->Dictionary:
 			if not b.node.visible:continue
 			var mm:MultiMesh=b.node.multimesh;var count:int=mm.visible_instance_count
 			out.tree_instances+=count;out.tree_triangles+=tris(mm.mesh)*count;out.tree_surfaces+=mm.mesh.get_surface_count();out.visible_batches+=1
+	if "static_tree_cells" in w:
+		for cell:Dictionary in w.static_tree_cells.values():
+			if not cell.active:continue
+			out.tree_instances+=cell.count;out.tree_triangles+=tris(cell.node.mesh);out.tree_surfaces+=cell.node.mesh.get_surface_count();out.visible_batches+=1
 	for cell:Dictionary in w.vegetation.loaded.values():
 		for g:Dictionary in cell.groups:
 			if not g.node.visible:continue
@@ -45,5 +53,5 @@ func run():
 		var row:Dictionary=workload(w);row.pos=[point.x,point.y,point.z];rows.append(row)
 		print("WORKLOAD ",label," ",JSON.stringify(row))
 		assert(row.tree_instances==400)
-	var f:=FileAccess.open("/tmp/v56_workload_"+label+".json",FileAccess.WRITE);f.store_string(JSON.stringify(rows));f.close()
+	var f:=FileAccess.open("/tmp/v57_workload_"+label+".json",FileAccess.WRITE);f.store_string(JSON.stringify(rows));f.close()
 	w.queue_free();await process_frame;quit()

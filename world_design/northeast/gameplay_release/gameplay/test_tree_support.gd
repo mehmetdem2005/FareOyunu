@@ -68,6 +68,8 @@ func run():
 		if g.tier<2:count+=g.transforms.size()
 		groups+=1
 	for b:Dictionary in w.distant_batches.values():count+=b.node.multimesh.visible_instance_count
+	for cell:Dictionary in w.static_tree_cells.values():
+		if cell.active:count+=cell.count
 	assert(count==400 and w.distant_batches.size()<groups)
 	print("TREE_SUPPORT_PASS ages=",ages.size()," heights=",unique_heights.size()," vertices=",verts," lower_vertices=",lower," max_lower_gap=",max_lower," collar_vertices=",collars," collar_lower_gap=",base_max_gap," center_error=",max_center," instances=",count," batch_count=",w.distant_batches.size())
 	w.queue_free();await process_frame;quit()

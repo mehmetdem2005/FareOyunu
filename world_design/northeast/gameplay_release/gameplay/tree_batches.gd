@@ -12,7 +12,7 @@ static func trunk_bounds(transforms:Array)->AABB:
 static func selected_transforms(groups:Array)->Array[Transform3D]:
 	var out:Array[Transform3D]=[]
 	for group:Dictionary in groups:
-		if group.tier!=2:continue
+		if group.tier!=2 or group.get("static_active",false):continue
 		for tx:Transform3D in group.transforms:out.append(tx)
 	return out
 static func apply_batch(batch:Dictionary)->int:

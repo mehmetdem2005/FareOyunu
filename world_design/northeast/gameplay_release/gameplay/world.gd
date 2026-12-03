@@ -8,6 +8,11 @@ const ROCK_GEOMETRY=preload("res://gameplay/rock_geometry.gd")
 const VISIBILITY=preload("res://gameplay/visibility_policy.gd")
 const VEGETATION=preload("res://gameplay/vegetation_stream.gd")
 const TREES=preload("res://gameplay/tree_batches.gd")
+const QUALITY=preload("res://gameplay/tree_lod_quality.gd")
+var quality_parts:Dictionary={}
+var quality_mids:Dictionary={}
+var static_tree_cells:Dictionary={}
+const HLOD_CELL:float=128.0
 var distant_batches:Dictionary={}
 var tree_site_count:int=0
 var tree_variant_count:int=0
@@ -96,6 +101,33 @@ func _process(dt):
 		timer=0
 		if not last_lod_pos.is_finite() or Vector2(player.global_position.x-last_lod_pos.x,player.global_position.z-last_lod_pos.z).length_squared()>=1.0:refresh_lod()
 		hud.text="FPS %d | Can %d | Isirma %d"%[Engine.get_frames_per_second(),player.health,player.hits]
+func ensure_crown(g:Dictionary):
+	if not g.crown_parts.is_empty():return
+	for part:Mesh in quality_parts[g.variant].slice(1):
+		if part==null:continue
+		var n:=multi(part,g.transforms)
+		n.lod_bias=2.0;n.reparent(g.near,false);g.crown_parts.append(n)
+func release_crown(g:Dictionary):
+	for n:Node3D in g.crown_parts:
+		g.near.remove_child(n);n.queue_free()
+	g.crown_parts.clear()
+func quality_mesh(path:String,source:Mesh)->Mesh:
+	var m:Mesh=load(path);assert(m!=null,path)
+	var mats:Dictionary={}
+	for i in range(source.get_surface_count()):
+		var mat:Material=source.surface_get_material(i);mats[mat.resource_name]=mat
+	for i in range(m.get_surface_count()):
+		var name:String=m.surface_get_name(i);assert(mats.has(name),name);m.surface_set_material(i,mats[name])
+	return m
+func refresh_static_cells(dirty:Dictionary):
+	for cell:Dictionary in static_tree_cells.values():
+		var all_far:bool=true
+		for g:Dictionary in cell.groups:
+			if g.tier!=2:all_far=false;break
+		if all_far==cell.active:continue
+		cell.active=all_far;cell.node.visible=all_far
+		for g:Dictionary in cell.groups:
+			g.static_active=all_far;dirty[g.batch]=true
 func refresh_lod():
 	if not is_instance_valid(player):return
 	last_lod_pos=player.global_position
@@ -104,6 +136,8 @@ func refresh_lod():
 		var dist:float=VISIBILITY.range_to_box(player.global_position,g.bounds)
 		if g.has("batch"):
 			var tier:int=VISIBILITY.tier(dist,g.tier,tree_near,tree_far,VISIBILITY.TERRAIN_FAR)
+			if tier==0:ensure_crown(g)
+			elif not g.crown_parts.is_empty():release_crown(g)
 			g.roots.visible=dist<TREES.ROOT_RANGE
 			if tier==0 and g.base.mesh==null:g.base.mesh=GROUNDING.fit_base(g.base_source,g.transforms,g.base_rows,g.center)
 			elif dist>TREES.ROOT_RANGE+8.0 and g.base.mesh!=null:g.base.mesh=null
@@ -112,6 +146,7 @@ func refresh_lod():
 			g.tier=tier;dirty[g.batch]=true
 		else:
 			g.near.visible=dist<rock_far
+	refresh_static_cells(dirty)
 	for k in dirty:TREES.apply_batch(distant_batches[k])
 func multi(mesh:Mesh,trans:Array)->MultiMeshInstance3D:
 	var mm=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.mesh=mesh;mm.instance_count=trans.size()
@@ -120,7 +155,7 @@ func multi(mesh:Mesh,trans:Array)->MultiMeshInstance3D:
 		var tx:Transform3D=trans[i];mm.set_instance_transform(i,tx)
 		var aabb:AABB=tx*mesh.get_aabb();bounds=aabb if first else bounds.merge(aabb);first=false
 	mm.custom_aabb=bounds.grow(.1)
-	var n=MultiMeshInstance3D.new();n.multimesh=mm;n.cast_shadow=0;add_child(n);return n
+	var n=MultiMeshInstance3D.new();n.multimesh=mm;n.cast_shadow=0;n.lod_bias=1.0;add_child(n);return n
 func build_scatter():
 	var doc=GLTFDocument.new();var state=GLTFState.new();var err=doc.append_from_file("res://gameplay/assets/pine_seed_variants.glb",state)
 	if err!=OK:push_error("Tree GLB failed "+str(err));return
@@ -130,6 +165,14 @@ func build_scatter():
 	tree_scene.free()
 	var fitted_variants:Dictionary={}
 	for k in variants:fitted_variants[k]=GROUNDING.tree_mesh(variants[k],str(k).ends_with("LOD0"))
+	for i in range(16):
+		var source:Mesh=fitted_variants["Pine_%d_LOD0"%i];var parts:Array[Mesh]=[]
+		for j in range(4):
+			var path:String="res://gameplay/assets/tree_quality/pine_%d_part_%d.res"%[i,j]
+			parts.append(quality_mesh(path,source) if ResourceLoader.exists(path) else null)
+		assert(parts[0]!=null)
+		quality_parts[i]=parts
+		quality_mids[i]=quality_mesh("res://gameplay/assets/tree_quality/pine_%d_mid.res"%i,fitted_variants["Pine_%d_LOD1"%i])
 	var distant_variants:Array[Mesh]=[]
 	for i in range(16):
 		var proxy:Mesh=load("res://gameplay/assets/vegetation/pine_%d_hlod.res"%i)
@@ -197,19 +240,28 @@ func build_scatter():
 		rock_transforms.append(tx);rock_variants.append(int(a[3]))
 	for key in tree_groups:
 		var center:=Vector3(key.x*64+32,0,key.y*64+32)
-		var near=multi(fitted_variants["Pine_%d_LOD0"%key.z],tree_groups[key]);var far=multi(fitted_variants["Pine_%d_LOD1"%key.z],tree_groups[key])
+		var near=multi(quality_parts[key.z][0],tree_groups[key]);near.lod_bias=2.0
+		var far=multi(quality_mids[key.z],tree_groups[key]);far.lod_bias=1.5
 		var roots:=MeshInstance3D.new();roots.mesh=GROUNDING.fit_roots(variants["Pine_%d_LOD0"%key.z],tree_groups[key],tree_ground[key],center)
 		assert(roots.mesh!=null);roots.cast_shadow=0;add_child(roots);roots.position=center;grounded_tree_groups+=1
 		var base:=MeshInstance3D.new();base.cast_shadow=0;add_child(base);base.position=center;base.visible=false
 		var batch_key:=TREES.key(center,key.z)
-		var group:Dictionary={"center":center,"near":near,"far":far,"batch":batch_key,"roots":roots,"base":base,"base_source":variants["Pine_%d_LOD0"%key.z],"base_rows":base_ground[key],"bounds":TREES.trunk_bounds(tree_groups[key]),"transforms":tree_groups[key],"tier":-1}
+		var group:Dictionary={"center":center,"near":near,"far":far,"variant":key.z,"crown_parts":[],"static_active":false,"batch":batch_key,"roots":roots,"base":base,"base_source":variants["Pine_%d_LOD0"%key.z],"base_rows":base_ground[key],"bounds":TREES.trunk_bounds(tree_groups[key]),"transforms":tree_groups[key],"tier":-1}
 		groups.append(group);distant_tree_groups+=1
+		var cell_key:=Vector2i(floori(center.x/HLOD_CELL),floori(center.z/HLOD_CELL))
+		if not static_tree_cells.has(cell_key):static_tree_cells[cell_key]={"groups":[],"active":false,"count":0}
+		static_tree_cells[cell_key].groups.append(group);static_tree_cells[cell_key].count+=tree_groups[key].size()
 		if not distant_batches.has(batch_key):distant_batches[batch_key]={"groups":[],"all":[]}
 		distant_batches[batch_key].groups.append(group);distant_batches[batch_key].all.append_array(tree_groups[key])
 	for batch_key in distant_batches:
 		var batch:Dictionary=distant_batches[batch_key]
 		batch.node=multi(distant_variants[batch_key.z],batch.all)
 		batch.node.multimesh.visible_instance_count=0;batch.node.visible=false
+	for cell_key:Vector2i in static_tree_cells:
+		var cell:Dictionary=static_tree_cells[cell_key]
+		var path:String="res://gameplay/assets/tree_quality/cell_%d_%d.res"%[cell_key.x,cell_key.y]
+		var n:=MeshInstance3D.new();n.mesh=quality_mesh(path,fitted_variants["Pine_0_LOD1"]);n.cast_shadow=0;n.visible=false;add_child(n);n.position=Vector3(cell_key.x*HLOD_CELL,0,cell_key.y*HLOD_CELL);cell.node=n
+	print("STATIC_TREE_CELLS_READY ",static_tree_cells.size())
 	print("TREE_BATCHES_PASS sites=",tree_site_count," variants=",tree_variant_count," source_groups=",distant_tree_groups," far_batches=",distant_batches.size())
 	for key in rock_groups:
 		var n=multi(rocks[key.z],rock_groups[key]);groups.append({"center":Vector3(key.x*64+32,0,key.y*64+32),"near":n,"bounds":n.multimesh.custom_aabb})

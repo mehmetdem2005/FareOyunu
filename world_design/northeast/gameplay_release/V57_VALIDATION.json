@@ -1,0 +1,968 @@
+{
+  "renderer": "Godot 4.8 RC1 software Compatibility (not Mali GPU)",
+  "source_variants": 16,
+  "tree_render_cases": [
+    {
+      "after": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 2035
+      },
+      "before": {
+        "draws": 4,
+        "objects": 4,
+        "primitives": 19366
+      },
+      "variant": 0,
+      "view": "trunk",
+      "iou": 1.0,
+      "foreground_mae": 0.0,
+      "ssim": 1.0,
+      "changed_pct": 0.0
+    },
+    {
+      "after": {
+        "draws": 8,
+        "objects": 8,
+        "primitives": 18760
+      },
+      "before": {
+        "draws": 4,
+        "objects": 4,
+        "primitives": 19366
+      },
+      "variant": 0,
+      "view": "near_crown",
+      "iou": 0.9995959383015355,
+      "foreground_mae": 0.14163826522844125,
+      "ssim": 0.9996304134426341,
+      "changed_pct": 0.03530092592592592
+    },
+    {
+      "after": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 1753
+      },
+      "before": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 4163
+      },
+      "variant": 0,
+      "view": "mid",
+      "iou": 0.9972556792193932,
+      "foreground_mae": 0.7430841422303536,
+      "ssim": 0.9995683365723296,
+      "changed_pct": 0.07465277777777778
+    },
+    {
+      "after": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 1955
+      },
+      "before": {
+        "draws": 4,
+        "objects": 4,
+        "primitives": 19286
+      },
+      "variant": 1,
+      "view": "trunk",
+      "iou": 1.0,
+      "foreground_mae": 0.0001853911753800519,
+      "ssim": 0.9999999951762478,
+      "changed_pct": 0.0
+    },
+    {
+      "after": {
+        "draws": 8,
+        "objects": 8,
+        "primitives": 15754
+      },
+      "before": {
+        "draws": 4,
+        "objects": 4,
+        "primitives": 19286
+      },
+      "variant": 1,
+      "view": "near_crown",
+      "iou": 0.9968233483893384,
+      "foreground_mae": 0.5431826078324317,
+      "ssim": 0.9992094031530114,
+      "changed_pct": 0.09066358024691358
+    },
+    {
+      "after": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 1357
+      },
+      "before": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 4163
+      },
+      "variant": 1,
+      "view": "mid",
+      "iou": 0.9917248790972596,
+      "foreground_mae": 1.354970445996776,
+      "ssim": 0.999594976967494,
+      "changed_pct": 0.0625
+    },
+    {
+      "after": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 1969
+      },
+      "before": {
+        "draws": 4,
+        "objects": 4,
+        "primitives": 19300
+      },
+      "variant": 2,
+      "view": "trunk",
+      "iou": 1.0,
+      "foreground_mae": 0.0,
+      "ssim": 1.0,
+      "changed_pct": 0.0
+    },
+    {
+      "after": {
+        "draws": 8,
+        "objects": 8,
+        "primitives": 18728
+      },
+      "before": {
+        "draws": 4,
+        "objects": 4,
+        "primitives": 19300
+      },
+      "variant": 2,
+      "view": "near_crown",
+      "iou": 0.9997571538430404,
+      "foreground_mae": 0.07153843040433885,
+      "ssim": 0.9998824821359492,
+      "changed_pct": 0.007908950617283951
+    },
+    {
+      "after": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 1355
+      },
+      "before": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 4163
+      },
+      "variant": 2,
+      "view": "mid",
+      "iou": 0.9919373962532606,
+      "foreground_mae": 1.503517508497352,
+      "ssim": 0.9993877248194014,
+      "changed_pct": 0.08873456790123457
+    },
+    {
+      "after": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 2006
+      },
+      "before": {
+        "draws": 4,
+        "objects": 4,
+        "primitives": 19337
+      },
+      "variant": 3,
+      "view": "trunk",
+      "iou": 1.0,
+      "foreground_mae": 0.0,
+      "ssim": 1.0,
+      "changed_pct": 0.0
+    },
+    {
+      "after": {
+        "draws": 8,
+        "objects": 8,
+        "primitives": 18745
+      },
+      "before": {
+        "draws": 4,
+        "objects": 4,
+        "primitives": 19337
+      },
+      "variant": 3,
+      "view": "near_crown",
+      "iou": 1.0,
+      "foreground_mae": 0.04153102099326126,
+      "ssim": 0.9999431052951749,
+      "changed_pct": 0.012924382716049383
+    },
+    {
+      "after": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 1747
+      },
+      "before": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 4163
+      },
+      "variant": 3,
+      "view": "mid",
+      "iou": 0.9985596503427039,
+      "foreground_mae": 0.642246945465382,
+      "ssim": 0.9996902410323528,
+      "changed_pct": 0.05941358024691358
+    },
+    {
+      "after": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 2041
+      },
+      "before": {
+        "draws": 4,
+        "objects": 4,
+        "primitives": 19372
+      },
+      "variant": 4,
+      "view": "trunk",
+      "iou": 1.0,
+      "foreground_mae": 0.0,
+      "ssim": 1.0,
+      "changed_pct": 0.0
+    },
+    {
+      "after": {
+        "draws": 8,
+        "objects": 8,
+        "primitives": 18764
+      },
+      "before": {
+        "draws": 4,
+        "objects": 4,
+        "primitives": 19372
+      },
+      "variant": 4,
+      "view": "near_crown",
+      "iou": 0.9998092529652494,
+      "foreground_mae": 0.08355298143395529,
+      "ssim": 0.9998728973311443,
+      "changed_pct": 0.021219135802469136
+    },
+    {
+      "after": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 1753
+      },
+      "before": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 4163
+      },
+      "variant": 4,
+      "view": "mid",
+      "iou": 0.9962927709032614,
+      "foreground_mae": 0.9616251690797054,
+      "ssim": 0.9993159331418436,
+      "changed_pct": 0.07349537037037036
+    },
+    {
+      "after": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 2059
+      },
+      "before": {
+        "draws": 4,
+        "objects": 4,
+        "primitives": 19390
+      },
+      "variant": 5,
+      "view": "trunk",
+      "iou": 1.0,
+      "foreground_mae": 0.0,
+      "ssim": 1.0,
+      "changed_pct": 0.0
+    },
+    {
+      "after": {
+        "draws": 8,
+        "objects": 8,
+        "primitives": 16232
+      },
+      "before": {
+        "draws": 4,
+        "objects": 4,
+        "primitives": 19390
+      },
+      "variant": 5,
+      "view": "near_crown",
+      "iou": 0.997779173583382,
+      "foreground_mae": 0.4770664154216579,
+      "ssim": 0.9990990893239001,
+      "changed_pct": 0.09008487654320987
+    },
+    {
+      "after": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 1755
+      },
+      "before": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 4163
+      },
+      "variant": 5,
+      "view": "mid",
+      "iou": 0.9945873526259378,
+      "foreground_mae": 1.3784923186852447,
+      "ssim": 0.9991041262548284,
+      "changed_pct": 0.10223765432098766
+    },
+    {
+      "after": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 2081
+      },
+      "before": {
+        "draws": 4,
+        "objects": 4,
+        "primitives": 19412
+      },
+      "variant": 6,
+      "view": "trunk",
+      "iou": 1.0,
+      "foreground_mae": 0.0,
+      "ssim": 1.0,
+      "changed_pct": 0.0
+    },
+    {
+      "after": {
+        "draws": 8,
+        "objects": 8,
+        "primitives": 19412
+      },
+      "before": {
+        "draws": 4,
+        "objects": 4,
+        "primitives": 19412
+      },
+      "variant": 6,
+      "view": "near_crown",
+      "iou": 1.0,
+      "foreground_mae": 0.000154428229480349,
+      "ssim": 0.9999999721717372,
+      "changed_pct": 0.0
+    },
+    {
+      "after": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 1751
+      },
+      "before": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 4163
+      },
+      "variant": 6,
+      "view": "mid",
+      "iou": 0.9959690422444373,
+      "foreground_mae": 0.8701762872191766,
+      "ssim": 0.9992355270336951,
+      "changed_pct": 0.11612654320987655
+    },
+    {
+      "after": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 2082
+      },
+      "before": {
+        "draws": 4,
+        "objects": 4,
+        "primitives": 19413
+      },
+      "variant": 7,
+      "view": "trunk",
+      "iou": 1.0,
+      "foreground_mae": 0.0,
+      "ssim": 1.0,
+      "changed_pct": 0.0
+    },
+    {
+      "after": {
+        "draws": 8,
+        "objects": 8,
+        "primitives": 19413
+      },
+      "before": {
+        "draws": 4,
+        "objects": 4,
+        "primitives": 19413
+      },
+      "variant": 7,
+      "view": "near_crown",
+      "iou": 1.0,
+      "foreground_mae": 0.0001686589505196804,
+      "ssim": 0.9999999270766025,
+      "changed_pct": 0.0
+    },
+    {
+      "after": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 1751
+      },
+      "before": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 4163
+      },
+      "variant": 7,
+      "view": "mid",
+      "iou": 0.9925604463732176,
+      "foreground_mae": 1.0040900323758353,
+      "ssim": 0.9985029646907676,
+      "changed_pct": 0.17283950617283952
+    },
+    {
+      "after": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 1626
+      },
+      "before": {
+        "draws": 4,
+        "objects": 4,
+        "primitives": 18957
+      },
+      "variant": 8,
+      "view": "trunk",
+      "iou": 1.0,
+      "foreground_mae": 0.0002369949046095509,
+      "ssim": 0.9999999962832096,
+      "changed_pct": 0.0
+    },
+    {
+      "after": {
+        "draws": 8,
+        "objects": 8,
+        "primitives": 15495
+      },
+      "before": {
+        "draws": 4,
+        "objects": 4,
+        "primitives": 18957
+      },
+      "variant": 8,
+      "view": "near_crown",
+      "iou": 0.9960276287315092,
+      "foreground_mae": 0.8087332878783388,
+      "ssim": 0.9990181829562893,
+      "changed_pct": 0.11419753086419754
+    },
+    {
+      "after": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 1357
+      },
+      "before": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 4163
+      },
+      "variant": 8,
+      "view": "mid",
+      "iou": 0.9966204798918553,
+      "foreground_mae": 0.9943674664864256,
+      "ssim": 0.9998038596542999,
+      "changed_pct": 0.02469135802469136
+    },
+    {
+      "after": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 1764
+      },
+      "before": {
+        "draws": 4,
+        "objects": 4,
+        "primitives": 19095
+      },
+      "variant": 9,
+      "view": "trunk",
+      "iou": 1.0,
+      "foreground_mae": 0.00012003360941063497,
+      "ssim": 0.9999999997979033,
+      "changed_pct": 0.0
+    },
+    {
+      "after": {
+        "draws": 8,
+        "objects": 8,
+        "primitives": 15255
+      },
+      "before": {
+        "draws": 4,
+        "objects": 4,
+        "primitives": 19095
+      },
+      "variant": 9,
+      "view": "near_crown",
+      "iou": 0.9945274093312308,
+      "foreground_mae": 0.9392037432107927,
+      "ssim": 0.9988067765686154,
+      "changed_pct": 0.1280864197530864
+    },
+    {
+      "after": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 1357
+      },
+      "before": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 4163
+      },
+      "variant": 9,
+      "view": "mid",
+      "iou": 0.990803087534899,
+      "foreground_mae": 1.6191492855969782,
+      "ssim": 0.999586952130624,
+      "changed_pct": 0.04128086419753087
+    },
+    {
+      "after": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 1970
+      },
+      "before": {
+        "draws": 4,
+        "objects": 4,
+        "primitives": 19301
+      },
+      "variant": 10,
+      "view": "trunk",
+      "iou": 1.0,
+      "foreground_mae": 0.00024746349913387774,
+      "ssim": 0.9999999966869885,
+      "changed_pct": 0.0
+    },
+    {
+      "after": {
+        "draws": 8,
+        "objects": 8,
+        "primitives": 18729
+      },
+      "before": {
+        "draws": 4,
+        "objects": 4,
+        "primitives": 19301
+      },
+      "variant": 10,
+      "view": "near_crown",
+      "iou": 0.9997326203208556,
+      "foreground_mae": 0.07735375141792254,
+      "ssim": 0.9999043599962859,
+      "changed_pct": 0.008101851851851851
+    },
+    {
+      "after": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 1357
+      },
+      "before": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 4163
+      },
+      "variant": 10,
+      "view": "mid",
+      "iou": 0.9969854754727323,
+      "foreground_mae": 1.0208580737492767,
+      "ssim": 0.9997085223091595,
+      "changed_pct": 0.05536265432098766
+    },
+    {
+      "after": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 1999
+      },
+      "before": {
+        "draws": 4,
+        "objects": 4,
+        "primitives": 19330
+      },
+      "variant": 11,
+      "view": "trunk",
+      "iou": 1.0,
+      "foreground_mae": 0.0,
+      "ssim": 1.0,
+      "changed_pct": 0.0
+    },
+    {
+      "after": {
+        "draws": 8,
+        "objects": 8,
+        "primitives": 18742
+      },
+      "before": {
+        "draws": 4,
+        "objects": 4,
+        "primitives": 19330
+      },
+      "variant": 11,
+      "view": "near_crown",
+      "iou": 0.9987810124766958,
+      "foreground_mae": 0.1291409723218127,
+      "ssim": 0.9998063791823789,
+      "changed_pct": 0.015432098765432098
+    },
+    {
+      "after": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 1357
+      },
+      "before": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 4163
+      },
+      "variant": 11,
+      "view": "mid",
+      "iou": 0.9853377133242529,
+      "foreground_mae": 2.2407392570039795,
+      "ssim": 0.998983542020702,
+      "changed_pct": 0.11728395061728394
+    },
+    {
+      "after": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 2041
+      },
+      "before": {
+        "draws": 4,
+        "objects": 4,
+        "primitives": 19372
+      },
+      "variant": 12,
+      "view": "trunk",
+      "iou": 1.0,
+      "foreground_mae": 0.0,
+      "ssim": 1.0,
+      "changed_pct": 0.0
+    },
+    {
+      "after": {
+        "draws": 8,
+        "objects": 8,
+        "primitives": 19372
+      },
+      "before": {
+        "draws": 4,
+        "objects": 4,
+        "primitives": 19372
+      },
+      "variant": 12,
+      "view": "near_crown",
+      "iou": 1.0,
+      "foreground_mae": 0.00014292452156016406,
+      "ssim": 0.9999999763644073,
+      "changed_pct": 0.0
+    },
+    {
+      "after": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 1747
+      },
+      "before": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 4163
+      },
+      "variant": 12,
+      "view": "mid",
+      "iou": 0.9968765211747526,
+      "foreground_mae": 0.7908891773486938,
+      "ssim": 0.9993517822063985,
+      "changed_pct": 0.08738425925925926
+    },
+    {
+      "after": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 2073
+      },
+      "before": {
+        "draws": 4,
+        "objects": 4,
+        "primitives": 19404
+      },
+      "variant": 13,
+      "view": "trunk",
+      "iou": 1.0,
+      "foreground_mae": 0.0004597701149425287,
+      "ssim": 0.9999999996053157,
+      "changed_pct": 0.0
+    },
+    {
+      "after": {
+        "draws": 8,
+        "objects": 8,
+        "primitives": 19404
+      },
+      "before": {
+        "draws": 4,
+        "objects": 4,
+        "primitives": 19404
+      },
+      "variant": 13,
+      "view": "near_crown",
+      "iou": 1.0,
+      "foreground_mae": 0.00011758250372344596,
+      "ssim": 0.9999999856388513,
+      "changed_pct": 0.0
+    },
+    {
+      "after": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 1751
+      },
+      "before": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 4163
+      },
+      "variant": 13,
+      "view": "mid",
+      "iou": 0.994945567651633,
+      "foreground_mae": 1.1123927193134036,
+      "ssim": 0.9990871357644434,
+      "changed_pct": 0.14429012345679013
+    },
+    {
+      "after": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 2116
+      },
+      "before": {
+        "draws": 4,
+        "objects": 4,
+        "primitives": 19447
+      },
+      "variant": 14,
+      "view": "trunk",
+      "iou": 1.0,
+      "foreground_mae": 0.0,
+      "ssim": 1.0,
+      "changed_pct": 0.0
+    },
+    {
+      "after": {
+        "draws": 8,
+        "objects": 8,
+        "primitives": 19447
+      },
+      "before": {
+        "draws": 4,
+        "objects": 4,
+        "primitives": 19447
+      },
+      "variant": 14,
+      "view": "near_crown",
+      "iou": 1.0,
+      "foreground_mae": 0.00017713913215996373,
+      "ssim": 0.999999980129592,
+      "changed_pct": 0.0
+    },
+    {
+      "after": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 1751
+      },
+      "before": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 4163
+      },
+      "variant": 14,
+      "view": "mid",
+      "iou": 0.990909090909091,
+      "foreground_mae": 1.2498693834900731,
+      "ssim": 0.9988377021508281,
+      "changed_pct": 0.14718364197530864
+    },
+    {
+      "after": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 2110
+      },
+      "before": {
+        "draws": 4,
+        "objects": 4,
+        "primitives": 19441
+      },
+      "variant": 15,
+      "view": "trunk",
+      "iou": 1.0,
+      "foreground_mae": 0.0,
+      "ssim": 1.0,
+      "changed_pct": 0.0
+    },
+    {
+      "after": {
+        "draws": 8,
+        "objects": 8,
+        "primitives": 19441
+      },
+      "before": {
+        "draws": 4,
+        "objects": 4,
+        "primitives": 19441
+      },
+      "variant": 15,
+      "view": "near_crown",
+      "iou": 1.0,
+      "foreground_mae": 0.000127598490084534,
+      "ssim": 0.9999999665527685,
+      "changed_pct": 0.0
+    },
+    {
+      "after": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 2555
+      },
+      "before": {
+        "draws": 2,
+        "objects": 2,
+        "primitives": 4163
+      },
+      "variant": 15,
+      "view": "mid",
+      "iou": 0.9999356706336443,
+      "foreground_mae": 0.15767842464529502,
+      "ssim": 0.9996931605367925,
+      "changed_pct": 0.03935185185185185
+    }
+  ],
+  "world_render_cases": [
+    {
+      "case": 0,
+      "old": {
+        "buffer": 48180520,
+        "case": 0,
+        "draws": 335,
+        "objects": 368,
+        "primitives": 510738,
+        "texture": 792464400
+      },
+      "new": {
+        "buffer": 56298336,
+        "case": 0,
+        "draws": 291,
+        "objects": 324,
+        "primitives": 485270,
+        "texture": 792464400
+      },
+      "ssim": 0.9974755379504452,
+      "mean_abs": 0.19535108024691358,
+      "changed_pct": 0.47627314814814814
+    },
+    {
+      "case": 1,
+      "old": {
+        "buffer": 48253704,
+        "case": 1,
+        "draws": 419,
+        "objects": 453,
+        "primitives": 576146,
+        "texture": 792464400
+      },
+      "new": {
+        "buffer": 56371376,
+        "case": 1,
+        "draws": 313,
+        "objects": 347,
+        "primitives": 543198,
+        "texture": 792464400
+      },
+      "ssim": 0.9969664687934862,
+      "mean_abs": 0.1692920524691358,
+      "changed_pct": 0.41994598765432095
+    },
+    {
+      "case": 2,
+      "old": {
+        "buffer": 48380712,
+        "case": 2,
+        "draws": 347,
+        "objects": 378,
+        "primitives": 332310,
+        "texture": 792464400
+      },
+      "new": {
+        "buffer": 56498384,
+        "case": 2,
+        "draws": 253,
+        "objects": 284,
+        "primitives": 321209,
+        "texture": 792464400
+      },
+      "ssim": 0.9977962488482143,
+      "mean_abs": 0.08403099279835391,
+      "changed_pct": 0.19386574074074073
+    },
+    {
+      "case": 3,
+      "old": {
+        "buffer": 48454536,
+        "case": 3,
+        "draws": 501,
+        "objects": 511,
+        "primitives": 335419,
+        "texture": 792464400
+      },
+      "new": {
+        "buffer": 56565056,
+        "case": 3,
+        "draws": 281,
+        "objects": 291,
+        "primitives": 334685,
+        "texture": 792464400
+      },
+      "ssim": 0.9999764954673046,
+      "mean_abs": 0.0020171039094650208,
+      "changed_pct": 0.00154320987654321
+    }
+  ],
+  "local_tests": [
+    "TREE_QUALITY_PASS",
+    "TREE_LOD_POLICY_PASS",
+    "TREE_HLOD_CELLS_PASS",
+    "TREE_SUPPORT_PASS",
+    "SLOPE_GROUNDING_PASS",
+    "V56_ISLAND_PASS"
+  ]
+}
