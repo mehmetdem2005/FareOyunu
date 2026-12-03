@@ -39,9 +39,11 @@ jobs:
           cp -a P18_verified/addons/terrain_3d "$RUNNER_TEMP/fixture/addons/"
           cp -a world_design/northeast/gameplay_release/gameplay "$RUNNER_TEMP/fixture/"
           printf 'config_version=5\n[application]\nconfig/name="Northeast parser fixture"\n[rendering]\nrenderer/rendering_method="mobile"\n' > "$RUNNER_TEMP/fixture/project.godot"
-          "$RUNNER_TEMP/godot" --headless --path "$RUNNER_TEMP/fixture" --editor --import --quit > "$RUNNER_TEMP/import.log" 2>&1
-          cat "$RUNNER_TEMP/import.log"
-          if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' "$RUNNER_TEMP/import.log"; then exit 1; fi
+          # Bootstrap the actual native extension directly. Editor import in an asset-free
+          # fixture aborts on shutdown; check-only needs no editor or imported textures.
+          mkdir -p "$RUNNER_TEMP/fixture/.godot"
+          printf 'res://addons/terrain_3d/terrain.gdextension\n' > "$RUNNER_TEMP/fixture/.godot/extension_list.cfg"
+          test -s "$RUNNER_TEMP/fixture/addons/terrain_3d/bin/libterrain.linux.debug.x86_64.so"
       - name: Parse every script with actual P18 Terrain3D extension
         run: |
           set -e
