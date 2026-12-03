@@ -85,6 +85,7 @@ func _ready():
 			var idx:int=rig.find_bone(name)
 			if idx>=0:paw_indices.append(idx)
 	if animation:
+		preload("res://gameplay/gait_retarget.gd").apply(animation.get_animation("MouseRig"))
 		animation.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 		animation.play("MouseRig");animation.seek(0.0,true);animation.pause()
 	print("MOUSE_MODEL original R39 bones=",rig.get_bone_count() if rig else 0," animation=",animation!=null," paws=",paw_indices.size())

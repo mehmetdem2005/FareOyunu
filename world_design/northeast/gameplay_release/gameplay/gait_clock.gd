@@ -1,11 +1,11 @@
 extends RefCounted
 ## R39 MouseRig measured at 241 phase samples, actual toe tip positions.
-const STRIDE:float=0.101958295
+const STRIDE:float=0.242471470
 const CLIP_LENGTH:float=1.041666627
-const WALK_HZ:float=2.2
-const RUN_HZ:float=4.0
-const CONTACTS:Array[float]=[0.054166667,0.512500000,0.575000000,0.958333333]
-const PAWS:Array[int]=[3,0,1,2]
+const WALK_HZ:float=4.5
+const RUN_HZ:float=7.5
+const CONTACTS:Array[float]=[0.137500000,0.158333333,0.620833333,0.629166667]
+const PAWS:Array[int]=[2,3,0,1]
 var phase:float=0.0
 var traveled:float=0.0
 var last_events:Array[int]=[]

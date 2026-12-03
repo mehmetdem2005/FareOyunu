@@ -7,6 +7,10 @@ const GROUNDING=preload("res://gameplay/tree_grounding.gd")
 const ROCK_GEOMETRY=preload("res://gameplay/rock_geometry.gd")
 const VISIBILITY=preload("res://gameplay/visibility_policy.gd")
 const VEGETATION=preload("res://gameplay/vegetation_stream.gd")
+const TREES=preload("res://gameplay/tree_batches.gd")
+var distant_batches:Dictionary={}
+var tree_site_count:int=0
+var tree_variant_count:int=0
 var vegetation:Node3D
 var distant_tree_groups:int=0
 var rock_colliders:Array[StaticBody3D]=[]
@@ -18,8 +22,8 @@ var tree_footprints:Array[Vector3]=[]
 var grounded_tree_groups:int=0
 var relocated_rocks:int=0
 const SCATTER_SEED:int=940723
-@export var tree_near:float=VISIBILITY.TREE_NEAR
-@export var tree_far:float=VISIBILITY.TREE_MID
+@export var tree_near:float=TREES.NEAR
+@export var tree_far:float=TREES.MID
 @export var rock_far:float=VISIBILITY.ROCK_FAR
 var terrain:Terrain3D
 var player:CharacterBody3D
@@ -29,6 +33,7 @@ var tree_count:int=0
 var rock_count:int=0
 var hud:Label
 var timer:float=0
+var last_lod_pos:=Vector3(INF,INF,INF)
 var terrain_scene:Node3D
 var nature_wind:AudioStreamPlayer
 var nature_birds:AudioStreamPlayer
@@ -88,19 +93,26 @@ func _process(dt):
 		nature_wind.volume_db=lerpf(nature_wind.volume_db,lerpf(8.0,12.0,exposed),1.0-exp(-dt*1.0))
 		nature_birds.volume_db=lerpf(nature_birds.volume_db,lerpf(18.0,6.0,exposed),1.0-exp(-dt*1.0))
 	if timer>.25:
-		timer=0;refresh_lod();hud.text="FPS %d | Can %d | Isirma %d"%[Engine.get_frames_per_second(),player.health,player.hits]
+		timer=0
+		if not last_lod_pos.is_finite() or Vector2(player.global_position.x-last_lod_pos.x,player.global_position.z-last_lod_pos.z).length_squared()>=1.0:refresh_lod()
+		hud.text="FPS %d | Can %d | Isirma %d"%[Engine.get_frames_per_second(),player.health,player.hits]
 func refresh_lod():
 	if not is_instance_valid(player):return
-	for g in groups:
+	last_lod_pos=player.global_position
+	var dirty:Dictionary={}
+	for g:Dictionary in groups:
 		var dist:float=VISIBILITY.range_to_box(player.global_position,g.bounds)
-		if g.has("distant"):
+		if g.has("batch"):
 			var tier:int=VISIBILITY.tier(dist,g.tier,tree_near,tree_far,VISIBILITY.TERRAIN_FAR)
+			g.roots.visible=dist<TREES.ROOT_RANGE
+			if tier==0 and g.base.mesh==null:g.base.mesh=GROUNDING.fit_base(g.base_source,g.transforms,g.base_rows,g.center)
+			elif dist>TREES.ROOT_RANGE+8.0 and g.base.mesh!=null:g.base.mesh=null
 			if tier==g.tier:continue
-			g.near.visible=tier==0;g.far.visible=tier==1;g.distant.visible=tier==2
-			g.roots.visible=tier==0;g.tier=tier
+			g.near.visible=tier==0;g.far.visible=tier==1;g.base.visible=tier==0
+			g.tier=tier;dirty[g.batch]=true
 		else:
-			# Rocks keep their physical shape irrespective of rendering visibility.
 			g.near.visible=dist<rock_far
+	for k in dirty:TREES.apply_batch(distant_batches[k])
 func multi(mesh:Mesh,trans:Array)->MultiMeshInstance3D:
 	var mm=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.mesh=mesh;mm.instance_count=trans.size()
 	var bounds:AABB;var first:bool=true
@@ -114,12 +126,12 @@ func build_scatter():
 	if err!=OK:push_error("Tree GLB failed "+str(err));return
 	var tree_scene=doc.generate_scene(state);var variants={}
 	for node in tree_scene.find_children("*","MeshInstance3D",true,false):variants[str(node.name)]=node.mesh
-	if variants.size()!=16:push_error("Tree variants expected 16 got "+str(variants.keys()));tree_scene.free();return
+	if variants.size()!=32:push_error("Tree variants expected 32 got "+str(variants.keys()));tree_scene.free();return
 	tree_scene.free()
 	var fitted_variants:Dictionary={}
-	for k in variants:fitted_variants[k]=GROUNDING.tree_mesh(variants[k])
+	for k in variants:fitted_variants[k]=GROUNDING.tree_mesh(variants[k],str(k).ends_with("LOD0"))
 	var distant_variants:Array[Mesh]=[]
-	for i in range(8):
+	for i in range(16):
 		var proxy:Mesh=load("res://gameplay/assets/vegetation/pine_%d_hlod.res"%i)
 		var source:Mesh=fitted_variants["Pine_%d_LOD1"%i]
 		assert(proxy!=null and proxy.get_surface_count()==source.get_surface_count())
@@ -133,22 +145,35 @@ func build_scatter():
 	rock_meshes=rocks
 	var data:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://gameplay/assets/scatter.json"));var tree_groups={};var rock_groups={}
 	assert(int(data.seed)==SCATTER_SEED)
+	var unique_seeds:Dictionary={};var unique_variants:Dictionary={}
+	for site:Dictionary in data.tree_sites:
+		unique_seeds[int(site.seed)]=true;unique_variants[int(site.variant)]=true
+	tree_site_count=unique_seeds.size();tree_variant_count=unique_variants.size()
+	assert(tree_site_count==400 and tree_variant_count==16)
+	var ground_file:=FileAccess.open("res://gameplay/assets/tree_ground.bin",FileAccess.READ)
+	assert(ground_file!=null and ground_file.get_32()==data.trees.size())
+	var tree_ground:Dictionary={};var base_ground:Dictionary={}
 	# World geometry is immutable; stable IDs/seed permit later delta persistence.
 	for a in data.trees:
-		var pos:=Vector3(a[0],0,a[2]);pos.y=terrain.data.get_height(pos)
+		var pos:=Vector3(a[0],ground_file.get_float(),a[2])
+		var count:int=ground_file.get_32();var row:=PackedFloat32Array();row.resize(count)
+		for j in range(count):row[j]=ground_file.get_float()
+		var base_count:int=ground_file.get_32();var base_row:=PackedFloat32Array();base_row.resize(base_count)
+		for j in range(base_count):base_row[j]=ground_file.get_float()
 		var key:=Vector3i(floori(pos.x/64),floori(pos.z/64),int(a[3]));var scale_factor:float=a[4]
 		var basis:=Basis(Vector3.UP,a[5]).scaled(Vector3.ONE*scale_factor);var tx:=Transform3D(basis,pos)
 		var radius:float=GROUNDING.footprint(variants["Pine_%d_LOD0"%key.z])*scale_factor
 		tree_footprints.append(Vector3(pos.x,radius,pos.z))
-		if not tree_groups.has(key):tree_groups[key]=[]
-		tree_groups[key].append(tx);tree_count+=1
+		if not tree_groups.has(key):tree_groups[key]=[];tree_ground[key]=[];base_ground[key]=[]
+		tree_groups[key].append(tx);tree_ground[key].append(row);base_ground[key].append(base_row);tree_count+=1
 		add_trunk_collider(pos+Vector3.UP*scale_factor*1.17,scale_factor*.22,scale_factor*2.7)
+	assert(ground_file.get_position()==ground_file.get_length());ground_file.close()
 	for a in data.rocks:
 		var pos:=Vector3(a[0],0,a[2]);var scale_factor:float=a[4];var mesh:Mesh=rocks[int(a[3])]
 		var rock_radius:float=maxf(mesh.get_aabb().size.x,mesh.get_aabb().size.z)*.5*scale_factor
 		if overlaps_root(pos,rock_radius):
 			var found:=false
-			for ring in range(1,5):
+			for ring in range(1,9):
 				for sector in range(12):
 					var angle:float=a[5]+sector*TAU/12.0
 					var candidate:=pos+Vector3(cos(angle),0,sin(angle))*ring*4.0
@@ -173,11 +198,19 @@ func build_scatter():
 	for key in tree_groups:
 		var center:=Vector3(key.x*64+32,0,key.y*64+32)
 		var near=multi(fitted_variants["Pine_%d_LOD0"%key.z],tree_groups[key]);var far=multi(fitted_variants["Pine_%d_LOD1"%key.z],tree_groups[key])
-		var roots:=MeshInstance3D.new();roots.mesh=GROUNDING.fit_roots(variants["Pine_%d_LOD0"%key.z],tree_groups[key],terrain.data,center)
+		var roots:=MeshInstance3D.new();roots.mesh=GROUNDING.fit_roots(variants["Pine_%d_LOD0"%key.z],tree_groups[key],tree_ground[key],center)
 		assert(roots.mesh!=null);roots.cast_shadow=0;add_child(roots);roots.position=center;grounded_tree_groups+=1
-		var distant=multi(distant_variants[key.z],tree_groups[key]);distant_tree_groups+=1
-		var bounds:AABB=near.multimesh.custom_aabb.merge(far.multimesh.custom_aabb).merge(distant.multimesh.custom_aabb)
-		groups.append({"center":center,"near":near,"far":far,"distant":distant,"roots":roots,"bounds":bounds,"tier":-1})
+		var base:=MeshInstance3D.new();base.cast_shadow=0;add_child(base);base.position=center;base.visible=false
+		var batch_key:=TREES.key(center,key.z)
+		var group:Dictionary={"center":center,"near":near,"far":far,"batch":batch_key,"roots":roots,"base":base,"base_source":variants["Pine_%d_LOD0"%key.z],"base_rows":base_ground[key],"bounds":TREES.trunk_bounds(tree_groups[key]),"transforms":tree_groups[key],"tier":-1}
+		groups.append(group);distant_tree_groups+=1
+		if not distant_batches.has(batch_key):distant_batches[batch_key]={"groups":[],"all":[]}
+		distant_batches[batch_key].groups.append(group);distant_batches[batch_key].all.append_array(tree_groups[key])
+	for batch_key in distant_batches:
+		var batch:Dictionary=distant_batches[batch_key]
+		batch.node=multi(distant_variants[batch_key.z],batch.all)
+		batch.node.multimesh.visible_instance_count=0;batch.node.visible=false
+	print("TREE_BATCHES_PASS sites=",tree_site_count," variants=",tree_variant_count," source_groups=",distant_tree_groups," far_batches=",distant_batches.size())
 	for key in rock_groups:
 		var n=multi(rocks[key.z],rock_groups[key]);groups.append({"center":Vector3(key.x*64+32,0,key.y*64+32),"near":n,"bounds":n.multimesh.custom_aabb})
 func overlaps_root(pos:Vector3,radius:float)->bool:

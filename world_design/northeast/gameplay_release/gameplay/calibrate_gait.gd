@@ -7,7 +7,9 @@ func run():
 	var anim:AnimationPlayer=a.find_children("*","AnimationPlayer",true,false)[0]
 	anim.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	anim.play("MouseRig")
-	var length:float=anim.get_animation("MouseRig").length
+	var clip:Animation=anim.get_animation("MouseRig")
+	preload("res://gameplay/gait_retarget.gd").apply(clip)
+	var length:float=clip.length
 	print("CLIPS ",anim.get_animation_list()," length ",length)
 	var result:Array=[]
 	for i in range(241):
@@ -18,5 +20,5 @@ func run():
 			var v:Vector3=p.origin+p.basis.y*(.065 if row.size()<2 else .035)-Vector3.UP*.009
 			row.append([v.x,v.y,v.z])
 		result.append(row)
-	var f=FileAccess.open("/tmp/gait_samples.json",FileAccess.WRITE);f.store_string(JSON.stringify({"length":length,"samples":result}));f.close()
+	var f=FileAccess.open("/tmp/gait_v56_samples.json",FileAccess.WRITE);f.store_string(JSON.stringify({"length":length,"samples":result}));f.close()
 	a.queue_free();await process_frame;quit()

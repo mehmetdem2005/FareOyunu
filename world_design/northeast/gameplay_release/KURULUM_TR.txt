@@ -1,1 +1,1 @@
-V5.5 güncellemesi. Tam V5.4 projesinin project.godot dosyası bulunan klasörüne çıkar ve değiştir. V55_POLICY_TR.md kapsamı açıklar. Kaynak commit/CI doğrulaması ve gerçek bitki varlıkları pakette. Android performans ve Vulkan doğrulanmadı.
+V5.6 güncellemesi. Önceki tam V5.4 + V5.5 kurulu project.godot klasörüne çıkar, tüm dosyaları değiştir. Kaynaklar ve yeni ağaç binary dosyaları birlikte gerekir. V56_POLICY_TR.md kapsamı açıklar. Android FPS doğrulanmadı.

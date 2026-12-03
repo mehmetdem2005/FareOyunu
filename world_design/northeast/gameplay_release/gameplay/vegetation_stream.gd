@@ -5,9 +5,9 @@ const POLICY=preload("res://gameplay/visibility_policy.gd")
 const CELL:int=24
 const LOAD_RADIUS:float=108.0
 const EVICT_RADIUS:float=132.0
-const GRASS_NEAR:float=23.0
+const GRASS_NEAR:float=12.0
 const GRASS_FAR:float=53.0
-const SHRUB_NEAR:float=36.0
+const SHRUB_NEAR:float=20.0
 const SHRUB_FAR:float=104.0
 const MAX_BUILD_PER_FRAME:int=2
 var actor:Node3D
@@ -19,6 +19,7 @@ var near_meshes:Array[Mesh]=[]
 var far_meshes:Array[Mesh]=[]
 var last_cell:=Vector2i(-9999,-9999)
 var clock:float=0.0
+var last_refresh_pos:=Vector3(INF,INF,INF)
 var total_count:int=0
 var grass_count:int=0
 var shrub_count:int=0
@@ -98,6 +99,7 @@ func refresh_cell(key:Vector2i):
 		if tier!=2:g.node.multimesh.mesh=near_meshes[id] if tier==0 else far_meshes[id]
 		g.tier=tier
 func refresh():
+	last_refresh_pos=actor.global_position
 	for key:Vector2i in loaded:refresh_cell(key)
 func _process(dt:float):
 	if not is_instance_valid(actor):return
@@ -105,7 +107,7 @@ func _process(dt:float):
 	if clock>=.15:
 		clock=0.0
 		if cell_at(actor.global_position)!=last_cell:plan()
-		refresh()
+		if not last_refresh_pos.is_finite() or Vector2(actor.global_position.x-last_refresh_pos.x,actor.global_position.z-last_refresh_pos.z).length_squared()>=1.0:refresh()
 		var evicted:int=0
 		for key:Vector2i in loaded.keys():
 			if distance_cell(key)>EVICT_RADIUS and evicted<2:

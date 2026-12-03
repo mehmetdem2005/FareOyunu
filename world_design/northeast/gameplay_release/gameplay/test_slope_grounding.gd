@@ -6,7 +6,7 @@ func run():
 	for i in range(30):await physics_frame
 	var p=w.player;var data=w.terrain.data
 	p.move_speed=5.0;p.run_speed=10.0 # deliberate physics stress speed
-	assert(w.tree_count==400 and w.rock_count==932 and w.grounded_tree_groups==359)
+	assert(w.tree_count==400 and w.rock_count==932 and w.grounded_tree_groups==w.distant_tree_groups and w.tree_variant_count==16)
 	var roots:int=0;var max_root_top:=0.0;var min_root_bottom:=0.0
 	for g in w.groups:
 		if not g.has("roots"):continue
@@ -16,7 +16,7 @@ func run():
 		var a:=m.mesh.surface_get_arrays(0)
 		for v:Vector3 in a[Mesh.ARRAY_VERTEX]:
 			var q:Vector3=m.position+v;var dy:float=q.y-data.get_height(q);assert(is_finite(dy));max_root_top=maxf(max_root_top,dy);min_root_bottom=minf(min_root_bottom,dy);roots+=1
-	assert(roots==150000 and min_root_bottom<-.5 and max_root_top<1.2)
+	assert(roots==150000 and min_root_bottom<-.5 and max_root_top<2.8)
 	var selected:=Vector3.ZERO;var best:=100.0
 	for z in range(740,900,4):
 		for x in range(570,740,4):

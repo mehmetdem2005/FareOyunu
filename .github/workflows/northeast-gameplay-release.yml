@@ -18,17 +18,17 @@ jobs:
       - name: Verify source manifest and indentation
         run: |
           cd world_design/northeast/gameplay_release
-          sha256sum -c V55_CHANGED_SHA256SUMS
+          sha256sum -c V56_CHANGED_SHA256SUMS
           find gameplay -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
           python3 - <<'PY'
           import pathlib,re
           scripts=sorted(pathlib.Path('gameplay').glob('*.gd'))
-          assert len(scripts)==34
+          assert len(scripts)==41
           for p in scripts:
               for i,line in enumerate(p.read_text().splitlines(),1):
                   prefix=re.match(r'^[ \t]*',line).group()
                   assert ' ' not in prefix, f'{p}:{i}: space or mixed indentation'
-          print('TAB_ONLY_PASS 34 scripts')
+          print('TAB_ONLY_PASS 41 scripts')
           PY
       - name: Install exact Godot 4.8 RC1 and construct clean parser fixture
         run: |
@@ -56,7 +56,7 @@ jobs:
             if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' "$RUNNER_TEMP/check.log"; then exit 1; fi
             echo "PARSE_PASS $f"
           done
-          echo '34/34 real Godot parser checks passed. Fixture does not contain the full island assets.'
+          echo '41/41 real Godot parser checks passed. Fixture does not contain the full island assets.'
       - name: Run independent control policy tests
         run: |
           cd "$RUNNER_TEMP/fixture"
@@ -107,10 +107,10 @@ jobs:
           PY
           mkdir -p "$RUNNER_TEMP/fixture/gameplay/assets"
           cp "$RUNNER_TEMP/source_assets/mouse_r39_corrected.glb" "$RUNNER_TEMP/fixture/gameplay/assets/"
-      - name: Test gait against the real R39 skeleton and visibility policy
+      - name: Test retargeted gait against real R39 and persistent batch policy
         run: |
           cd "$RUNNER_TEMP/fixture"
-          for pair in 'test_gait_calibration GAIT_CALIBRATION_PASS' 'test_v55_policy V55_POLICY_PASS'; do
+          for pair in 'test_gait_calibration GAIT_CALIBRATION_PASS' 'test_v55_policy V55_POLICY_PASS' 'test_tree_batch_policy TREE_BATCH_POLICY_PASS'; do
             read -r script marker <<< "$pair"
             timeout 45 "$RUNNER_TEMP/godot" --headless --path . --script "gameplay/$script.gd" > "$RUNNER_TEMP/v55.log" 2>&1
             cat "$RUNNER_TEMP/v55.log"
@@ -121,12 +121,12 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/release"
           cp -a world_design/northeast/gameplay_release/gameplay "$RUNNER_TEMP/release/"
-          cp world_design/northeast/gameplay_release/{SHA256SUMS,KURULUM_TR.txt,CONTROL_POLICY_TR.md,PHYSICS_POLICY_TR.md,SURFACE_POLICY_TR.md,V55_CHANGED_SHA256SUMS,V55_ASSET_SHA256SUMS,V55_PLANT_SOURCES.json,V55_POLICY_TR.md} "$RUNNER_TEMP/release/"
+          cp world_design/northeast/gameplay_release/{SHA256SUMS,KURULUM_TR.txt,CONTROL_POLICY_TR.md,PHYSICS_POLICY_TR.md,SURFACE_POLICY_TR.md,V55_CHANGED_SHA256SUMS,V55_ASSET_SHA256SUMS,V55_PLANT_SOURCES.json,V55_POLICY_TR.md,V56_CHANGED_SHA256SUMS,V56_ASSET_SHA256SUMS,V56_POLICY_TR.md} "$RUNNER_TEMP/release/"
           printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/release/GITHUB_COMMIT.txt"
           cd "$RUNNER_TEMP/release"
           sha256sum -c SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: Northeast-V5-5-Source-Verified
+          name: Northeast-V5-6-Source-Verified
           path: ${{ runner.temp }}/release/
           if-no-files-found: error
