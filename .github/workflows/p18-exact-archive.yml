@@ -1,0 +1,67 @@
+name: Verify committed P18 and preserve exact original archive
+on:
+  push:
+    branches: [reference/p18-60fps]
+    paths: [.github/workflows/p18-exact-archive.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: p18-reference-restore
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/reference/p18-60fps'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify all Git blobs and rebuild original ZIP byte for byte
+        run: |
+          python3 - <<'PY'
+          import base64, hashlib, json, pathlib, struct, subprocess, zipfile, zlib
+          digest = '9ab7f32d8d732358b56406be343edeca546af3c9d72bc46ac3d3098abd9438b8'
+          sha = lambda data: hashlib.sha256(data).hexdigest()
+          delta = pathlib.Path('P18_reference_delta.txt').read_bytes()
+          assert sha(delta) == 'c2c442fb01ff5504a8bbdcf174c860249aa1b4e7c29104f5469200620747f747'
+          expected = json.loads(zlib.decompress(base64.b64decode(delta)))['files_sha256']
+          paths = subprocess.check_output(['git','ls-tree','-r','--name-only','-z','HEAD','P18_verified']).decode().rstrip('\0').split('\0')
+          assert len(expected) == 594 and set(paths) == {'P18_verified/'+n for n in expected}
+          for n, h in expected.items():
+              assert sha(subprocess.check_output(['git','show','HEAD:P18_verified/'+n])) == h, n
+              assert sha(pathlib.Path('P18_verified',n).read_bytes()) == h, n
+          print('Committed Git blobs and checked-out files: 594/594 PASS')
+          recipe = json.loads(zlib.decompress(base64.b64decode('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')))
+          names = sorted(list(expected)+recipe['dirs'])
+          seq = list(struct.iter_unpack('<HB',base64.b64decode(recipe['seq'])))
+          assert len(names)==617 and len(seq)==617 and {i for i,m in seq}==set(range(617))
+          target = pathlib.Path('P18_archive/Terrain3D-P18-FPS-Oncelikli.zip')
+          target.parent.mkdir(exist_ok=True)
+          tmp=target.with_suffix('.tmp')
+          with zipfile.ZipFile(tmp,'w') as w:
+              for idx, mi in seq:
+                  name=names[idx]
+                  dt,extra,cv,ia,ea,ct=recipe['meta'][mi]
+                  i=zipfile.ZipInfo(name,tuple(dt))
+                  i.extra=bytes.fromhex(extra)
+                  i.create_version=cv
+                  i.extract_version=20 if ct==8 else 10
+                  i.internal_attr=ia
+                  i.external_attr=ea
+                  i.compress_type=ct
+                  i.create_system=3
+                  w.writestr(i,b'' if name.endswith('/') else pathlib.Path('P18_verified',name).read_bytes(),compress_type=ct,compresslevel=6)
+          assert tmp.stat().st_size==95478613
+          assert sha(tmp.read_bytes())==digest, ('Archive bytes differ',zlib.ZLIB_RUNTIME_VERSION,sha(tmp.read_bytes()))
+          if target.exists(): assert target.read_bytes()==tmp.read_bytes(); tmp.unlink()
+          else: tmp.replace(target)
+          pathlib.Path('P18_RESTORED.md').write_text('# P18 verified reference\n594/594 committed Git files match the original.\nOriginal ZIP preserved byte-for-byte: P18_archive/Terrain3D-P18-FPS-Oncelikli.zip\nSHA-256: '+digest+'\nOpen P18_verified/project.godot. Device result: 59.8556 FPS, not a new CI performance result.\n')
+          print('Original 95478613-byte ZIP: SHA-256 PASS')
+          PY
+      - name: Commit verified original archive
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f P18_archive/Terrain3D-P18-FPS-Oncelikli.zip P18_RESTORED.md
+          git diff --cached --quiet || git commit -m "Preserve byte-identical original P18 ZIP"
+          git show HEAD:P18_archive/Terrain3D-P18-FPS-Oncelikli.zip | sha256sum | grep '^9ab7f32d8d732358b56406be343edeca546af3c9d72bc46ac3d3098abd9438b8 '
+          git push origin HEAD:reference/p18-60fps
