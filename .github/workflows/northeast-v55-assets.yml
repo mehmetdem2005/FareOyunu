@@ -22,7 +22,7 @@ jobs:
           import urllib.request,json,pathlib
           root=pathlib.Path('out')
           for slug in ['grass_medium_01','grass_medium_02','shrub_03','shrub_sorrel_01']:
-              data=json.load(urllib.request.urlopen('https://api.polyhaven.com/files/'+slug,timeout=30))
+              data=json.load(urllib.request.urlopen(urllib.request.Request('https://api.polyhaven.com/files/'+slug,headers={'User-Agent':'FareOyunu-TerrainAssetPipeline/1.0 (Poly Haven asset acquisition)'}),timeout=30))
               (root/(slug+'_api.json')).write_text(json.dumps(data,indent=2))
               print(slug,list(data.keys()))
               for k in data:
