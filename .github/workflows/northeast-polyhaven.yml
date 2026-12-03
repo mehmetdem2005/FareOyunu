@@ -1,0 +1,35 @@
+name: Download Northeast Poly Haven PBR
+on:
+  push:
+    branches: [world/p18-four-islands]
+    paths: ['.github/workflows/northeast-polyhaven.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  acquire:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow
+      - name: Download and validate original maps
+        run: python world_design/northeast/download_polyhaven_pbr.py "$RUNNER_TEMP/pbr"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Northeast-PolyHaven-PBR-1K
+          path: ${{ runner.temp }}/pbr/
+          if-no-files-found: error
+          compression-level: 0
+      - name: Verify completeness
+        run: |
+          python - <<'PY'
+          import os,json,pathlib
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'pbr'/'manifest.json'
+          r=json.loads(p.read_text())
+          assert r['downloaded_maps']==112, r['downloaded_maps']
+          assert r['complete_materials']==28
+          PY
