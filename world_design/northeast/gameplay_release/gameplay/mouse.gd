@@ -3,6 +3,13 @@ const POSE=preload("res://gameplay/slope_pose.gd")
 const CONTROL=preload("res://gameplay/control_policy.gd")
 const MOTOR=preload("res://gameplay/mouse_physics.gd")
 const CONTACT=preload("res://gameplay/surface_contact.gd")
+const GAIT=preload("res://gameplay/gait_clock.gd")
+var gait=GAIT.new()
+var gait_event_count:int=0
+var gait_audio_count:int=0
+var gait_last_pos:=Vector3.ZERO
+var gait_pos_valid:bool=false
+var gait_last_audio_tick:int=-1
 var contact=CONTACT.new()
 var motor=MOTOR.new()
 @export_range(1.0,100.0,.1) var gravity_strength:float=18.0
@@ -34,6 +41,7 @@ var audio_step:AudioStreamPlayer
 var audio_bite:AudioStreamPlayer
 var surface_audio:Dictionary={}
 var surface_gain:Dictionary={}
+var surface_onsets:Dictionary={}
 var previous_step:Dictionary={}
 var distance_since_step:float=0.0
 var last_step_position:Vector3=Vector3.ZERO
@@ -44,8 +52,8 @@ var spawn:=Vector3(650,25,810)
 var last_cam:=Vector3.ZERO
 var health:int=100
 var hits:int=0
-var move_speed:float=5.0
-var run_speed:float=10.0
+@export var move_speed:float=GAIT.STRIDE*GAIT.WALK_HZ
+@export var run_speed:float=GAIT.STRIDE*GAIT.RUN_HZ
 @export_range(0.9,3.0,0.05) var camera_distance:float=1.35
 @export_range(0.35,1.2,0.05) var camera_height:float=.53
 var camera_probe:=SphereShape3D.new()
@@ -80,18 +88,20 @@ func _ready():
 		animation.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 		animation.play("MouseRig");animation.seek(0.0,true);animation.pause()
 	print("MOUSE_MODEL original R39 bones=",rig.get_bone_count() if rig else 0," animation=",animation!=null," paws=",paw_indices.size())
-	audio_step=AudioStreamPlayer.new();audio_step.max_polyphony=2;audio_step.bus=&"Foley";add_child(audio_step)
+	audio_step=AudioStreamPlayer.new();audio_step.max_polyphony=4;audio_step.bus=&"Foley";add_child(audio_step)
 	audio_bite=AudioStreamPlayer.new();audio_bite.stream=AudioStreamWAV.load_from_file("res://gameplay/audio/recorded/bite.wav");audio_bite.volume_db=-5;audio_bite.bus=&"Foley";add_child(audio_bite)
 	var catalog:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://gameplay/audio/recorded_manifest.json"))
 	var levels:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://gameplay/audio/recorded_levels.json"))
+	var onsets:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://gameplay/audio/gait_audio_onsets.json"))
 	for surface in catalog.steps:
 		var bank:Array[AudioStream]=[]
 		var gains:Array[float]=[]
+		var offsets:Array[float]=[]
 		for filename in catalog.steps[surface]:
 			var stream=AudioStreamWAV.load_from_file("res://gameplay/audio/recorded/"+filename)
 			if stream:
-				bank.append(stream);gains.append(float(levels.get(filename,{}).get("walk_gain_db",-7.0)))
-		surface_audio[surface]=bank;surface_gain[surface]=gains
+				bank.append(stream);gains.append(float(levels.get(filename,{}).get("walk_gain_db",-7.0)));offsets.append(float(onsets.get(filename,0.0)))
+		surface_audio[surface]=bank;surface_gain[surface]=gains;surface_onsets[surface]=offsets
 	print("RECORDED_STEP_BANKS ",surface_audio.keys())
 func make_part(parent:Node3D,p:Vector3,sz:Vector3,mat:Material)->MeshInstance3D:
 	var m=MeshInstance3D.new();var ball=SphereMesh.new();ball.radial_segments=12;ball.rings=6;ball.radius=.5;ball.height=1;m.mesh=ball;m.scale=sz;m.material_override=mat;m.position=p;m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;parent.add_child(m);return m
@@ -126,9 +136,11 @@ func _physics_process(dt):
 	var jump_request:bool=touch.jump or (key_jump and not jump_was_down)
 	jump_was_down=key_jump;touch.jump=false
 	motor.gravity=gravity_strength;motor.jump_height=jump_height;motor.mass_kg=mouse_mass_kg
+	var previous_position:Vector3=global_position
+	var was_grounded:bool=is_on_floor()
 	motor.step(self,target,jump_request,dt)
 	if global_position.y< -6:
-		global_position=spawn;velocity=Vector3.ZERO;camera_ready=false;last_cam=Vector3.ZERO;visual_lift=0.0;motor.reset();step_position_valid=false
+		global_position=spawn;velocity=Vector3.ZERO;camera_ready=false;last_cam=Vector3.ZERO;visual_lift=0.0;motor.reset();step_position_valid=false;gait.reset();previous_position=global_position
 	if mag>0.0:heading=POSE.horizontal(dir)
 	var n:Vector3=get_floor_normal() if is_on_floor() else pose_up.slerp(Vector3.UP,minf(dt*2,1.0))
 	if is_on_floor():
@@ -139,14 +151,15 @@ func _physics_process(dt):
 		pose_up=pose_up.slerp(n,1.0-exp(-dt*16.0)).normalized()
 	var smooth_heading:Vector3=-POSE.smooth_frame(model.basis,POSE.frame(heading,pose_up),18.0,dt).z
 	model.basis=POSE.frame(smooth_heading,pose_up)
-	if animation:
-		if mag>.1 and is_on_floor():
-			if not animation.is_playing():animation.play("MouseRig",.08)
-			animation.speed_scale=(1.45 if run else .80)*clampf(mag,.25,1.0)
-			animation.advance(dt)
-		elif animation.is_playing():
-			animation.seek(0.0,true);animation.pause()
-	update_footsteps(run,mag)
+	# The phase clock follows measured physical displacement, never requested joystick speed.
+	var distance:float=GAIT.surface_distance(global_position-previous_position,n) if was_grounded and is_on_floor() else 0.0
+	if distance>1.0:distance=0.0
+	var events:Array[int]=[]
+	if animation and is_on_floor() and distance>.00005 and mag>.0:
+		events=gait.advance_distance(distance)
+		animation.seek(gait.phase*GAIT.CLIP_LENGTH,true)
+		gait_event_count+=events.size()
+	# At rest freeze the last phase: no snap back to an unrelated pose.
 	attack_cooldown=maxf(0,attack_cooldown-dt);attack_left=maxf(0,attack_left-dt)
 	if (touch.attack or Input.is_physical_key_pressed(KEY_F)) and attack_cooldown<=0:
 		attack_cooldown=.48;attack_left=.18;audio_bite.play();bite()
@@ -161,6 +174,7 @@ func _physics_process(dt):
 	else:
 		visual_lift=lerpf(visual_lift,0.0,1.0-exp(-dt*6.0))
 	model.position=lunge+Vector3.UP*visual_lift
+	for paw in events:play_footfall(paw,run)
 	update_camera(dt,n)
 func apply_external_impulse(impulse_ns:Vector3):
 	motor.impulse(impulse_ns)
@@ -193,23 +207,19 @@ func surface_at(p:Vector3)->String:
 	var ids:Vector3=terrain.data.get_texture_id(p)
 	var id:int=int(ids.y if ids.z>0.5 else ids.x) if not is_nan(ids.x) and not is_nan(ids.y) else 8
 	return STEP_SURFACES[id] if id>=0 and id<STEP_SURFACES.size() else "dirt"
-func update_footsteps(run:bool,mag:float):
-	var p:=global_position
-	var traveled:=Vector2(p.x-last_step_position.x,p.z-last_step_position.z).length() if step_position_valid else 0.0
-	last_step_position=p;step_position_valid=true
-	if not is_on_floor() or mag<=.1 or traveled>2.5:
-		distance_since_step=0.0;return
-	distance_since_step+=traveled
-	var spacing:float=.88 if run else .64
-	if distance_since_step<spacing:return
-	distance_since_step=fmod(distance_since_step,spacing)
-	var surface=surface_at(p)
+func play_footfall(paw:int,run:bool):
+	if not is_on_floor():return
+	var points:=paw_points()
+	if points.size()!=8:return
+	var surface:String=surface_at(points[paw*2+1])
 	var bank:Array=surface_audio.get(surface,[])
 	if bank.is_empty():return
 	var index:int=randi_range(0,bank.size()-1)
 	if bank.size()>1 and index==previous_step.get(surface,-1):index=(index+1)%bank.size()
 	previous_step[surface]=index;last_surface=surface
-	audio_step.stream=bank[index];audio_step.pitch_scale=randf_range(1.12,1.29);audio_step.volume_db=float(surface_gain[surface][index])+(3.0 if run else 0.0)+randf_range(-.7,.7);audio_step.play()
+	audio_step.stream=bank[index];audio_step.pitch_scale=randf_range(1.12,1.24)
+	audio_step.volume_db=float(surface_gain[surface][index])+(2.0 if run else -1.0)
+	audio_step.play(float(surface_onsets[surface][index]));gait_audio_count+=1;gait_last_audio_tick=Engine.get_physics_frames()
 func bite():
 	var f:Vector3=-model.basis.z;f.y=0;f=f.normalized()
 	for target in get_tree().get_nodes_in_group("bite_target"):

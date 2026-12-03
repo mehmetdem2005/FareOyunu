@@ -1,0 +1,20 @@
+extends SceneTree
+const G=preload("res://gameplay/gait_clock.gd")
+const V=preload("res://gameplay/visibility_policy.gd")
+func _initialize():call_deferred("run")
+func run():
+	var a=G.new();var b=G.new();var count_a:int=0;var count_b:int=0
+	for i in range(240):count_a+=a.advance_distance(G.STRIDE/60.0).size()
+	for i in range(120):count_b+=b.advance_distance(G.STRIDE/30.0).size()
+	assert(count_a==count_b and count_a==16 and absf(a.traveled-b.traveled)<.0001)
+	assert(a.advance_distance(0.0).is_empty())
+	assert(is_equal_approx(G.surface_distance(Vector3(.1,20.0,0),Vector3.UP),.1))
+	assert(is_equal_approx(G.surface_distance(Vector3(.1,-20.0,0),Vector3(-.5,.8660254,0)),.11547005))
+	var bounds:=AABB(Vector3(100,0,100),Vector3(24,30,24))
+	assert(is_equal_approx(V.range_to_box(Vector3(124,100,130),bounds),6.0))
+	assert(V.tier(52,0,48,150,1850)==0)
+	assert(V.tier(52,1,48,150,1850)==1)
+	assert(V.tier(500,1,48,150,1850)==2)
+	assert(V.tier(1700,2,48,150,1850)==2)
+	print("V55_POLICY_PASS phase_event_invariance count=",count_a," stride=",G.STRIDE," distance_to_aabb hysteresis distant_tier")
+	quit()

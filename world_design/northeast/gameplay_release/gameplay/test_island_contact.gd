@@ -5,6 +5,7 @@ func run():
 	var w=load("res://gameplay/Survival.tscn").instantiate();root.add_child(w)
 	for i in range(35):await physics_frame
 	var p=w.player;var data=w.terrain.data;var space:PhysicsDirectSpaceState3D=p.get_world_3d().direct_space_state
+	p.move_speed=5.0;p.run_speed=10.0 # deliberate physics stress speed
 	assert(w.rock_count==932 and w.rock_colliders.size()==932)
 	var checked:int=0;var exposed:int=0;var max_error:float=0.0;var candidate:Array[Vector3]=[]
 	var all_excluded:Array[RID]=[p.get_rid()]

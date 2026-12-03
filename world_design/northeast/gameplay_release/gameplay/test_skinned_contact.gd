@@ -30,6 +30,7 @@ func run():
 	var w=load('res://gameplay/Survival.tscn').instantiate();root.add_child(w)
 	for i in range(40):await physics_frame
 	var p=w.player;var data=w.terrain.data
+	p.move_speed=5.0;p.run_speed=10.0 # deliberate physics stress speed
 	for loc:Vector3 in [Vector3(650,0,810),Vector3(670,0,896),Vector3(915,0,300)]:
 		loc.y=data.get_height(loc)+.20;p.global_position=loc;p.velocity=Vector3.ZERO;p.camera_ready=false;p.motor.reset();p.touch.stick=Vector2.ZERO
 		for i in range(30):await physics_frame

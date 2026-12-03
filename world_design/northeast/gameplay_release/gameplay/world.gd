@@ -5,6 +5,10 @@ const TARGET=preload("res://gameplay/target.gd")
 const ROCK_SHADER=preload("res://gameplay/rock.gdshader")
 const GROUNDING=preload("res://gameplay/tree_grounding.gd")
 const ROCK_GEOMETRY=preload("res://gameplay/rock_geometry.gd")
+const VISIBILITY=preload("res://gameplay/visibility_policy.gd")
+const VEGETATION=preload("res://gameplay/vegetation_stream.gd")
+var vegetation:Node3D
+var distant_tree_groups:int=0
 var rock_colliders:Array[StaticBody3D]=[]
 var rock_transforms:Array[Transform3D]=[]
 var rock_variants:Array[int]=[]
@@ -14,9 +18,9 @@ var tree_footprints:Array[Vector3]=[]
 var grounded_tree_groups:int=0
 var relocated_rocks:int=0
 const SCATTER_SEED:int=940723
-@export var tree_near:float=65
-@export var tree_far:float=180
-@export var rock_far:float=85
+@export var tree_near:float=VISIBILITY.TREE_NEAR
+@export var tree_far:float=VISIBILITY.TREE_MID
+@export var rock_far:float=VISIBILITY.ROCK_FAR
 var terrain:Terrain3D
 var player:CharacterBody3D
 var camera:Camera3D
@@ -40,7 +44,12 @@ func _ready():
 		if AudioServer.get_bus_effect(0,i) is AudioEffectHardLimiter:has_limiter=true
 	if not has_limiter:
 		var limiter:=AudioEffectHardLimiter.new();limiter.ceiling_db=-1.0;limiter.release=.10;AudioServer.add_bus_effect(0,limiter)
-	terrain_scene=load("res://Kuzeydogu_Adasi.tscn").instantiate();add_child(terrain_scene)
+	terrain_scene=load("res://Kuzeydogu_Adasi.tscn").instantiate()
+	# Preview cameras must never compete with the actual game camera.
+	for name in ["Kusbakisi","FareGozu"]:
+		var preview=terrain_scene.get_node_or_null(name)
+		if preview:terrain_scene.remove_child(preview);preview.free()
+	add_child(terrain_scene)
 	terrain=terrain_scene.get_node("Terrain3D");terrain.collision_mode=3
 	terrain.material.shader_override=load("res://gameplay/terrain_pbr.gdshader")
 	terrain.material.shader_override_enabled=true
@@ -49,10 +58,11 @@ func _ready():
 	var canvas=CanvasLayer.new();add_child(canvas);var ui=Control.new();ui.set_script(TOUCH);canvas.add_child(ui);ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud=Label.new();canvas.add_child(hud);hud.position=Vector2(15,8);hud.add_theme_font_size_override("font_size",18);hud.add_theme_color_override("font_color",Color.WHITE);hud.add_theme_color_override("font_shadow_color",Color.BLACK)
 	player=CharacterBody3D.new();player.set_script(MOUSE);player.terrain=terrain;player.touch=ui;add_child(player)
-	camera=Camera3D.new();camera.fov=62;camera.near=.055;camera.far=tree_far+20;add_child(camera);camera.make_current();player.cam=camera;terrain.set_camera(camera)
+	camera=Camera3D.new();camera.fov=62;camera.near=.055;camera.far=VISIBILITY.TERRAIN_FAR;add_child(camera);camera.make_current();player.cam=camera;terrain.set_camera(camera);terrain.set_clipmap_target(player);terrain.set_collision_target(player);terrain.cull_margin=4.0
 	var spawn=Vector3(650,0,810);spawn.y=terrain.data.get_height(spawn)+.15;player.global_position=spawn;player.spawn=spawn
 	camera.global_position=spawn+Vector3(0,.75,1.35);camera.look_at(spawn+Vector3.UP*.34)
 	build_scatter()
+	vegetation=VEGETATION.new();add_child(vegetation);vegetation.configure(player)
 	for i in range(3):
 		var p=spawn+Vector3(2+i*2,0,-3-i*2);p.y=terrain.data.get_height(p)+.13
 		var bug=Node3D.new();bug.set_script(TARGET);bug.add_to_group("bite_target");add_child(bug);bug.position=p
@@ -82,16 +92,22 @@ func _process(dt):
 func refresh_lod():
 	if not is_instance_valid(player):return
 	for g in groups:
-		var dist:float=Vector2(g.center.x-player.position.x,g.center.z-player.position.z).length()
-		var half:float=45.3
-		if g.has("far"):
-			g.near.visible=dist<tree_near+half
-			g.far.visible=dist>=tree_near+half and dist<tree_far+half
-			if g.has("roots"):g.roots.visible=g.near.visible
-		else:g.near.visible=dist<rock_far+half
+		var dist:float=VISIBILITY.range_to_box(player.global_position,g.bounds)
+		if g.has("distant"):
+			var tier:int=VISIBILITY.tier(dist,g.tier,tree_near,tree_far,VISIBILITY.TERRAIN_FAR)
+			if tier==g.tier:continue
+			g.near.visible=tier==0;g.far.visible=tier==1;g.distant.visible=tier==2
+			g.roots.visible=tier==0;g.tier=tier
+		else:
+			# Rocks keep their physical shape irrespective of rendering visibility.
+			g.near.visible=dist<rock_far
 func multi(mesh:Mesh,trans:Array)->MultiMeshInstance3D:
 	var mm=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.mesh=mesh;mm.instance_count=trans.size()
-	for i in range(trans.size()):mm.set_instance_transform(i,trans[i])
+	var bounds:AABB;var first:bool=true
+	for i in range(trans.size()):
+		var tx:Transform3D=trans[i];mm.set_instance_transform(i,tx)
+		var aabb:AABB=tx*mesh.get_aabb();bounds=aabb if first else bounds.merge(aabb);first=false
+	mm.custom_aabb=bounds.grow(.1)
 	var n=MultiMeshInstance3D.new();n.multimesh=mm;n.cast_shadow=0;add_child(n);return n
 func build_scatter():
 	var doc=GLTFDocument.new();var state=GLTFState.new();var err=doc.append_from_file("res://gameplay/assets/pine_seed_variants.glb",state)
@@ -102,6 +118,13 @@ func build_scatter():
 	tree_scene.free()
 	var fitted_variants:Dictionary={}
 	for k in variants:fitted_variants[k]=GROUNDING.tree_mesh(variants[k])
+	var distant_variants:Array[Mesh]=[]
+	for i in range(8):
+		var proxy:Mesh=load("res://gameplay/assets/vegetation/pine_%d_hlod.res"%i)
+		var source:Mesh=fitted_variants["Pine_%d_LOD1"%i]
+		assert(proxy!=null and proxy.get_surface_count()==source.get_surface_count())
+		for j in range(proxy.get_surface_count()):proxy.surface_set_material(j,source.surface_get_material(j))
+		distant_variants.append(proxy)
 	var rocks:Array[Mesh]=[]
 	var rock_shapes:Array[ConcavePolygonShape3D]=[]
 	for i in range(6):
@@ -152,9 +175,11 @@ func build_scatter():
 		var near=multi(fitted_variants["Pine_%d_LOD0"%key.z],tree_groups[key]);var far=multi(fitted_variants["Pine_%d_LOD1"%key.z],tree_groups[key])
 		var roots:=MeshInstance3D.new();roots.mesh=GROUNDING.fit_roots(variants["Pine_%d_LOD0"%key.z],tree_groups[key],terrain.data,center)
 		assert(roots.mesh!=null);roots.cast_shadow=0;add_child(roots);roots.position=center;grounded_tree_groups+=1
-		groups.append({"center":center,"near":near,"far":far,"roots":roots})
+		var distant=multi(distant_variants[key.z],tree_groups[key]);distant_tree_groups+=1
+		var bounds:AABB=near.multimesh.custom_aabb.merge(far.multimesh.custom_aabb).merge(distant.multimesh.custom_aabb)
+		groups.append({"center":center,"near":near,"far":far,"distant":distant,"roots":roots,"bounds":bounds,"tier":-1})
 	for key in rock_groups:
-		var n=multi(rocks[key.z],rock_groups[key]);groups.append({"center":Vector3(key.x*64+32,0,key.y*64+32),"near":n})
+		var n=multi(rocks[key.z],rock_groups[key]);groups.append({"center":Vector3(key.x*64+32,0,key.y*64+32),"near":n,"bounds":n.multimesh.custom_aabb})
 func overlaps_root(pos:Vector3,radius:float)->bool:
 	for f in tree_footprints:
 		if Vector2(pos.x-f.x,pos.z-f.z).length_squared()<pow(f.y+radius+.3,2):return true

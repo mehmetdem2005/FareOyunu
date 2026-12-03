@@ -1,1 +1,1 @@
-V5.4 — kaya ve fare fiziksel yüzey düzeltmesi. Boyama V2 + Toplu Hata Düzeltmesi kurulu proje köküne çıkart; dosyaları değiştir. V5.3.1 dahil önceki oyun scriptleri bu pakettedir. Görsel modeller, arazi ve ses dosyaları mevcut projeden kullanılır. SURFACE_POLICY_TR.md ve V54_VALIDATION_TR.md test kapsamını belirtir.
+V5.5 güncellemesi. Tam V5.4 projesinin project.godot dosyası bulunan klasörüne çıkar ve değiştir. V55_POLICY_TR.md kapsamı açıklar. Kaynak commit/CI doğrulaması ve gerçek bitki varlıkları pakette. Android performans ve Vulkan doğrulanmadı.

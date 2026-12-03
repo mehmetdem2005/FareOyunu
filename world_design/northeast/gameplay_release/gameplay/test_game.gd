@@ -10,6 +10,7 @@ func run():
 	var drag=InputEventScreenDrag.new();drag.index=0;drag.position=ev.position+Vector2(0,-100);ui._input(drag)
 	assert(ui.stick.y<-.5)
 	ev.pressed=false;ui._input(ev);assert(ui.stick==Vector2.ZERO)
+	world.player.move_speed=5.0;world.player.run_speed=10.0 # deliberate physics stress speed
 	var p=world.player.global_position
 	world.player.touch.stick=Vector2(0,-1)
 	for i in range(90):await physics_frame

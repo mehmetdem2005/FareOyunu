@@ -5,6 +5,7 @@ func run():
 	var w=load("res://gameplay/Survival.tscn").instantiate();root.add_child(w)
 	for i in range(30):await physics_frame
 	var p=w.player;var data=w.terrain.data
+	p.move_speed=5.0;p.run_speed=10.0 # deliberate physics stress speed
 	assert(w.tree_count==400 and w.rock_count==932 and w.grounded_tree_groups==359)
 	var roots:int=0;var max_root_top:=0.0;var min_root_bottom:=0.0
 	for g in w.groups:

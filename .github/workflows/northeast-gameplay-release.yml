@@ -8,6 +8,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   verify:
     runs-on: ubuntu-24.04
@@ -17,17 +18,17 @@ jobs:
       - name: Verify source manifest and indentation
         run: |
           cd world_design/northeast/gameplay_release
-          sha256sum -c V54_CHANGED_SHA256SUMS
+          sha256sum -c V55_CHANGED_SHA256SUMS
           find gameplay -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
           python3 - <<'PY'
           import pathlib,re
           scripts=sorted(pathlib.Path('gameplay').glob('*.gd'))
-          assert len(scripts)==24
+          assert len(scripts)==34
           for p in scripts:
               for i,line in enumerate(p.read_text().splitlines(),1):
                   prefix=re.match(r'^[ \t]*',line).group()
                   assert ' ' not in prefix, f'{p}:{i}: space or mixed indentation'
-          print('TAB_ONLY_PASS 24 scripts')
+          print('TAB_ONLY_PASS 34 scripts')
           PY
       - name: Install exact Godot 4.8 RC1 and construct clean parser fixture
         run: |
@@ -55,7 +56,7 @@ jobs:
             if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' "$RUNNER_TEMP/check.log"; then exit 1; fi
             echo "PARSE_PASS $f"
           done
-          echo '24/24 real Godot parser checks passed. Fixture does not contain the full island assets.'
+          echo '34/34 real Godot parser checks passed. Fixture does not contain the full island assets.'
       - name: Run independent control policy tests
         run: |
           cd "$RUNNER_TEMP/fixture"
@@ -85,16 +86,47 @@ jobs:
           grep -F CONTACT_GEOMETRY_PASS "$RUNNER_TEMP/contact.log"
           grep -F 'ROCK_SIDE_PASS variants=6' "$RUNNER_TEMP/contact.log"
           if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' "$RUNNER_TEMP/contact.log"; then exit 1; fi
+      - name: Download pinned original source assets and verify all model dependencies
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 47188142978 --repo "${{ github.repository }}" --name NE-V55-original-plant-models --dir "$RUNNER_TEMP/source_assets"
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'source_assets'
+          sources=json.loads(pathlib.Path('world_design/northeast/gameplay_release/V55_PLANT_SOURCES.json').read_text())
+          assert len(sources)==4
+          count=0
+          for slug,item in sources.items():
+              e=item['gltf']
+              for name,meta in [(slug+'_1k.gltf',e),*e['include'].items()]:
+                  raw=(root/slug/name).read_bytes()
+                  assert len(raw)==meta['size'] and hashlib.md5(raw).hexdigest()==meta['md5'],name
+                  count+=1
+          print('SOURCE_PLANTS_PASS',count,'original files')
+          PY
+          mkdir -p "$RUNNER_TEMP/fixture/gameplay/assets"
+          cp "$RUNNER_TEMP/source_assets/mouse_r39_corrected.glb" "$RUNNER_TEMP/fixture/gameplay/assets/"
+      - name: Test gait against the real R39 skeleton and visibility policy
+        run: |
+          cd "$RUNNER_TEMP/fixture"
+          for pair in 'test_gait_calibration GAIT_CALIBRATION_PASS' 'test_v55_policy V55_POLICY_PASS'; do
+            read -r script marker <<< "$pair"
+            timeout 45 "$RUNNER_TEMP/godot" --headless --path . --script "gameplay/$script.gd" > "$RUNNER_TEMP/v55.log" 2>&1
+            cat "$RUNNER_TEMP/v55.log"
+            grep -F "$marker" "$RUNNER_TEMP/v55.log"
+            if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' "$RUNNER_TEMP/v55.log"; then exit 1; fi
+          done
       - name: Package verified script overlay
         run: |
           mkdir -p "$RUNNER_TEMP/release"
           cp -a world_design/northeast/gameplay_release/gameplay "$RUNNER_TEMP/release/"
-          cp world_design/northeast/gameplay_release/{SHA256SUMS,KURULUM_TR.txt,CONTROL_POLICY_TR.md,PHYSICS_POLICY_TR.md,V54_CHANGED_SHA256SUMS,SURFACE_POLICY_TR.md,V54_VALIDATION_TR.md} "$RUNNER_TEMP/release/"
+          cp world_design/northeast/gameplay_release/{SHA256SUMS,KURULUM_TR.txt,CONTROL_POLICY_TR.md,PHYSICS_POLICY_TR.md,SURFACE_POLICY_TR.md,V55_CHANGED_SHA256SUMS,V55_ASSET_SHA256SUMS,V55_PLANT_SOURCES.json,V55_POLICY_TR.md} "$RUNNER_TEMP/release/"
           printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/release/GITHUB_COMMIT.txt"
           cd "$RUNNER_TEMP/release"
           sha256sum -c SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: Northeast-V5-4-Contact
+          name: Northeast-V5-5-Source-Verified
           path: ${{ runner.temp }}/release/
           if-no-files-found: error
