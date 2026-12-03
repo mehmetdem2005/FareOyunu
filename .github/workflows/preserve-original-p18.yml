@@ -1,0 +1,107 @@
+name: Preserve original P18 archive and files
+on:
+  push:
+    branches: [reference/p18-60fps]
+    paths:
+      - 'P18-original.part*'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: p18-reference-restore
+  cancel-in-progress: false
+jobs:
+  preserve:
+    if: github.ref == 'refs/heads/reference/p18-60fps'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify original archive and extract exact project files
+        id: restore
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib, os, pathlib, stat, zipfile
+          digest = '9ab7f32d8d732358b56406be343edeca546af3c9d72bc46ac3d3098abd9438b8'
+          parts = [pathlib.Path(f'P18-original.part{i:02d}') for i in range(1,5)]
+          hashes = ['94b7ad52a38a9c62c2bc9b68a24ea5df265595a2dfd63b2a8141c956e5588086',
+                    '954c5aa0166537fd9347b4045a871bf5232af52c80877d45d7409dd963f3aded',
+                    '6ca96eac7b1c6cc722651c7d21c7b0e074ec6441de050bad6e31b7bcbd65d438',
+                    '0e1646de35f725f8715b6051b331f802ee2919a60d18f6e8d3933631d59e2513']
+          archive = pathlib.Path('P18_archive/Terrain3D-P18-FPS-Oncelikli.zip')
+          dest = pathlib.Path('P18_verified')
+          def sha(data): return hashlib.sha256(data).hexdigest()
+          if not all(p.is_file() for p in parts):
+              assert not any(p.exists() for p in parts) or not archive.exists(), 'Partial upload after preservation'
+              if archive.is_file():
+                  assert sha(archive.read_bytes()) == digest
+                  print('Original archive already stored; no overwrite')
+              else:
+                  print('Awaiting all four parts; no changes made')
+              with open(os.environ['GITHUB_OUTPUT'],'a') as f: f.write('ready=false\n')
+              raise SystemExit(0)
+          data = []
+          for p,h in zip(parts,hashes):
+              blob = p.read_bytes()
+              assert sha(blob) == h, f'Part hash mismatch: {p}'
+              data.append(blob)
+          original = b''.join(data)
+          assert len(original) == 95478613 and sha(original) == digest, 'Original archive hash mismatch'
+          archive.parent.mkdir(exist_ok=True)
+          if archive.exists(): assert archive.read_bytes() == original
+          else: archive.write_bytes(original)
+          with zipfile.ZipFile(archive) as z:
+              assert len(z.infolist()) == 617 and z.testzip() is None
+              expected = {}
+              for member in z.infolist():
+                  name = member.filename
+                  rel = pathlib.PurePosixPath(name)
+                  assert not rel.is_absolute() and '..' not in rel.parts and '.git' not in rel.parts
+                  assert not stat.S_ISLNK(member.external_attr >> 16)
+                  if member.is_dir(): continue
+                  assert name not in expected
+                  expected[name] = sha(z.read(member))
+              assert len(expected) == 594
+              if dest.exists():
+                  existing = {f.relative_to(dest).as_posix(): sha(f.read_bytes()) for f in dest.rglob('*') if f.is_file()}
+                  assert existing == expected, 'Existing reference differs; refusing to overwrite'
+              else:
+                  for member in z.infolist():
+                      target = dest / member.filename
+                      if member.is_dir(): target.mkdir(parents=True,exist_ok=True)
+                      else:
+                          target.parent.mkdir(parents=True,exist_ok=True)
+                          target.write_bytes(z.read(member))
+                          if member.external_attr >> 16 & 0o111: target.chmod(0o755)
+              actual = {f.relative_to(dest).as_posix(): sha(f.read_bytes()) for f in dest.rglob('*') if f.is_file()}
+              assert actual == expected
+          pathlib.Path('P18_RESTORED.md').write_text('# P18 — verified original reference\nOriginal ZIP SHA-256: '+digest+'\n594/594 file contents verified. Open P18_verified/project.godot.\nOriginal device result: 59.8556 FPS (not a new CI performance result).\n')
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f: f.write('ready=true\n')
+          print('Exact original ZIP and 594/594 extracted files verified')
+          PY
+      - name: Commit and verify Git blobs before push
+        if: steps.restore.outputs.ready == 'true'
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config core.autocrlf false
+          mkdir -p .git/info
+          printf '\nP18_verified/** -text -filter -ident -working-tree-encoding\nP18_archive/** -text -filter -ident -working-tree-encoding\n' >> .git/info/attributes
+          git add -f P18_verified P18_archive/Terrain3D-P18-FPS-Oncelikli.zip P18_RESTORED.md
+          git rm -- P18-original.part01 P18-original.part02 P18-original.part03 P18-original.part04
+          git commit -m "Preserve original P18 archive and all 594 exact project files"
+          python3 - <<'PY'
+          import hashlib, subprocess, zipfile
+          path='P18_archive/Terrain3D-P18-FPS-Oncelikli.zip'
+          archive=subprocess.check_output(['git','show','HEAD:'+path])
+          assert hashlib.sha256(archive).hexdigest()=='9ab7f32d8d732358b56406be343edeca546af3c9d72bc46ac3d3098abd9438b8'
+          with zipfile.ZipFile(path) as z:
+              names={m.filename for m in z.infolist() if not m.is_dir()}
+              tracked=subprocess.check_output(['git','ls-tree','-r','--name-only','-z','HEAD','P18_verified']).decode().rstrip('\0').split('\0')
+              assert set(tracked)=={'P18_verified/'+name for name in names}
+              for name in sorted(names):
+                  assert subprocess.check_output(['git','show','HEAD:P18_verified/'+name])==z.read(name),name
+          print('Git archive and 594/594 committed blobs match original bytes')
+          PY
+          git push origin HEAD:reference/p18-60fps
