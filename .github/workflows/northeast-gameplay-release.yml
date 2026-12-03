@@ -17,16 +17,17 @@ jobs:
       - name: Verify source manifest and indentation
         run: |
           cd world_design/northeast/gameplay_release
+          sha256sum -c V54_CHANGED_SHA256SUMS
           find gameplay -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
           python3 - <<'PY'
           import pathlib,re
           scripts=sorted(pathlib.Path('gameplay').glob('*.gd'))
-          assert len(scripts)==19
+          assert len(scripts)==24
           for p in scripts:
               for i,line in enumerate(p.read_text().splitlines(),1):
                   prefix=re.match(r'^[ \t]*',line).group()
                   assert ' ' not in prefix, f'{p}:{i}: space or mixed indentation'
-          print('TAB_ONLY_PASS 19 scripts')
+          print('TAB_ONLY_PASS 24 scripts')
           PY
       - name: Install exact Godot 4.8 RC1 and construct clean parser fixture
         run: |
@@ -54,7 +55,7 @@ jobs:
             if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' "$RUNNER_TEMP/check.log"; then exit 1; fi
             echo "PARSE_PASS $f"
           done
-          echo '19/19 real Godot parser checks passed. Fixture does not contain the full island assets.'
+          echo '24/24 real Godot parser checks passed. Fixture does not contain the full island assets.'
       - name: Run independent control policy tests
         run: |
           cd "$RUNNER_TEMP/fixture"
@@ -76,16 +77,24 @@ jobs:
           cat "$RUNNER_TEMP/watch.log"
           grep -F GPU_WATCH_PASS "$RUNNER_TEMP/watch.log"
           if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' "$RUNNER_TEMP/watch.log"; then exit 1; fi
+      - name: Validate exact rock triangles and real surface contact
+        run: |
+          cd "$RUNNER_TEMP/fixture"
+          timeout 45 "$RUNNER_TEMP/godot" --headless --fixed-fps 60 --path . --script gameplay/test_contact_geometry.gd > "$RUNNER_TEMP/contact.log" 2>&1
+          cat "$RUNNER_TEMP/contact.log"
+          grep -F CONTACT_GEOMETRY_PASS "$RUNNER_TEMP/contact.log"
+          grep -F 'ROCK_SIDE_PASS variants=6' "$RUNNER_TEMP/contact.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' "$RUNNER_TEMP/contact.log"; then exit 1; fi
       - name: Package verified script overlay
         run: |
           mkdir -p "$RUNNER_TEMP/release"
           cp -a world_design/northeast/gameplay_release/gameplay "$RUNNER_TEMP/release/"
-          cp world_design/northeast/gameplay_release/{SHA256SUMS,KURULUM_TR.txt,CONTROL_POLICY_TR.md,PHYSICS_POLICY_TR.md} "$RUNNER_TEMP/release/"
+          cp world_design/northeast/gameplay_release/{SHA256SUMS,KURULUM_TR.txt,CONTROL_POLICY_TR.md,PHYSICS_POLICY_TR.md,V54_CHANGED_SHA256SUMS,SURFACE_POLICY_TR.md,V54_VALIDATION_TR.md} "$RUNNER_TEMP/release/"
           printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/release/GITHUB_COMMIT.txt"
           cd "$RUNNER_TEMP/release"
           sha256sum -c SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: Northeast-V5-3-1-Vulkan-Watch
+          name: Northeast-V5-4-Contact
           path: ${{ runner.temp }}/release/
           if-no-files-found: error

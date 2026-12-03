@@ -2,6 +2,8 @@ extends CharacterBody3D
 const POSE=preload("res://gameplay/slope_pose.gd")
 const CONTROL=preload("res://gameplay/control_policy.gd")
 const MOTOR=preload("res://gameplay/mouse_physics.gd")
+const CONTACT=preload("res://gameplay/surface_contact.gd")
+var contact=CONTACT.new()
 var motor=MOTOR.new()
 @export_range(1.0,100.0,.1) var gravity_strength:float=18.0
 @export_range(.1,2.0,.01) var jump_height:float=.45
@@ -54,7 +56,8 @@ func _ready():
 	motor.configure(self)
 	motor.gravity=gravity_strength;motor.jump_height=jump_height;motor.mass_kg=mouse_mass_kg
 	collision_layer=2;collision_mask=1
-	var col=CollisionShape3D.new();var cap=CapsuleShape3D.new();cap.radius=.22;cap.height=.58;col.shape=cap;col.position.y=.32;add_child(col)
+	var col=CollisionShape3D.new();var cap=CapsuleShape3D.new();cap.radius=.36;cap.height=.72;col.shape=cap;col.position.y=.36;add_child(col)
+	contact.configure(get_rid())
 	model=Node3D.new();add_child(model)
 	var doc=GLTFDocument.new();var state=GLTFState.new()
 	if doc.append_from_file("res://gameplay/assets/mouse_r39_corrected.glb",state)!=OK:
@@ -74,6 +77,7 @@ func _ready():
 			var idx:int=rig.find_bone(name)
 			if idx>=0:paw_indices.append(idx)
 	if animation:
+		animation.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 		animation.play("MouseRig");animation.seek(0.0,true);animation.pause()
 	print("MOUSE_MODEL original R39 bones=",rig.get_bone_count() if rig else 0," animation=",animation!=null," paws=",paw_indices.size())
 	audio_step=AudioStreamPlayer.new();audio_step.max_polyphony=2;audio_step.bus=&"Foley";add_child(audio_step)
@@ -127,12 +131,19 @@ func _physics_process(dt):
 		global_position=spawn;velocity=Vector3.ZERO;camera_ready=false;last_cam=Vector3.ZERO;visual_lift=0.0;motor.reset();step_position_valid=false
 	if mag>0.0:heading=POSE.horizontal(dir)
 	var n:Vector3=get_floor_normal() if is_on_floor() else pose_up.slerp(Vector3.UP,minf(dt*2,1.0))
-	pose_up=pose_up.slerp(n,1.0-exp(-dt*16.0)).normalized()
-	model.basis=POSE.smooth_frame(model.basis,POSE.frame(heading,pose_up),18.0,dt)
+	if is_on_floor():
+		n=contact.support_normal(get_world_3d().direct_space_state,global_position,heading,n)
+		# Ground tilt tracks the actual local plane without delayed sinking. Yaw stays smooth.
+		pose_up=n
+	else:
+		pose_up=pose_up.slerp(n,1.0-exp(-dt*16.0)).normalized()
+	var smooth_heading:Vector3=-POSE.smooth_frame(model.basis,POSE.frame(heading,pose_up),18.0,dt).z
+	model.basis=POSE.frame(smooth_heading,pose_up)
 	if animation:
 		if mag>.1 and is_on_floor():
 			if not animation.is_playing():animation.play("MouseRig",.08)
 			animation.speed_scale=(1.45 if run else .80)*clampf(mag,.25,1.0)
+			animation.advance(dt)
 		elif animation.is_playing():
 			animation.seek(0.0,true);animation.pause()
 	update_footsteps(run,mag)
@@ -140,7 +151,7 @@ func _physics_process(dt):
 	if (touch.attack or Input.is_physical_key_pressed(KEY_F)) and attack_cooldown<=0:
 		attack_cooldown=.48;attack_left=.18;audio_bite.play();bite()
 	touch.attack=false
-	var lunge:Vector3=-model.basis.z*sin(attack_left/.18*PI)*.13
+	var lunge:Vector3=Vector3.ZERO # Attack does not translate the mesh through a solid obstacle.
 	model.position=lunge
 	if is_on_floor():
 		var lift:float=paw_correction()
@@ -153,38 +164,32 @@ func _physics_process(dt):
 	update_camera(dt,n)
 func apply_external_impulse(impulse_ns:Vector3):
 	motor.impulse(impulse_ns)
-func paw_correction()->float:
-	if not rig or paw_indices.size()!=4:
-		return 0.0
+func paw_points()->PackedVector3Array:
+	var points:=PackedVector3Array()
+	if not rig or paw_indices.size()!=4:return points
 	rig.force_update_all_bone_transforms()
-	var required:float=-INF
 	for i in range(paw_indices.size()):
 		var bone:Transform3D=rig.global_transform*rig.get_bone_global_pose(paw_indices[i])
 		var length:float=.065 if i<2 else .035
 		for t in [0.0,length]:
-			var p:Vector3=bone.origin+bone.basis.y*float(t)-model.basis.y*.009
-			var h:float=terrain.data.get_height(p)
-			if is_finite(h):required=maxf(required,CONTROL.signed_contact(h,p.y))
-	# Belly protection uses the actual model's body interior, not a flat 9-point plane.
-	for x in [-.10,.10]:
-		for z in [-.18,.12]:
-			var p:Vector3=model.global_transform*Vector3(x,.075,z)
-			var h:float=terrain.data.get_height(p)
-			if is_finite(h):required=maxf(required,h-p.y)
-	if not is_finite(required):return 0.0
-	return clampf(required,-.45,.35)
+			points.append(bone.origin+bone.basis.y*float(t)-model.basis.y*.009)
+	return points
+func body_points()->PackedVector3Array:
+	# Lower envelope of the R39 torso, head and rump, not its whiskers or tail.
+	var points:=PackedVector3Array()
+	for local in [Vector3(0,.075,-.37),Vector3(-.12,.095,-.22),Vector3(.12,.095,-.22),Vector3(-.15,.075,.02),Vector3(.15,.075,.02),Vector3(0,.065,.19)]:
+		points.append(model.global_transform*local)
+	return points
+func paw_correction()->float:
+	var points:=paw_points();points.append_array(body_points())
+	return contact.correction(get_world_3d().direct_space_state,points,global_position.y)
 func measured_paw_gap()->float:
-	if not rig or paw_indices.size()!=4:return INF
-	rig.force_update_all_bone_transforms()
-	var lowest:float=INF
-	for i in range(paw_indices.size()):
-		var bone:Transform3D=rig.global_transform*rig.get_bone_global_pose(paw_indices[i])
-		for t in [0.0,.065 if i<2 else .035]:
-			var p:Vector3=bone.origin+bone.basis.y*float(t)-model.basis.y*.009
-			var h:float=terrain.data.get_height(p)
-			if is_finite(h):lowest=minf(lowest,p.y-h)
-	return lowest
+	return contact.minimum_gap(get_world_3d().direct_space_state,paw_points(),global_position.y)
+func measured_body_gap()->float:
+	return contact.minimum_gap(get_world_3d().direct_space_state,body_points(),global_position.y)
 func surface_at(p:Vector3)->String:
+	var hit:Dictionary=contact.sample(get_world_3d().direct_space_state,p,p.y)
+	if not hit.is_empty() and hit.collider is StaticBody3D and hit.collider.get_meta("surface_kind","")=="rock":return "stone"
 	var ids:Vector3=terrain.data.get_texture_id(p)
 	var id:int=int(ids.y if ids.z>0.5 else ids.x) if not is_nan(ids.x) and not is_nan(ids.y) else 8
 	return STEP_SURFACES[id] if id>=0 and id<STEP_SURFACES.size() else "dirt"

@@ -4,6 +4,11 @@ const TOUCH=preload("res://gameplay/touch.gd")
 const TARGET=preload("res://gameplay/target.gd")
 const ROCK_SHADER=preload("res://gameplay/rock.gdshader")
 const GROUNDING=preload("res://gameplay/tree_grounding.gd")
+const ROCK_GEOMETRY=preload("res://gameplay/rock_geometry.gd")
+var rock_colliders:Array[StaticBody3D]=[]
+var rock_transforms:Array[Transform3D]=[]
+var rock_variants:Array[int]=[]
+var rock_meshes:Array[Mesh]=[]
 const GPU_WATCH=preload("res://gameplay/gpu_watch.gd")
 var tree_footprints:Array[Vector3]=[]
 var grounded_tree_groups:int=0
@@ -98,7 +103,11 @@ func build_scatter():
 	var fitted_variants:Dictionary={}
 	for k in variants:fitted_variants[k]=GROUNDING.tree_mesh(variants[k])
 	var rocks:Array[Mesh]=[]
-	for i in range(6):rocks.append(make_rock(i))
+	var rock_shapes:Array[ConcavePolygonShape3D]=[]
+	for i in range(6):
+		var mesh:Mesh=make_rock(i)
+		rocks.append(mesh);rock_shapes.append(ROCK_GEOMETRY.collision_for(mesh))
+	rock_meshes=rocks
 	var data:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://gameplay/assets/scatter.json"));var tree_groups={};var rock_groups={}
 	assert(int(data.seed)==SCATTER_SEED)
 	# World geometry is immutable; stable IDs/seed permit later delta persistence.
@@ -110,7 +119,7 @@ func build_scatter():
 		tree_footprints.append(Vector3(pos.x,radius,pos.z))
 		if not tree_groups.has(key):tree_groups[key]=[]
 		tree_groups[key].append(tx);tree_count+=1
-		add_collider(pos+Vector3.UP*scale_factor*1.17,scale_factor*.22,scale_factor*2.7,true)
+		add_trunk_collider(pos+Vector3.UP*scale_factor*1.17,scale_factor*.22,scale_factor*2.7)
 	for a in data.rocks:
 		var pos:=Vector3(a[0],0,a[2]);var scale_factor:float=a[4];var mesh:Mesh=rocks[int(a[3])]
 		var rock_radius:float=maxf(mesh.get_aabb().size.x,mesh.get_aabb().size.z)*.5*scale_factor
@@ -136,7 +145,8 @@ func build_scatter():
 		var key:=Vector3i(floori(pos.x/64),floori(pos.z/64),int(a[3]));var basis:=Basis(Vector3.UP,a[5]).scaled(Vector3.ONE*scale_factor);var tx:=Transform3D(basis,pos)
 		if not rock_groups.has(key):rock_groups[key]=[]
 		rock_groups[key].append(tx);rock_count+=1
-		if scale_factor>.85:add_collider(pos,scale_factor*.65,scale_factor*.7,false)
+		rock_colliders.append(ROCK_GEOMETRY.add_instance(self,rock_shapes[int(a[3])],tx))
+		rock_transforms.append(tx);rock_variants.append(int(a[3]))
 	for key in tree_groups:
 		var center:=Vector3(key.x*64+32,0,key.y*64+32)
 		var near=multi(fitted_variants["Pine_%d_LOD0"%key.z],tree_groups[key]);var far=multi(fitted_variants["Pine_%d_LOD1"%key.z],tree_groups[key])
@@ -149,24 +159,10 @@ func overlaps_root(pos:Vector3,radius:float)->bool:
 	for f in tree_footprints:
 		if Vector2(pos.x-f.x,pos.z-f.z).length_squared()<pow(f.y+radius+.3,2):return true
 	return false
-func add_collider(pos:Vector3,radius:float,height:float,trunk:bool):
-	var b=StaticBody3D.new();b.collision_layer=1;b.collision_mask=0;add_child(b);b.position=pos
-	var c=CollisionShape3D.new()
-	if trunk:
-		var s=CylinderShape3D.new();s.radius=radius;s.height=height;c.shape=s
-	else:
-		var s=SphereShape3D.new();s.radius=radius;c.shape=s;c.scale=Vector3(1,.75,1)
-	b.add_child(c)
+func add_trunk_collider(pos:Vector3,radius:float,height:float):
+	var b:=StaticBody3D.new();b.collision_layer=1;b.collision_mask=0;add_child(b);b.position=pos
+	var c:=CollisionShape3D.new();var s:=CylinderShape3D.new();s.radius=radius;s.height=height;c.shape=s;b.add_child(c)
 func make_rock(seed:int)->Mesh:
-	var rng=RandomNumberGenerator.new();rng.seed=940723+seed*713
-	var n=FastNoiseLite.new();n.seed=940723+seed*23;n.frequency=1.8
-	var m=SphereMesh.new();m.radial_segments=13;m.rings=7;m.radius=.8;m.height=1.3
-	var arrays=m.get_mesh_arrays();var verts:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX];var uv:PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV];var indices:PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
-	var stretch=Vector3(rng.randf_range(.8,1.4),rng.randf_range(.58,.98),rng.randf_range(.8,1.3))
-	for i in range(verts.size()):
-		var v=verts[i];var w=1.0+n.get_noise_3dv(v*2.1)*.42;v=v*w*stretch;v.y+=.14*sin(v.x*3+seed);verts[i]=v
-	arrays[Mesh.ARRAY_VERTEX]=verts;arrays[Mesh.ARRAY_NORMAL]=null;arrays[Mesh.ARRAY_TANGENT]=null
-	var base=ArrayMesh.new();base.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-	var st=SurfaceTool.new();st.create_from(base,0);st.generate_normals();st.generate_tangents();var rock=st.commit()
+	var rock: ArrayMesh=ROCK_GEOMETRY.make(seed)
 	var mat=ShaderMaterial.new();mat.shader=ROCK_SHADER;var names=["04_rock_face_03","19_rock_face","20_cliff_side","21_aerial_rocks_02","23_mossy_rock","03_rock_ground"];var prefix="res://northeast/paint/runtime/"+names[seed]
 	mat.set_shader_parameter("color_ao",load(prefix+"_albedo.res"));mat.set_shader_parameter("normal_rough",load(prefix+"_normal.res"));rock.surface_set_material(0,mat);return rock
