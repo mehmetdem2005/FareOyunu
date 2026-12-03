@@ -1,0 +1,34 @@
+name: Northeast V5.5 asset acquisition
+on:
+  push:
+    branches: [world/p18-four-islands]
+    paths: ['.github/workflows/northeast-v55-assets.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  acquire:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Acquire original models and mouse rig
+        run: |
+          mkdir -p out
+          curl -fLsS --retry 3 'https://raw.githubusercontent.com/mehmetdem2005/Fare/game/godot-mobile-mouse-valley-clean/assets/mouse/mouse_r39_corrected.glb' -o out/mouse_r39_corrected.glb
+          python - <<'PY'
+          import urllib.request,json,pathlib
+          root=pathlib.Path('out')
+          for slug in ['grass_medium_01','grass_medium_02','shrub_03','shrub_sorrel_01']:
+              data=json.load(urllib.request.urlopen('https://api.polyhaven.com/files/'+slug,timeout=30))
+              (root/(slug+'_api.json')).write_text(json.dumps(data,indent=2))
+              print(slug,list(data.keys()))
+              for k in data:
+                  if 'gltf' in k.lower(): print(k,str(data[k].get('1k',{}))[:2500])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NE-V55-source-metadata
+          path: out/
