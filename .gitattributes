@@ -1,0 +1,3 @@
+P18_verified/** -text -filter -ident -working-tree-encoding
+P18_archive/** -text -filter -ident -working-tree-encoding
+P18-original.part* -text -filter -ident -working-tree-encoding
