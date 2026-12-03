@@ -23,6 +23,9 @@ var rock_transforms:Array[Transform3D]=[]
 var rock_variants:Array[int]=[]
 var rock_meshes:Array[Mesh]=[]
 const GPU_WATCH=preload("res://gameplay/gpu_watch.gd")
+const PBR_MODE=preload("res://gameplay/pbr_mode.gd")
+var pbr_mode=PBR_MODE.new()
+var gpu_watch:Node
 var tree_footprints:Array[Vector3]=[]
 var grounded_tree_groups:int=0
 var relocated_rocks:int=0
@@ -81,9 +84,23 @@ func _ready():
 	nature_birds=recorded_loop("birds",18,&"Nature")
 	music=recorded_loop("ambient_music",-10,&"Music")
 	refresh_lod()
-	var watch=GPU_WATCH.new();add_child(watch);watch.start(player)
+	pbr_mode.terrain_material=terrain.material
+	pbr_mode.register_tree(self)
+	for mesh in vegetation.near_meshes+vegetation.far_meshes:pbr_mode.register_mesh(mesh)
+	for parts in quality_parts.values():
+		for mesh in parts:pbr_mode.register_mesh(mesh)
+	for mesh in quality_mids.values():pbr_mode.register_mesh(mesh)
+	for g:Dictionary in groups:
+		if g.has("base_source"):pbr_mode.register_mesh(g.base_source)
+	ui.pbr_changed.connect(set_pbr_enabled)
+	gpu_watch=GPU_WATCH.new();add_child(gpu_watch);gpu_watch.start(player)
+	print("PBR_AB_READY materials=",pbr_mode.materials.size())
 	print("GROUNDED_TREE_GROUPS ",grounded_tree_groups," relocated_rocks=",relocated_rocks)
 	print("GAME_READY trees=",tree_count," rocks=",rock_count," chunks=",groups.size()," spawn=",spawn," full_collision=",terrain.collision_mode)
+func set_pbr_enabled(value:bool):
+	pbr_mode.set_enabled(value)
+	if is_instance_valid(gpu_watch):gpu_watch.set_pbr_mode(value)
+	print("PBR_AB_MODE ", "PBR" if value else "ALBEDO")
 func recorded_loop(filename:String,db:float,bus:StringName)->AudioStreamPlayer:
 	var a=AudioStreamPlayer.new();a.bus=bus;a.volume_db=db;add_child(a)
 	var st=AudioStreamOggVorbis.load_from_file(RECORDED+filename+".ogg")

@@ -1,0 +1,1 @@
+V5.8 PBR A/B: PBR açık başlar. Üst ortadaki düğme normal/roughness/AO ve specular hesaplamalarını kapatır; albedo, alpha, güneş, çözünürlük, fizik ve LOD aynı. Kaynak doku belleği korunur; bu test VRAM boşaltma değildir. GPU_WATCH kayıtları PBR durumunu içerir. Vulkan ve 26000 uyarının sebebi henüz doğrulanmadı.

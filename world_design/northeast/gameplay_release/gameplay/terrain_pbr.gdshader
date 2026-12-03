@@ -325,6 +325,7 @@ uniform float ao_preview_strength : hint_range(0.0, 0.5) = 0.24;
 // Continuous world-space phase; no tile edge resets and no time-dependent noise.
 uniform float near_mip_bias : hint_range(-0.6, 0.0) = -0.35;
 uniform bool rock_triplanar = true;
+uniform bool pbr_enabled = true;
 bool is_rock_face(int id) {
     return id==4 || id==6 || id==19 || id==20 || id==21 || id==23 || id==24;
 }
@@ -347,6 +348,7 @@ Surface sample_plane(int id, vec2 p, vec2 dx, vec2 dy, vec3 world_dx, vec3 world
     vec2 gx=(plane_uv(id,p+dx,rock)-uv)*sharp;
     vec2 gy=(plane_uv(id,p+dy,rock)-uv)*sharp;
     vec4 alb=textureGrad(_texture_array_albedo,vec3(uv,float(id)),gx,gy);
+    if(!pbr_enabled){return Surface(alb.rgb*_texture_color_array[id].rgb,vec3(0.0),1.0,1.0);}
     vec4 nr=textureGrad(_texture_array_normal,vec3(uv,float(id)),gx,gy);
     vec3 n=normalize(v_normal);
     float det=gx.x*gy.y-gx.y*gy.x;
@@ -361,7 +363,7 @@ Surface sample_plane(int id, vec2 p, vec2 dx, vec2 dy, vec3 world_dx, vec3 world
 Surface sample_distant(int id, vec3 p, vec3 dx, vec3 dy) {
     vec2 uv=plane_uv(id,p.xz,is_rock_face(id));
     vec4 alb=textureGrad(_texture_array_albedo,vec3(uv,float(id)),dx.xz*_texture_uv_scale_array[id],dy.xz*_texture_uv_scale_array[id]);
-    return Surface(alb.rgb*_texture_color_array[id].rgb,vec3(0.0),.9,mix(1.0,alb.a,_texture_ao_strength_array[id]));
+    return Surface(alb.rgb*_texture_color_array[id].rgb,vec3(0.0),pbr_enabled?.9:1.0,pbr_enabled?mix(1.0,alb.a,_texture_ao_strength_array[id]):1.0);
 }
 Surface sample_detailed(int id, vec3 p, vec3 dx, vec3 dy) {
     bool rock=is_rock_face(id);
@@ -428,6 +430,6 @@ void fragment() {
     ROUGHNESS=surf.rough;
     AO=surf.ao;
     AO_LIGHT_AFFECT=.35;
-    SPECULAR=.28;
+    SPECULAR=pbr_enabled?.28:0.0;
     METALLIC=0.0;
 }

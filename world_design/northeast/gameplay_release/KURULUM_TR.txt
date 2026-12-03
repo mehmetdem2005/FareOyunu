@@ -1,1 +1,1 @@
-V5.7 — V5.6 kurulu project.godot klasörüne çıkar ve dosyaların değiştirilmesini onayla. Yeni ağaç kaynakları gameplay/assets/tree_quality/ klasöründe. Önceki kaynak modelleri, fizik, PBR, animasyon ve tüm yerleşimler korunur.
+V5.8: V5.7 üzerine proje köküne çıkar. PBR A/B düğmesi ve GPU_WATCH. Tam varlıklar önceki sürümden gereklidir.
