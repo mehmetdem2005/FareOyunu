@@ -4,6 +4,7 @@ const TOUCH=preload("res://gameplay/touch.gd")
 const TARGET=preload("res://gameplay/target.gd")
 const ROCK_SHADER=preload("res://gameplay/rock.gdshader")
 const GROUNDING=preload("res://gameplay/tree_grounding.gd")
+const GPU_WATCH=preload("res://gameplay/gpu_watch.gd")
 var tree_footprints:Array[Vector3]=[]
 var grounded_tree_groups:int=0
 var relocated_rocks:int=0
@@ -55,6 +56,7 @@ func _ready():
 	nature_birds=recorded_loop("birds",18,&"Nature")
 	music=recorded_loop("ambient_music",-10,&"Music")
 	refresh_lod()
+	var watch=GPU_WATCH.new();add_child(watch);watch.start(player)
 	print("GROUNDED_TREE_GROUPS ",grounded_tree_groups," relocated_rocks=",relocated_rocks)
 	print("GAME_READY trees=",tree_count," rocks=",rock_count," chunks=",groups.size()," spawn=",spawn," full_collision=",terrain.collision_mode)
 func recorded_loop(filename:String,db:float,bus:StringName)->AudioStreamPlayer:

@@ -21,12 +21,12 @@ jobs:
           python3 - <<'PY'
           import pathlib,re
           scripts=sorted(pathlib.Path('gameplay').glob('*.gd'))
-          assert len(scripts)==17
+          assert len(scripts)==19
           for p in scripts:
               for i,line in enumerate(p.read_text().splitlines(),1):
                   prefix=re.match(r'^[ \t]*',line).group()
                   assert ' ' not in prefix, f'{p}:{i}: space or mixed indentation'
-          print('TAB_ONLY_PASS 17 scripts')
+          print('TAB_ONLY_PASS 19 scripts')
           PY
       - name: Install exact Godot 4.8 RC1 and construct clean parser fixture
         run: |
@@ -54,7 +54,7 @@ jobs:
             if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' "$RUNNER_TEMP/check.log"; then exit 1; fi
             echo "PARSE_PASS $f"
           done
-          echo '17/17 real Godot parser checks passed. Fixture does not contain the full island assets.'
+          echo '19/19 real Godot parser checks passed. Fixture does not contain the full island assets.'
       - name: Run independent control policy tests
         run: |
           cd "$RUNNER_TEMP/fixture"
@@ -69,6 +69,13 @@ jobs:
           cat "$RUNNER_TEMP/physics.log"
           grep -F PHYSICS_MOTOR_PASS "$RUNNER_TEMP/physics.log"
           if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' "$RUNNER_TEMP/physics.log"; then exit 1; fi
+      - name: Verify persistent GPU diagnostic logger
+        run: |
+          cd "$RUNNER_TEMP/fixture"
+          timeout 30 "$RUNNER_TEMP/godot" --headless --path . --script gameplay/test_gpu_watch.gd > "$RUNNER_TEMP/watch.log" 2>&1
+          cat "$RUNNER_TEMP/watch.log"
+          grep -F GPU_WATCH_PASS "$RUNNER_TEMP/watch.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' "$RUNNER_TEMP/watch.log"; then exit 1; fi
       - name: Package verified script overlay
         run: |
           mkdir -p "$RUNNER_TEMP/release"
@@ -79,6 +86,6 @@ jobs:
           sha256sum -c SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: Northeast-V5-3-Physics
+          name: Northeast-V5-3-1-Vulkan-Watch
           path: ${{ runner.temp }}/release/
           if-no-files-found: error

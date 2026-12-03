@@ -1,0 +1,15 @@
+extends SceneTree
+const WATCH=preload("res://gameplay/gpu_watch.gd")
+func _initialize():call_deferred("run")
+func run():
+	var p:=CharacterBody3D.new();root.add_child(p)
+	p.position=Vector3(1,2,3);p.velocity=Vector3(4,-5,6)
+	var w=WATCH.new();root.add_child(w);w.start(p)
+	w._process(5.1)
+	var lines:=FileAccess.get_file_as_string(WATCH.LOG_PATH).strip_edges().split("\n")
+	assert(lines.size()==3)
+	var d:Dictionary=JSON.parse_string(lines[2])
+	assert(d.event=="interval" and d.pos==[1.0,2.0,3.0] and d.velocity==[4.0,-5.0,6.0])
+	assert(d.has("texture_bytes") and d.has("primitives") and d.has("draw_calls"))
+	print("GPU_WATCH_PASS persisted three rows; headless counters are not device measurements")
+	w.queue_free();p.queue_free();await process_frame;quit()
