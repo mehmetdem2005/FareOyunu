@@ -157,7 +157,7 @@ jobs:
           export GODOT_SILENCE_ROOT_WARNING=1
           export LIBGL_ALWAYS_SOFTWARE=1
           export VK_ICD_FILENAMES="$(find /usr/share/vulkan/icd.d -name 'lvp*json' | head -1)"
-          timeout 90 xvfb-run -a "$RUNNER_TEMP/godot" --path . --rendering-method mobile --rendering-driver vulkan --script gameplay/test_native_occlusion.gd > "$RUNNER_TEMP/native_occ.log" 2>&1 || { cat "$RUNNER_TEMP/native_occ.log"; exit 1; }
+          timeout 90 xvfb-run -a "$RUNNER_TEMP/godot" --path . --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --script gameplay/test_native_occlusion.gd > "$RUNNER_TEMP/native_occ.log" 2>&1 || { cat "$RUNNER_TEMP/native_occ.log"; exit 1; }
           cat "$RUNNER_TEMP/native_occ.log"
           grep -F NATIVE_OCCLUSION_PASS "$RUNNER_TEMP/native_occ.log"
           if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' "$RUNNER_TEMP/native_occ.log"; then exit 1; fi
