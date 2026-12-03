@@ -11,8 +11,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install imageio-ffmpeg
       - name: Download CC0 recordings and licensed music
         run: |
+          ffmpeg="$(python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')"
           mkdir -p raw out
           base=https://opengameart.org/sites/default/files
           curl -fL --retry 2 --max-time 100 "$base/Fantozzi-footsteps.7z" -o raw/steps.7z &
@@ -28,9 +33,9 @@ jobs:
           unzip -q raw/other.zip -d raw/other
           find raw/steps raw/other -type f
           cp -r raw/steps raw/other out/
-          for a in birds wind; do ffmpeg -v error -i "raw/$a.wav" -t 80 -ar 44100 -ac 2 -c:a libvorbis -q:a 5 "out/$a.ogg"; done
-          ffmpeg -v error -i raw/bite.ogg -ar 44100 -ac 1 -c:a pcm_s16le out/bite.wav
-          ffmpeg -v error -i raw/music.mp3 -ar 44100 -ac 2 -c:a libvorbis -q:a 5 out/ambient_music.ogg
+          for a in birds wind; do "$ffmpeg" -v error -i "raw/$a.wav" -t 80 -ar 44100 -ac 2 -c:a libvorbis -q:a 5 "out/$a.ogg"; done
+          "$ffmpeg" -v error -i raw/bite.ogg -ar 44100 -ac 1 -c:a pcm_s16le out/bite.wav
+          "$ffmpeg" -v error -i raw/music.mp3 -ar 44100 -ac 2 -c:a libvorbis -q:a 5 out/ambient_music.ogg
           ls -lh out
       - uses: actions/upload-artifact@v4
         if: always()
