@@ -21,6 +21,8 @@ const GPU_WATCH=preload("res://gameplay/gpu_watch.gd")
 const OCCLUSION=preload("res://gameplay/terrain_occlusion.gd")
 var terrain_occluder:OccluderInstance3D
 var occlusion_available:bool=false
+const TEXTURE_MODE=preload("res://gameplay/runtime_textures.gd")
+var texture_root:String=TEXTURE_MODE.RAW_ROOT
 const PBR_MODE=preload("res://gameplay/pbr_mode.gd")
 var pbr_mode=PBR_MODE.new()
 var gpu_watch:Node
@@ -55,7 +57,10 @@ func _ready():
 		if AudioServer.get_bus_effect(0,i) is AudioEffectHardLimiter:has_limiter=true
 	if not has_limiter:
 		var limiter:=AudioEffectHardLimiter.new();limiter.ceiling_db=-1.0;limiter.release=.10;AudioServer.add_bus_effect(0,limiter)
-	terrain_scene=load("res://Kuzeydogu_Adasi.tscn").instantiate()
+	texture_root=TEXTURE_MODE.select_root()
+	terrain_scene=load(TEXTURE_MODE.scene_path(texture_root)).instantiate()
+	# Runtime owns immutable texture arrays; editor scene retains sources for painting.
+	terrain_scene.get_node("Terrain3D").free_editor_textures=true
 	# Preview cameras must never compete with the actual game camera.
 	for name in ["Kusbakisi","FareGozu"]:
 		var preview=terrain_scene.get_node_or_null(name)
@@ -74,6 +79,11 @@ func _ready():
 	camera.global_position=spawn+Vector3(0,.75,1.35);camera.look_at(spawn+Vector3.UP*.34)
 	build_scatter()
 	vegetation=VEGETATION.new();add_child(vegetation);vegetation.configure(player)
+	# The current island has only static world support colliders.
+	player.static_contact_cache_enabled=true
+	terrain.data.height_maps_changed.connect(player.invalidate_contact_cache)
+	terrain.data.control_maps_changed.connect(player.invalidate_contact_cache)
+	terrain.data.region_map_changed.connect(player.invalidate_contact_cache)
 	for i in range(3):
 		var p=spawn+Vector3(2+i*2,0,-3-i*2);p.y=terrain.data.get_height(p)+.13
 		var bug=Node3D.new();bug.set_script(TARGET);bug.add_to_group("bite_target");add_child(bug);bug.position=p
@@ -90,7 +100,8 @@ func _ready():
 	ui.pbr_changed.connect(set_pbr_enabled)
 	ui.occlusion_changed.connect(set_occlusion_enabled)
 	build_terrain_occluder()
-	gpu_watch=GPU_WATCH.new();add_child(gpu_watch);gpu_watch.start(player)
+	gpu_watch=GPU_WATCH.new();add_child(gpu_watch);gpu_watch.texture_mode=texture_root
+	gpu_watch.start(player)
 	set_occlusion_enabled(occlusion_available)
 	print("PBR_AB_READY materials=",pbr_mode.materials.size())
 	print("GROUNDED_TREE_GROUPS ",grounded_tree_groups," relocated_rocks=",relocated_rocks)
@@ -265,5 +276,5 @@ func add_trunk_collider(pos:Vector3,radius:float,height:float):
 	var c:=CollisionShape3D.new();var s:=CylinderShape3D.new();s.radius=radius;s.height=height;c.shape=s;b.add_child(c)
 func make_rock(seed:int)->Mesh:
 	var rock: ArrayMesh=ROCK_GEOMETRY.make(seed)
-	var mat=ShaderMaterial.new();mat.shader=ROCK_SHADER;var names=["04_rock_face_03","19_rock_face","20_cliff_side","21_aerial_rocks_02","23_mossy_rock","03_rock_ground"];var prefix="res://northeast/paint/runtime/"+names[seed]
+	var mat=ShaderMaterial.new();mat.shader=ROCK_SHADER;var names=["04_rock_face_03","19_rock_face","20_cliff_side","21_aerial_rocks_02","23_mossy_rock","03_rock_ground"];var prefix=texture_root+names[seed]
 	mat.set_shader_parameter("color_ao",load(prefix+"_albedo.res"));mat.set_shader_parameter("normal_rough",load(prefix+"_normal.res"));rock.surface_set_material(0,mat);return rock

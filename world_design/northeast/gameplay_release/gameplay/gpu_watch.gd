@@ -2,6 +2,7 @@ extends Node
 ## Low-frequency CPU-side counters. No GPU readback, fence, screenshot or forced sync.
 const LOG_PATH="user://vulkan_watch.jsonl"
 const PERIOD:float=5.0
+var texture_mode:String="raw"
 var actor:Node3D
 var elapsed:float=0.0
 var peak_ms:float=0.0
@@ -23,7 +24,7 @@ func start(player:Node3D):
 	if f==null:
 		push_warning("GPU_WATCH could not open log")
 		return
-	f.store_line(JSON.stringify({"event":"start","version":Engine.get_version_info(),"adapter":RenderingServer.get_video_adapter_name(),"renderer":RenderingServer.get_current_rendering_method(),"time":Time.get_datetime_string_from_system()}))
+	f.store_line(JSON.stringify({"event":"start","version":Engine.get_version_info(),"adapter":RenderingServer.get_video_adapter_name(),"renderer":RenderingServer.get_current_rendering_method(),"time":Time.get_datetime_string_from_system(),"texture_mode":texture_mode,"refresh_hz":safe_refresh_rate(),"vsync_mode":DisplayServer.window_get_vsync_mode(),"fps_cap":Engine.max_fps,"physics_hz":Engine.physics_ticks_per_second,"android_frame_pacing":ProjectSettings.get_setting("display/window/frame_pacing/android/enable_frame_pacing"),"swappy_mode":ProjectSettings.get_setting("display/window/frame_pacing/android/swappy_mode")}))
 	f.flush()
 	running=true
 	print("GPU_WATCH_PATH ",ProjectSettings.globalize_path(LOG_PATH))
@@ -41,8 +42,12 @@ func sample(event:String):
 	if not is_instance_valid(actor):return
 	var p:Vector3=actor.global_position
 	var v:Vector3=actor.get("velocity") if actor is CharacterBody3D else Vector3.ZERO
-	var row:Dictionary={"event":event,"pbr_enabled":pbr_enabled,"occlusion_enabled":occlusion_enabled,"ms":Time.get_ticks_msec(),"pos":[p.x,p.y,p.z],"velocity":[v.x,v.y,v.z],"fps":Engine.get_frames_per_second(),"frames":frames,"peak_frame_ms":peak_ms,"video_bytes":int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)),"texture_bytes":int(Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED)),"buffer_bytes":int(Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED)),"primitives":int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),"draw_calls":int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),"objects":int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),"static_bytes":int(Performance.get_monitor(Performance.MEMORY_STATIC))}
+	var row:Dictionary={"event":event,"pbr_enabled":pbr_enabled,"occlusion_enabled":occlusion_enabled,"ms":Time.get_ticks_msec(),"pos":[p.x,p.y,p.z],"velocity":[v.x,v.y,v.z],"fps":Engine.get_frames_per_second(),"fps_cap":Engine.max_fps,"vsync_mode":DisplayServer.window_get_vsync_mode(),"refresh_hz":safe_refresh_rate(),"physics_ms":Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.0,"process_ms":Performance.get_monitor(Performance.TIME_PROCESS)*1000.0,"texture_mode":texture_mode,"frames":frames,"peak_frame_ms":peak_ms,"video_bytes":int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)),"texture_bytes":int(Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED)),"buffer_bytes":int(Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED)),"primitives":int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),"draw_calls":int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),"objects":int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),"static_bytes":int(Performance.get_monitor(Performance.MEMORY_STATIC))}
 	var f:=FileAccess.open(LOG_PATH,FileAccess.READ_WRITE)
 	if f!=null:
 		f.seek_end();f.store_line(JSON.stringify(row));f.flush()
 	print("GPU_WATCH ",JSON.stringify(row))
+
+func safe_refresh_rate()->float:
+	var rate:float=DisplayServer.screen_get_refresh_rate()
+	return rate if is_finite(rate) and rate>0.0 else -1.0

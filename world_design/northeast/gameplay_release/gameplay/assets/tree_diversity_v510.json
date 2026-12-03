@@ -1,0 +1,930 @@
+[
+  {
+    "variant": 0,
+    "seed": 471,
+    "age": 30,
+    "lod": 0,
+    "profile": [
+      1,
+      0,
+      0,
+      0
+    ],
+    "vertical_profile": 1.0,
+    "triangles": {
+      "Root": [
+        520,
+        520
+      ],
+      "trunk_a": [
+        3203,
+        3203
+      ],
+      "bark": [
+        15411,
+        15411
+      ],
+      "trunk_b": [
+        838,
+        838
+      ],
+      "Needles": [
+        1920,
+        1920
+      ]
+    }
+  },
+  {
+    "variant": 0,
+    "seed": 471,
+    "age": 30,
+    "lod": 1,
+    "profile": [
+      1,
+      0,
+      0,
+      0
+    ],
+    "vertical_profile": 1.0,
+    "triangles": {
+      "trunk_a": [
+        3203,
+        3203
+      ],
+      "Needles": [
+        960,
+        960
+      ]
+    }
+  },
+  {
+    "variant": 1,
+    "seed": 832,
+    "age": 12,
+    "lod": 0,
+    "profile": [
+      0.67,
+      0.32,
+      0.08,
+      0.0
+    ],
+    "vertical_profile": 1.45,
+    "triangles": {
+      "Root": [
+        520,
+        520
+      ],
+      "trunk_a": [
+        3203,
+        3203
+      ],
+      "bark": [
+        15411,
+        15411
+      ],
+      "trunk_b": [
+        838,
+        838
+      ],
+      "Needles": [
+        1920,
+        1920
+      ]
+    }
+  },
+  {
+    "variant": 1,
+    "seed": 832,
+    "age": 12,
+    "lod": 1,
+    "profile": [
+      0.67,
+      0.32,
+      0.08,
+      0.0
+    ],
+    "vertical_profile": 1.45,
+    "triangles": {
+      "trunk_a": [
+        3203,
+        3203
+      ],
+      "Needles": [
+        960,
+        960
+      ]
+    }
+  },
+  {
+    "variant": 2,
+    "seed": 2191,
+    "age": 18,
+    "lod": 0,
+    "profile": [
+      1.3,
+      -0.13,
+      0.14,
+      0.08
+    ],
+    "vertical_profile": 1.24,
+    "triangles": {
+      "Root": [
+        520,
+        520
+      ],
+      "trunk_a": [
+        3203,
+        3203
+      ],
+      "bark": [
+        15411,
+        15109
+      ],
+      "trunk_b": [
+        838,
+        838
+      ],
+      "Needles": [
+        1920,
+        1884
+      ]
+    }
+  },
+  {
+    "variant": 2,
+    "seed": 2191,
+    "age": 18,
+    "lod": 1,
+    "profile": [
+      1.3,
+      -0.13,
+      0.14,
+      0.08
+    ],
+    "vertical_profile": 1.24,
+    "triangles": {
+      "trunk_a": [
+        3203,
+        3203
+      ],
+      "Needles": [
+        960,
+        942
+      ]
+    }
+  },
+  {
+    "variant": 3,
+    "seed": 4187,
+    "age": 25,
+    "lod": 0,
+    "profile": [
+      0.84,
+      0.34,
+      0.18,
+      0.13
+    ],
+    "vertical_profile": 1.12,
+    "triangles": {
+      "Root": [
+        520,
+        520
+      ],
+      "trunk_a": [
+        3203,
+        3203
+      ],
+      "bark": [
+        15411,
+        15387
+      ],
+      "trunk_b": [
+        838,
+        838
+      ],
+      "Needles": [
+        1920,
+        1902
+      ]
+    }
+  },
+  {
+    "variant": 3,
+    "seed": 4187,
+    "age": 25,
+    "lod": 1,
+    "profile": [
+      0.84,
+      0.34,
+      0.18,
+      0.13
+    ],
+    "vertical_profile": 1.12,
+    "triangles": {
+      "trunk_a": [
+        3203,
+        3203
+      ],
+      "Needles": [
+        960,
+        952
+      ]
+    }
+  },
+  {
+    "variant": 4,
+    "seed": 7301,
+    "age": 33,
+    "lod": 0,
+    "profile": [
+      1.41,
+      -0.22,
+      0.12,
+      0.05
+    ],
+    "vertical_profile": 0.95,
+    "triangles": {
+      "Root": [
+        520,
+        520
+      ],
+      "trunk_a": [
+        3203,
+        3203
+      ],
+      "bark": [
+        15411,
+        15411
+      ],
+      "trunk_b": [
+        838,
+        838
+      ],
+      "Needles": [
+        1920,
+        1920
+      ]
+    }
+  },
+  {
+    "variant": 4,
+    "seed": 7301,
+    "age": 33,
+    "lod": 1,
+    "profile": [
+      1.41,
+      -0.22,
+      0.12,
+      0.05
+    ],
+    "vertical_profile": 0.95,
+    "triangles": {
+      "trunk_a": [
+        3203,
+        3203
+      ],
+      "Needles": [
+        960,
+        960
+      ]
+    }
+  },
+  {
+    "variant": 5,
+    "seed": 9083,
+    "age": 42,
+    "lod": 0,
+    "profile": [
+      0.94,
+      0.1,
+      0.28,
+      0.15
+    ],
+    "vertical_profile": 0.88,
+    "triangles": {
+      "Root": [
+        520,
+        520
+      ],
+      "trunk_a": [
+        3203,
+        3203
+      ],
+      "bark": [
+        15411,
+        14839
+      ],
+      "trunk_b": [
+        838,
+        838
+      ],
+      "Needles": [
+        1920,
+        1818
+      ]
+    }
+  },
+  {
+    "variant": 5,
+    "seed": 9083,
+    "age": 42,
+    "lod": 1,
+    "profile": [
+      0.94,
+      0.1,
+      0.28,
+      0.15
+    ],
+    "vertical_profile": 0.88,
+    "triangles": {
+      "trunk_a": [
+        3203,
+        3203
+      ],
+      "Needles": [
+        960,
+        910
+      ]
+    }
+  },
+  {
+    "variant": 6,
+    "seed": 17011,
+    "age": 52,
+    "lod": 0,
+    "profile": [
+      1.24,
+      -0.37,
+      0.18,
+      0.25
+    ],
+    "vertical_profile": 0.75,
+    "triangles": {
+      "Root": [
+        520,
+        520
+      ],
+      "trunk_a": [
+        3203,
+        3203
+      ],
+      "bark": [
+        15411,
+        13583
+      ],
+      "trunk_b": [
+        838,
+        838
+      ],
+      "Needles": [
+        1920,
+        1616
+      ]
+    }
+  },
+  {
+    "variant": 6,
+    "seed": 17011,
+    "age": 52,
+    "lod": 1,
+    "profile": [
+      1.24,
+      -0.37,
+      0.18,
+      0.25
+    ],
+    "vertical_profile": 0.75,
+    "triangles": {
+      "trunk_a": [
+        3203,
+        3203
+      ],
+      "Needles": [
+        960,
+        808
+      ]
+    }
+  },
+  {
+    "variant": 7,
+    "seed": 31019,
+    "age": 65,
+    "lod": 0,
+    "profile": [
+      0.83,
+      -0.26,
+      0.29,
+      0.3
+    ],
+    "vertical_profile": 0.64,
+    "triangles": {
+      "Root": [
+        520,
+        520
+      ],
+      "trunk_a": [
+        3203,
+        3203
+      ],
+      "bark": [
+        15411,
+        14249
+      ],
+      "trunk_b": [
+        838,
+        838
+      ],
+      "Needles": [
+        1920,
+        1732
+      ]
+    }
+  },
+  {
+    "variant": 7,
+    "seed": 31019,
+    "age": 65,
+    "lod": 1,
+    "profile": [
+      0.83,
+      -0.26,
+      0.29,
+      0.3
+    ],
+    "vertical_profile": 0.64,
+    "triangles": {
+      "trunk_a": [
+        3203,
+        3203
+      ],
+      "Needles": [
+        960,
+        866
+      ]
+    }
+  },
+  {
+    "variant": 8,
+    "seed": 42061,
+    "age": 6,
+    "lod": 0,
+    "profile": [
+      0.62,
+      0.22,
+      0.08,
+      0.0
+    ],
+    "vertical_profile": 1.78,
+    "triangles": {
+      "Root": [
+        520,
+        520
+      ],
+      "trunk_a": [
+        3203,
+        3203
+      ],
+      "bark": [
+        15411,
+        15411
+      ],
+      "trunk_b": [
+        838,
+        838
+      ],
+      "Needles": [
+        1920,
+        1920
+      ]
+    }
+  },
+  {
+    "variant": 8,
+    "seed": 42061,
+    "age": 6,
+    "lod": 1,
+    "profile": [
+      0.62,
+      0.22,
+      0.08,
+      0.0
+    ],
+    "vertical_profile": 1.78,
+    "triangles": {
+      "trunk_a": [
+        3203,
+        3203
+      ],
+      "Needles": [
+        960,
+        960
+      ]
+    }
+  },
+  {
+    "variant": 9,
+    "seed": 51137,
+    "age": 9,
+    "lod": 0,
+    "profile": [
+      0.77,
+      0.31,
+      0.17,
+      0.07
+    ],
+    "vertical_profile": 1.65,
+    "triangles": {
+      "Root": [
+        520,
+        520
+      ],
+      "trunk_a": [
+        3203,
+        3203
+      ],
+      "bark": [
+        15411,
+        15411
+      ],
+      "trunk_b": [
+        838,
+        838
+      ],
+      "Needles": [
+        1920,
+        1920
+      ]
+    }
+  },
+  {
+    "variant": 9,
+    "seed": 51137,
+    "age": 9,
+    "lod": 1,
+    "profile": [
+      0.77,
+      0.31,
+      0.17,
+      0.07
+    ],
+    "vertical_profile": 1.65,
+    "triangles": {
+      "trunk_a": [
+        3203,
+        3203
+      ],
+      "Needles": [
+        960,
+        960
+      ]
+    }
+  },
+  {
+    "variant": 10,
+    "seed": 61231,
+    "age": 15,
+    "lod": 0,
+    "profile": [
+      1.13,
+      0.22,
+      0.13,
+      0.02
+    ],
+    "vertical_profile": 1.38,
+    "triangles": {
+      "Root": [
+        520,
+        520
+      ],
+      "trunk_a": [
+        3203,
+        3203
+      ],
+      "bark": [
+        15411,
+        15411
+      ],
+      "trunk_b": [
+        838,
+        838
+      ],
+      "Needles": [
+        1920,
+        1920
+      ]
+    }
+  },
+  {
+    "variant": 10,
+    "seed": 61231,
+    "age": 15,
+    "lod": 1,
+    "profile": [
+      1.13,
+      0.22,
+      0.13,
+      0.02
+    ],
+    "vertical_profile": 1.38,
+    "triangles": {
+      "trunk_a": [
+        3203,
+        3203
+      ],
+      "Needles": [
+        960,
+        960
+      ]
+    }
+  },
+  {
+    "variant": 11,
+    "seed": 72139,
+    "age": 22,
+    "lod": 0,
+    "profile": [
+      0.95,
+      0.39,
+      0.18,
+      0.12
+    ],
+    "vertical_profile": 1.2,
+    "triangles": {
+      "Root": [
+        520,
+        520
+      ],
+      "trunk_a": [
+        3203,
+        3203
+      ],
+      "bark": [
+        15411,
+        14827
+      ],
+      "trunk_b": [
+        838,
+        838
+      ],
+      "Needles": [
+        1920,
+        1856
+      ]
+    }
+  },
+  {
+    "variant": 11,
+    "seed": 72139,
+    "age": 22,
+    "lod": 1,
+    "profile": [
+      0.95,
+      0.39,
+      0.18,
+      0.12
+    ],
+    "vertical_profile": 1.2,
+    "triangles": {
+      "trunk_a": [
+        3203,
+        3203
+      ],
+      "Needles": [
+        960,
+        928
+      ]
+    }
+  },
+  {
+    "variant": 12,
+    "seed": 83177,
+    "age": 36,
+    "lod": 0,
+    "profile": [
+      1.44,
+      -0.38,
+      0.19,
+      0.12
+    ],
+    "vertical_profile": 0.93,
+    "triangles": {
+      "Root": [
+        520,
+        520
+      ],
+      "trunk_a": [
+        3203,
+        3203
+      ],
+      "bark": [
+        15411,
+        14467
+      ],
+      "trunk_b": [
+        838,
+        838
+      ],
+      "Needles": [
+        1920,
+        1808
+      ]
+    }
+  },
+  {
+    "variant": 12,
+    "seed": 83177,
+    "age": 36,
+    "lod": 1,
+    "profile": [
+      1.44,
+      -0.38,
+      0.19,
+      0.12
+    ],
+    "vertical_profile": 0.93,
+    "triangles": {
+      "trunk_a": [
+        3203,
+        3203
+      ],
+      "Needles": [
+        960,
+        904
+      ]
+    }
+  },
+  {
+    "variant": 13,
+    "seed": 94253,
+    "age": 48,
+    "lod": 0,
+    "profile": [
+      1.19,
+      -0.18,
+      0.3,
+      0.25
+    ],
+    "vertical_profile": 0.81,
+    "triangles": {
+      "Root": [
+        520,
+        520
+      ],
+      "trunk_a": [
+        3203,
+        3203
+      ],
+      "bark": [
+        15411,
+        14647
+      ],
+      "trunk_b": [
+        838,
+        838
+      ],
+      "Needles": [
+        1920,
+        1784
+      ]
+    }
+  },
+  {
+    "variant": 13,
+    "seed": 94253,
+    "age": 48,
+    "lod": 1,
+    "profile": [
+      1.19,
+      -0.18,
+      0.3,
+      0.25
+    ],
+    "vertical_profile": 0.81,
+    "triangles": {
+      "trunk_a": [
+        3203,
+        3203
+      ],
+      "Needles": [
+        960,
+        892
+      ]
+    }
+  },
+  {
+    "variant": 14,
+    "seed": 105019,
+    "age": 72,
+    "lod": 0,
+    "profile": [
+      0.89,
+      -0.4,
+      0.32,
+      0.3
+    ],
+    "vertical_profile": 0.6,
+    "triangles": {
+      "Root": [
+        520,
+        520
+      ],
+      "trunk_a": [
+        3203,
+        3203
+      ],
+      "bark": [
+        15411,
+        13275
+      ],
+      "trunk_b": [
+        838,
+        838
+      ],
+      "Needles": [
+        1920,
+        1532
+      ]
+    }
+  },
+  {
+    "variant": 14,
+    "seed": 105019,
+    "age": 72,
+    "lod": 1,
+    "profile": [
+      0.89,
+      -0.4,
+      0.32,
+      0.3
+    ],
+    "vertical_profile": 0.6,
+    "triangles": {
+      "trunk_a": [
+        3203,
+        3203
+      ],
+      "Needles": [
+        960,
+        766
+      ]
+    }
+  },
+  {
+    "variant": 15,
+    "seed": 116009,
+    "age": 85,
+    "lod": 0,
+    "profile": [
+      1.35,
+      -0.28,
+      0.33,
+      0.34
+    ],
+    "vertical_profile": 0.52,
+    "triangles": {
+      "Root": [
+        520,
+        520
+      ],
+      "trunk_a": [
+        3203,
+        3203
+      ],
+      "bark": [
+        15411,
+        11451
+      ],
+      "trunk_b": [
+        838,
+        838
+      ],
+      "Needles": [
+        1920,
+        1358
+      ]
+    }
+  },
+  {
+    "variant": 15,
+    "seed": 116009,
+    "age": 85,
+    "lod": 1,
+    "profile": [
+      1.35,
+      -0.28,
+      0.33,
+      0.34
+    ],
+    "vertical_profile": 0.52,
+    "triangles": {
+      "trunk_a": [
+        3203,
+        3203
+      ],
+      "Needles": [
+        960,
+        676
+      ]
+    }
+  }
+]

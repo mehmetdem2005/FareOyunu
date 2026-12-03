@@ -20,17 +20,18 @@ jobs:
       - name: Verify source manifest and indentation
         run: |
           cd world_design/northeast/gameplay_release
+          sha256sum -c V510_CHANGED_SHA256SUMS
           sha256sum gameplay/{world.gd,touch.gd,terrain_pbr.gdshader,rock.gdshader,gpu_watch.gd,pbr_mode.gd,test_pbr_mode.gd,test_pbr_island.gd} > V58_CHANGED_SHA256SUMS
           find gameplay -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
           python3 - <<'PY'
           import pathlib,re
           scripts=sorted(pathlib.Path('gameplay').glob('*.gd'))
-          assert len(scripts)==55
+          assert len(scripts)==60
           for p in scripts:
               for i,line in enumerate(p.read_text().splitlines(),1):
                   prefix=re.match(r'^[ \t]*',line).group()
                   assert ' ' not in prefix, f'{p}:{i}: space or mixed indentation'
-          print('TAB_ONLY_PASS 55 scripts')
+          print('TAB_ONLY_PASS 60 scripts')
           PY
       - name: Install exact Godot 4.8 RC1 and construct clean parser fixture
         run: |
@@ -58,7 +59,7 @@ jobs:
             if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' "$RUNNER_TEMP/check.log"; then exit 1; fi
             echo "PARSE_PASS $f"
           done
-          echo '55/55 real Godot parser checks passed. Fixture does not contain the full island assets.'
+          echo '60/60 real Godot parser checks passed. Fixture does not contain the full island assets.'
       - name: Run independent control policy tests
         run: |
           cd "$RUNNER_TEMP/fixture"
@@ -130,7 +131,7 @@ jobs:
           old=(pathlib.Path(os.environ['RUNNER_TEMP'])/'old_world.gd').read_text()
           new=pathlib.Path('gameplay/world.gd').read_text()
           start='func refresh_lod():'
-          assert old[old.index(start):]==new[new.index(start):]
+          assert old[old.index(start):].replace('var prefix="res://northeast/paint/runtime/"+names[seed]','var prefix=texture_root+names[seed]')==new[new.index(start):]
           assert 'quality_parts' not in new and 'static_tree_cells' not in new
           assert 'ui.pbr_changed.connect(set_pbr_enabled)' in new
           print('TREE_ROLLBACK_SOURCE_PASS exact V5.6 LOD, scatter and collision code')
@@ -161,16 +162,36 @@ jobs:
           cat "$RUNNER_TEMP/native_occ.log"
           grep -F NATIVE_OCCLUSION_PASS "$RUNNER_TEMP/native_occ.log"
           if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' "$RUNNER_TEMP/native_occ.log"; then exit 1; fi
+      - name: Verify runtime texture resource split and baked asset manifest
+        run: |
+          cd world_design/northeast/gameplay_release
+          python3 - <<'PY'
+          import pathlib,re,json
+          p=pathlib.Path('.')
+          for suffix,root in [('Runtime','runtime'),('ASTC','runtime_astc')]:
+              scene=(p/f'Kuzeydogu_Adasi_{suffix}.tscn').read_text()
+              assets=(p/f'northeast/paint/assets_{root}.tres').read_text()
+              assert 'free_editor_textures = true' in scene and 'Terrain3DAssets' in scene
+              assert len(re.findall(r'\[ext_resource type="Texture2D"',assets))==56
+              assert len(re.findall(r'\[sub_resource type="Terrain3DTextureAsset"',assets))==28
+              assert all(f'/paint/{root}/' in ln for ln in assets.splitlines() if ln.startswith('[ext_resource type="Texture2D"'))
+          hashes=(p/'V510_ASSET_SHA256SUMS').read_text().splitlines()
+          assert len(hashes)==73 and sum('/runtime_astc/' in ln for ln in hashes)==56
+          print('RUNTIME_RESOURCE_POLICY_PASS')
+          PY
       - name: Package verified script overlay
         run: |
           mkdir -p "$RUNNER_TEMP/release"
           cp -a world_design/northeast/gameplay_release/gameplay "$RUNNER_TEMP/release/"
-          cp world_design/northeast/gameplay_release/{SHA256SUMS,KURULUM_TR.txt,CONTROL_POLICY_TR.md,PHYSICS_POLICY_TR.md,SURFACE_POLICY_TR.md,V55_CHANGED_SHA256SUMS,V55_ASSET_SHA256SUMS,V55_PLANT_SOURCES.json,V55_POLICY_TR.md,V56_CHANGED_SHA256SUMS,V56_ASSET_SHA256SUMS,V56_POLICY_TR.md,V57_CHANGED_SHA256SUMS,V57_ASSET_SHA256SUMS,V57_POLICY_TR.md,V57_VALIDATION.json,V58_CHANGED_SHA256SUMS,V58_POLICY_TR.md,V58_1_POLICY_TR.md,V59_POLICY_TR.md} "$RUNNER_TEMP/release/"
+          cp world_design/northeast/gameplay_release/{SHA256SUMS,KURULUM_TR.txt,CONTROL_POLICY_TR.md,PHYSICS_POLICY_TR.md,SURFACE_POLICY_TR.md,V55_CHANGED_SHA256SUMS,V55_ASSET_SHA256SUMS,V55_PLANT_SOURCES.json,V55_POLICY_TR.md,V56_CHANGED_SHA256SUMS,V56_ASSET_SHA256SUMS,V56_POLICY_TR.md,V57_CHANGED_SHA256SUMS,V57_ASSET_SHA256SUMS,V57_POLICY_TR.md,V57_VALIDATION.json,V58_CHANGED_SHA256SUMS,V58_POLICY_TR.md,V58_1_POLICY_TR.md,V59_POLICY_TR.md,V510_POLICY_TR.md,V510_VALIDATION.json,V510_CHANGED_SHA256SUMS,V510_ASSET_SHA256SUMS,KURULUM_V510_TR.txt} "$RUNNER_TEMP/release/"
+          cp world_design/northeast/gameplay_release/Kuzeydogu_Adasi_{Runtime,ASTC}.tscn "$RUNNER_TEMP/release/"
+          mkdir -p "$RUNNER_TEMP/release/northeast/paint"
+          cp world_design/northeast/gameplay_release/northeast/paint/assets_runtime*.tres "$RUNNER_TEMP/release/northeast/paint/"
           printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/release/GITHUB_COMMIT.txt"
           cd "$RUNNER_TEMP/release"
           sha256sum -c SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: Northeast-V5-9-Occlusion
+          name: Northeast-V5-10-Source-Verified
           path: ${{ runner.temp }}/release/
           if-no-files-found: error

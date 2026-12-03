@@ -1,0 +1,390 @@
+[gd_resource type="Terrain3DAssets" format=3]
+
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/00_sparse_grass_albedo.res" id="2_g54uj"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/00_sparse_grass_normal.res" id="3_tgvbe"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/01_withered_grass_albedo.res" id="4_xan6c"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/01_withered_grass_normal.res" id="5_2a38f"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/02_dry_ground_rocks_albedo.res" id="6_8drcm"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/02_dry_ground_rocks_normal.res" id="7_6aanx"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/03_rock_ground_albedo.res" id="8_r6fq4"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/03_rock_ground_normal.res" id="9_wr0py"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/04_rock_face_03_albedo.res" id="10_7s8i1"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/04_rock_face_03_normal.res" id="11_temrv"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/05_sandy_gravel_albedo.res" id="12_dtiay"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/05_sandy_gravel_normal.res" id="13_6miqf"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/06_lichen_rock_albedo.res" id="14_d3jwv"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/06_lichen_rock_normal.res" id="15_x25s4"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/07_grass_ground_albedo.res" id="16_ceyru"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/07_grass_ground_normal.res" id="17_rk716"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/08_dirt_albedo.res" id="18_dsiaa"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/08_dirt_normal.res" id="19_2etjt"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/09_brown_mud_dry_albedo.res" id="20_qia72"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/09_brown_mud_dry_normal.res" id="21_c6uig"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/10_dry_ground_01_albedo.res" id="22_bbmk5"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/10_dry_ground_01_normal.res" id="23_3dr7l"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/11_forest_ground_06_albedo.res" id="24_2xrjt"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/11_forest_ground_06_normal.res" id="25_2mjbi"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/12_rocky_terrain_02_albedo.res" id="26_pgrij"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/12_rocky_terrain_02_normal.res" id="27_3876r"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/13_stony_dirt_path_albedo.res" id="28_awqwr"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/13_stony_dirt_path_normal.res" id="29_0vh6j"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/14_grass_path_2_albedo.res" id="30_3upns"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/14_grass_path_2_normal.res" id="31_4x7sb"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/15_rocky_trail_albedo.res" id="32_5erp3"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/15_rocky_trail_normal.res" id="33_owibm"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/16_rocks_ground_02_albedo.res" id="34_fqsxt"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/16_rocks_ground_02_normal.res" id="35_hbahj"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/17_rock_ground_02_albedo.res" id="36_4k6o5"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/17_rock_ground_02_normal.res" id="37_i4aqv"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/18_rocky_gravel_albedo.res" id="38_f12e1"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/18_rocky_gravel_normal.res" id="39_toj2s"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/19_rock_face_albedo.res" id="40_wkbwa"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/19_rock_face_normal.res" id="41_1mbvc"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/20_cliff_side_albedo.res" id="42_h4sif"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/20_cliff_side_normal.res" id="43_s7me5"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/21_aerial_rocks_02_albedo.res" id="44_y13px"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/21_aerial_rocks_02_normal.res" id="45_58qmy"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/22_rocky_terrain_albedo.res" id="46_seqlu"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/22_rocky_terrain_normal.res" id="47_avo4t"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/23_mossy_rock_albedo.res" id="48_h3mhe"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/23_mossy_rock_normal.res" id="49_sifq8"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/24_excavated_soil_wall_albedo.res" id="50_7jf2x"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/24_excavated_soil_wall_normal.res" id="51_na5tg"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/25_gravelly_sand_albedo.res" id="52_lt5rs"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/25_gravelly_sand_normal.res" id="53_d5eqc"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/26_low_tide_rocks_albedo.res" id="54_k2y1t"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/26_low_tide_rocks_normal.res" id="55_oiw6p"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/27_coast_sand_01_albedo.res" id="56_0wc1m"]
+[ext_resource type="Texture2D" path="res://northeast/paint/runtime/27_coast_sand_01_normal.res" id="57_7sq1v"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_jhkp6"]
+transparency = 4
+cull_mode = 2
+vertex_color_use_as_albedo = true
+backlight_enabled = true
+backlight = Color(0.5, 0.5, 0.5, 1)
+distance_fade_mode = 1
+distance_fade_min_distance = 128.0
+distance_fade_max_distance = 96.0
+metadata/terrain3d_generated_material = true
+
+[sub_resource type="Terrain3DMeshAsset" id="Terrain3DMeshAsset_jomwe"]
+generated_type = 1
+height_offset = 0.5
+density = 10.0
+material_override = SubResource("StandardMaterial3D_jhkp6")
+last_lod = 0
+last_shadow_lod = 0
+lod0_range = 128.0
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_ash21"]
+name = "sparse_grass"
+albedo_texture = ExtResource("2_g54uj")
+normal_texture = ExtResource("3_tgvbe")
+normal_depth = 0.8
+ao_strength = 0.75
+uv_scale = 0.0833333333
+detiling_rotation = 0.32
+detiling_shift = 0.38
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_da2ya"]
+name = "withered_grass"
+id = 1
+albedo_texture = ExtResource("4_xan6c")
+normal_texture = ExtResource("5_2a38f")
+normal_depth = 0.8
+ao_strength = 0.75
+uv_scale = 0.0714285714
+detiling_rotation = 0.32
+detiling_shift = 0.38
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_8uoq4"]
+name = "dry_ground_rocks"
+id = 2
+albedo_texture = ExtResource("6_8drcm")
+normal_texture = ExtResource("7_6aanx")
+normal_depth = 0.8
+ao_strength = 0.75
+uv_scale = 0.0500000000
+detiling_rotation = 0.32
+detiling_shift = 0.38
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_taddb"]
+name = "rock_ground"
+id = 3
+albedo_texture = ExtResource("8_r6fq4")
+normal_texture = ExtResource("9_wr0py")
+normal_depth = 0.8
+ao_strength = 0.75
+uv_scale = 0.0833333333
+detiling_rotation = 0.32
+detiling_shift = 0.38
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_b38g2"]
+name = "rock_face_03"
+id = 4
+albedo_texture = ExtResource("10_7s8i1")
+normal_texture = ExtResource("11_temrv")
+normal_depth = 0.95
+ao_strength = 0.75
+uv_scale = 0.0370370370
+detiling_rotation = 0.1
+detiling_shift = 0.2
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_fw1au"]
+name = "sandy_gravel"
+id = 5
+albedo_texture = ExtResource("12_dtiay")
+normal_texture = ExtResource("13_6miqf")
+normal_depth = 0.8
+ao_strength = 0.75
+uv_scale = 0.0769230769
+detiling_rotation = 0.32
+detiling_shift = 0.38
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_6q6hg"]
+name = "lichen_rock"
+id = 6
+albedo_texture = ExtResource("14_d3jwv")
+normal_texture = ExtResource("15_x25s4")
+normal_depth = 0.8
+ao_strength = 0.75
+uv_scale = 0.0500000000
+detiling_rotation = 0.32
+detiling_shift = 0.38
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_7uyu0"]
+name = "grass_ground"
+id = 7
+albedo_texture = ExtResource("16_ceyru")
+normal_texture = ExtResource("17_rk716")
+normal_depth = 0.8
+ao_strength = 0.75
+uv_scale = 0.0833333333
+detiling_rotation = 0.32
+detiling_shift = 0.38
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_780hn"]
+name = "dirt"
+id = 8
+albedo_texture = ExtResource("18_dsiaa")
+normal_texture = ExtResource("19_2etjt")
+normal_depth = 0.8
+ao_strength = 0.75
+uv_scale = 0.1000000000
+detiling_rotation = 0.32
+detiling_shift = 0.38
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_mfp7u"]
+name = "brown_mud_dry"
+id = 9
+albedo_texture = ExtResource("20_qia72")
+normal_texture = ExtResource("21_c6uig")
+normal_depth = 0.8
+ao_strength = 0.75
+uv_scale = 0.0833333333
+detiling_rotation = 0.32
+detiling_shift = 0.38
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_psnrj"]
+name = "dry_ground_01"
+id = 10
+albedo_texture = ExtResource("22_bbmk5")
+normal_texture = ExtResource("23_3dr7l")
+normal_depth = 0.8
+ao_strength = 0.75
+uv_scale = 0.0714285714
+detiling_rotation = 0.32
+detiling_shift = 0.38
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_ccpkk"]
+name = "forest_ground_06"
+id = 11
+albedo_texture = ExtResource("24_2xrjt")
+normal_texture = ExtResource("25_2mjbi")
+normal_depth = 0.8
+ao_strength = 0.75
+uv_scale = 0.0833333333
+detiling_rotation = 0.32
+detiling_shift = 0.38
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_mcbb8"]
+name = "rocky_terrain_02"
+id = 12
+albedo_texture = ExtResource("26_pgrij")
+normal_texture = ExtResource("27_3876r")
+normal_depth = 0.8
+ao_strength = 0.75
+uv_scale = 0.0416666667
+detiling_rotation = 0.32
+detiling_shift = 0.38
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_4e0ku"]
+name = "stony_dirt_path"
+id = 13
+albedo_texture = ExtResource("28_awqwr")
+normal_texture = ExtResource("29_0vh6j")
+normal_depth = 0.8
+ao_strength = 0.75
+uv_scale = 0.0833333333
+detiling_rotation = 0.32
+detiling_shift = 0.38
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_8ddad"]
+name = "grass_path_2"
+id = 14
+albedo_texture = ExtResource("30_3upns")
+normal_texture = ExtResource("31_4x7sb")
+normal_depth = 0.8
+ao_strength = 0.75
+uv_scale = 0.0833333333
+detiling_rotation = 0.32
+detiling_shift = 0.38
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_2rs02"]
+name = "rocky_trail"
+id = 15
+albedo_texture = ExtResource("32_5erp3")
+normal_texture = ExtResource("33_owibm")
+normal_depth = 0.8
+ao_strength = 0.75
+uv_scale = 0.0714285714
+detiling_rotation = 0.32
+detiling_shift = 0.38
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_jvd2y"]
+name = "rocks_ground_02"
+id = 16
+albedo_texture = ExtResource("34_fqsxt")
+normal_texture = ExtResource("35_hbahj")
+normal_depth = 0.8
+ao_strength = 0.75
+uv_scale = 0.0714285714
+detiling_rotation = 0.32
+detiling_shift = 0.38
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_5s2b0"]
+name = "rock_ground_02"
+id = 17
+albedo_texture = ExtResource("36_4k6o5")
+normal_texture = ExtResource("37_i4aqv")
+normal_depth = 0.8
+ao_strength = 0.75
+uv_scale = 0.0666666667
+detiling_rotation = 0.32
+detiling_shift = 0.38
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_vv7mf"]
+name = "rocky_gravel"
+id = 18
+albedo_texture = ExtResource("38_f12e1")
+normal_texture = ExtResource("39_toj2s")
+normal_depth = 0.8
+ao_strength = 0.75
+uv_scale = 0.0909090909
+detiling_rotation = 0.32
+detiling_shift = 0.38
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_6q8cr"]
+name = "rock_face"
+id = 19
+albedo_texture = ExtResource("40_wkbwa")
+normal_texture = ExtResource("41_1mbvc")
+normal_depth = 0.95
+ao_strength = 0.75
+uv_scale = 0.0370370370
+detiling_rotation = 0.1
+detiling_shift = 0.2
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_towpi"]
+name = "cliff_side"
+id = 20
+albedo_texture = ExtResource("42_h4sif")
+normal_texture = ExtResource("43_s7me5")
+normal_depth = 0.95
+ao_strength = 0.75
+uv_scale = 0.0312500000
+detiling_rotation = 0.1
+detiling_shift = 0.2
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_f7vdg"]
+name = "aerial_rocks_02"
+id = 21
+albedo_texture = ExtResource("44_y13px")
+normal_texture = ExtResource("45_58qmy")
+normal_depth = 0.95
+ao_strength = 0.75
+uv_scale = 0.0312500000
+detiling_rotation = 0.1
+detiling_shift = 0.2
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_3porq"]
+name = "rocky_terrain"
+id = 22
+albedo_texture = ExtResource("46_seqlu")
+normal_texture = ExtResource("47_avo4t")
+normal_depth = 0.95
+ao_strength = 0.75
+uv_scale = 0.0312500000
+detiling_rotation = 0.1
+detiling_shift = 0.2
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_nyjo2"]
+name = "mossy_rock"
+id = 23
+albedo_texture = ExtResource("48_h3mhe")
+normal_texture = ExtResource("49_sifq8")
+normal_depth = 0.8
+ao_strength = 0.75
+uv_scale = 0.0555555556
+detiling_rotation = 0.32
+detiling_shift = 0.38
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_0k0tu"]
+name = "excavated_soil_wall"
+id = 24
+albedo_texture = ExtResource("50_7jf2x")
+normal_texture = ExtResource("51_na5tg")
+normal_depth = 0.8
+ao_strength = 0.75
+uv_scale = 0.0555555556
+detiling_rotation = 0.32
+detiling_shift = 0.38
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_f567l"]
+name = "gravelly_sand"
+id = 25
+albedo_texture = ExtResource("52_lt5rs")
+normal_texture = ExtResource("53_d5eqc")
+normal_depth = 0.8
+ao_strength = 0.75
+uv_scale = 0.0666666667
+detiling_rotation = 0.32
+detiling_shift = 0.38
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_bgkn4"]
+name = "low_tide_rocks"
+id = 26
+albedo_texture = ExtResource("54_k2y1t")
+normal_texture = ExtResource("55_oiw6p")
+normal_depth = 0.8
+ao_strength = 0.75
+uv_scale = 0.0454545455
+detiling_rotation = 0.32
+detiling_shift = 0.38
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_is8dp"]
+name = "coast_sand_01"
+id = 27
+albedo_texture = ExtResource("56_0wc1m")
+normal_texture = ExtResource("57_7sq1v")
+normal_depth = 0.8
+ao_strength = 0.75
+uv_scale = 0.0769230769
+detiling_rotation = 0.32
+detiling_shift = 0.38
+
+[resource]
+mesh_list = Array[Terrain3DMeshAsset]([SubResource("Terrain3DMeshAsset_jomwe")])
+texture_list = Array[Terrain3DTextureAsset]([SubResource("Terrain3DTextureAsset_ash21"), SubResource("Terrain3DTextureAsset_da2ya"), SubResource("Terrain3DTextureAsset_8uoq4"), SubResource("Terrain3DTextureAsset_taddb"), SubResource("Terrain3DTextureAsset_b38g2"), SubResource("Terrain3DTextureAsset_fw1au"), SubResource("Terrain3DTextureAsset_6q6hg"), SubResource("Terrain3DTextureAsset_7uyu0"), SubResource("Terrain3DTextureAsset_780hn"), SubResource("Terrain3DTextureAsset_mfp7u"), SubResource("Terrain3DTextureAsset_psnrj"), SubResource("Terrain3DTextureAsset_ccpkk"), SubResource("Terrain3DTextureAsset_mcbb8"), SubResource("Terrain3DTextureAsset_4e0ku"), SubResource("Terrain3DTextureAsset_8ddad"), SubResource("Terrain3DTextureAsset_2rs02"), SubResource("Terrain3DTextureAsset_jvd2y"), SubResource("Terrain3DTextureAsset_5s2b0"), SubResource("Terrain3DTextureAsset_vv7mf"), SubResource("Terrain3DTextureAsset_6q8cr"), SubResource("Terrain3DTextureAsset_towpi"), SubResource("Terrain3DTextureAsset_f7vdg"), SubResource("Terrain3DTextureAsset_3porq"), SubResource("Terrain3DTextureAsset_nyjo2"), SubResource("Terrain3DTextureAsset_0k0tu"), SubResource("Terrain3DTextureAsset_f567l"), SubResource("Terrain3DTextureAsset_bgkn4"), SubResource("Terrain3DTextureAsset_is8dp")])
+

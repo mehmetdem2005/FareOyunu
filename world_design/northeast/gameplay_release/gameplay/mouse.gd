@@ -57,10 +57,35 @@ var hits:int=0
 @export_range(0.9,3.0,0.05) var camera_distance:float=1.35
 @export_range(0.35,1.2,0.05) var camera_height:float=.53
 var camera_probe:=SphereShape3D.new()
+var camera_query:=PhysicsShapeQueryParameters3D.new()
+# Enabled only by the current immutable-world scene. For moving support bodies,
+# terrain edits or network geometry changes invalidate or disable this contract.
+var static_contact_cache_enabled:bool=false
+var support_cache_valid:bool=false
+var support_origin:=Vector3.ZERO
+var support_heading:=Vector3.ZERO
+var support_floor:=Vector3.ZERO
+var support_value:=Vector3.UP
+var pose_cache_valid:bool=false
+var pose_origin:=Vector3.ZERO
+var pose_basis:=Basis.IDENTITY
+var pose_phase:float=0.0
+var pose_lift:float=0.0
+var camera_cache_valid:bool=false
+var camera_aim:=Vector3.ZERO
+var camera_goal:=Vector3.ZERO
+var camera_safe:float=1.0
+var camera_cast_count:int=0
+var contact_cache_hits:int=0
+var camera_cache_hits:int=0
+const CACHE_REFRESH_TICKS:int=30
+func invalidate_contact_cache():
+	support_cache_valid=false;pose_cache_valid=false;camera_cache_valid=false
 var animation:AnimationPlayer
 var rig:Skeleton3D
 func _ready():
 	camera_probe.radius=.16
+	camera_query.shape=camera_probe;camera_query.collision_mask=1;camera_query.exclude=[get_rid()]
 	motor.configure(self)
 	motor.gravity=gravity_strength;motor.jump_height=jump_height;motor.mass_kg=mouse_mass_kg
 	collision_layer=2;collision_mask=1
@@ -141,11 +166,20 @@ func _physics_process(dt):
 	var was_grounded:bool=is_on_floor()
 	motor.step(self,target,jump_request,dt)
 	if global_position.y< -6:
+		invalidate_contact_cache()
 		global_position=spawn;velocity=Vector3.ZERO;camera_ready=false;last_cam=Vector3.ZERO;visual_lift=0.0;motor.reset();step_position_valid=false;gait.reset();previous_position=global_position
 	if mag>0.0:heading=POSE.horizontal(dir)
+	var stable:bool=static_contact_cache_enabled and mag==0.0 and not jump_request and was_grounded and is_on_floor() and previous_position==global_position
+	# Periodic refresh is bounded; all movement and world changes bypass the cache.
+	if not stable or Engine.get_physics_frames()%CACHE_REFRESH_TICKS==0:invalidate_contact_cache()
 	var n:Vector3=get_floor_normal() if is_on_floor() else pose_up.slerp(Vector3.UP,minf(dt*2,1.0))
 	if is_on_floor():
-		n=contact.support_normal(get_world_3d().direct_space_state,global_position,heading,n)
+		if stable and support_cache_valid and support_origin==global_position and support_heading==heading and support_floor==n:
+			n=support_value;contact_cache_hits+=1
+		else:
+			support_origin=global_position;support_heading=heading;support_floor=n
+			n=contact.support_normal(get_world_3d().direct_space_state,global_position,heading,n)
+			support_value=n;support_cache_valid=stable
 		# Ground tilt tracks the actual local plane without delayed sinking. Yaw stays smooth.
 		pose_up=n
 	else:
@@ -168,7 +202,12 @@ func _physics_process(dt):
 	var lunge:Vector3=Vector3.ZERO # Attack does not translate the mesh through a solid obstacle.
 	model.position=lunge
 	if is_on_floor():
-		var lift:float=paw_correction()
+		var lift:float
+		if stable and pose_cache_valid and pose_origin==global_position and pose_basis==model.basis and pose_phase==gait.phase:
+			lift=pose_lift;contact_cache_hits+=1
+		else:
+			lift=paw_correction()
+			pose_origin=global_position;pose_basis=model.basis;pose_phase=gait.phase;pose_lift=lift;pose_cache_valid=stable
 		# Both signs are permitted. Upward correction is immediate; downward is
 		# bounded to one small step of lag, rather than leaving the mouse hovering.
 		visual_lift=lift
@@ -176,7 +215,7 @@ func _physics_process(dt):
 		visual_lift=lerpf(visual_lift,0.0,1.0-exp(-dt*6.0))
 	model.position=lunge+Vector3.UP*visual_lift
 	for paw in events:play_footfall(paw,run)
-	update_camera(dt,n)
+	update_camera(dt,n,stable)
 func apply_external_impulse(impulse_ns:Vector3):
 	motor.impulse(impulse_ns)
 func paw_points()->PackedVector3Array:
@@ -229,7 +268,7 @@ func bite():
 		if d.length()<1.7 and f.dot(d.normalized())>.35:
 			var ray=PhysicsRayQueryParameters3D.create(global_position+Vector3.UP*.26,target.global_position+Vector3.UP*.1,1,[get_rid()])
 			if get_world_3d().direct_space_state.intersect_ray(ray).is_empty():target.take_hit(25);hits+=1;break
-func update_camera(dt:float,_n:Vector3):
+func update_camera(dt:float,_n:Vector3,stable:bool=false):
 	# Position follows the mouse; pitch and roll follow its body, but yaw is
 	# an independent orbit. No camera->movement->body->camera feedback loop.
 	var wanted_up:=Vector3.UP.slerp(model.basis.y,camera_body_influence).normalized()
@@ -243,12 +282,14 @@ func update_camera(dt:float,_n:Vector3):
 	var goal:=aim+offset+follow_basis.y*(camera_height-.34)
 	var h:float=terrain.data.get_height(goal)
 	if is_finite(h):goal.y=maxf(goal.y,h+.20)
-	var query:=PhysicsShapeQueryParameters3D.new()
-	query.shape=camera_probe;query.transform=Transform3D(Basis.IDENTITY,aim)
-	query.motion=goal-aim;query.collision_mask=1;query.exclude=[get_rid()]
-	var fractions:=get_world_3d().direct_space_state.cast_motion(query)
 	var safe:float=1.0
-	if fractions.size()>0 and fractions[0]<1.0:safe=maxf(fractions[0]-.025,0.0)
+	if stable and camera_cache_valid and camera_aim==aim and camera_goal==goal:
+		safe=camera_safe;camera_cache_hits+=1
+	else:
+		camera_query.transform=Transform3D(Basis.IDENTITY,aim);camera_query.motion=goal-aim
+		var fractions:=get_world_3d().direct_space_state.cast_motion(camera_query);camera_cast_count+=1
+		if fractions.size()>0 and fractions[0]<1.0:safe=maxf(fractions[0]-.025,0.0)
+		camera_aim=aim;camera_goal=goal;camera_safe=safe;camera_cache_valid=stable
 	# Retract immediately on obstruction; recover smoothly without blending
 	# world positions across the animal when rotating around it.
 	arm_fraction=minf(safe,lerpf(arm_fraction,safe,1.0-exp(-dt*10.0)))

@@ -1,0 +1,1 @@
+V5.10: V5.9 tam proje klasörüne çıkart, değiştir. Önceki varlıkları silme. ASTC desteklenirse otomatik seçilir. PBR ve OCC tuşları aynı. GPU_WATCH texture_mode seçilen yolu gösterir. Sorun halinde ham doku geri dönüş paketini kur.

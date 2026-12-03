@@ -1,0 +1,39 @@
+{
+  "raw_render": {
+    "renderer": "llvmpipe OpenGL Compatibility (not Android)",
+    "texture_bytes_before": 792464400,
+    "texture_bytes_after": 546398624,
+    "draw_calls_before": 377,
+    "draw_calls_after": 377,
+    "primitives_before": 507238,
+    "primitives_after": 507238,
+    "pixel_exact_below_hud": true
+  },
+  "astc": {
+    "count": 56,
+    "raw_bytes": 313174624,
+    "compressed_bytes": 78295168,
+    "max_rgb_rmse": 0.03660668276118,
+    "max_alpha_mae": 0.023065465249
+  },
+  "idle": {
+    "ticks": 120,
+    "rays_before": 2160,
+    "rays_after": 90,
+    "camera_before": 120,
+    "camera_after": 5
+  },
+  "contact": {
+    "grounded_frames": 1059,
+    "paw_min_m": 0.00598907470703,
+    "paw_max_m": 0.01044464111328,
+    "rock_tops": 8
+  },
+  "trees": {
+    "count": 400,
+    "variants": 16,
+    "root_vertices": 150000,
+    "collar_vertices": 515893
+  },
+  "android_fps_verified": false
+}
