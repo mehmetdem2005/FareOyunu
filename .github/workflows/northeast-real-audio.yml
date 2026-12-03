@@ -1,0 +1,40 @@
+name: Northeast recorded audio acquisition
+on:
+  push:
+    branches: [world/p18-four-islands]
+    paths: ['.github/workflows/northeast-real-audio.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audio:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Download CC0 recordings and licensed music
+        run: |
+          mkdir -p raw out
+          base=https://opengameart.org/sites/default/files
+          curl -fL --retry 2 --max-time 100 "$base/Fantozzi-footsteps.7z" -o raw/steps.7z &
+          curl -fL --retry 2 --max-time 100 "$base/%5Bkdd%5DDifferentSteps_0.zip" -o raw/other.zip &
+          curl -fL --retry 2 --max-time 100 "$base/park_ambience_birds.wav" -o raw/birds.wav &
+          curl -fL --retry 2 --max-time 100 "$base/park_ambience_wind.wav" -o raw/wind.wav &
+          curl -fL --retry 2 --max-time 100 "$base/apple_bite_0.ogg" -o raw/bite.ogg &
+          curl -fL --retry 2 --max-time 100 "$base/012_Sirens_in_Darkness_0.mp3" -o raw/music.mp3 &
+          wait
+          ls -lh raw
+          for f in steps.7z other.zip birds.wav wind.wav bite.ogg music.mp3; do test -s "raw/$f"; done
+          7z x raw/steps.7z -oraw/steps -y
+          unzip -q raw/other.zip -d raw/other
+          find raw/steps raw/other -type f
+          cp -r raw/steps raw/other out/
+          for a in birds wind; do ffmpeg -v error -i "raw/$a.wav" -t 80 -ar 44100 -ac 2 -c:a libvorbis -q:a 5 "out/$a.ogg"; done
+          ffmpeg -v error -i raw/bite.ogg -ar 44100 -ac 1 -c:a pcm_s16le out/bite.wav
+          ffmpeg -v error -i raw/music.mp3 -ar 44100 -ac 2 -c:a libvorbis -q:a 5 out/ambient_music.ogg
+          ls -lh out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Northeast-Recorded-Audio
+          path: out/
+          if-no-files-found: error
