@@ -19,16 +19,24 @@ jobs:
           mkdir -p out
           curl -fLsS --retry 3 'https://raw.githubusercontent.com/mehmetdem2005/Fare/game/godot-mobile-mouse-valley-clean/assets/mouse/mouse_r39_corrected.glb' -o out/mouse_r39_corrected.glb
           python - <<'PY'
-          import urllib.request,json,pathlib
+          import urllib.request,json,pathlib,hashlib
           root=pathlib.Path('out')
           for slug in ['grass_medium_01','grass_medium_02','shrub_03','shrub_sorrel_01']:
               data=json.load(urllib.request.urlopen(urllib.request.Request('https://api.polyhaven.com/files/'+slug,headers={'User-Agent':'FareOyunu-TerrainAssetPipeline/1.0 (Poly Haven asset acquisition)'}),timeout=30))
               (root/(slug+'_api.json')).write_text(json.dumps(data,indent=2))
+              entry=data['gltf']['1k']['gltf']
+              folder=root/slug;folder.mkdir(exist_ok=True)
+              for name,meta in [(slug+'_1k.gltf',entry),*entry['include'].items()]:
+                  dest=folder/name;dest.parent.mkdir(parents=True,exist_ok=True)
+                  raw=urllib.request.urlopen(urllib.request.Request(meta['url'],headers={'User-Agent':'FareOyunu-TerrainAssetPipeline/1.0'}),timeout=60).read()
+                  assert len(raw)==meta['size'] and hashlib.md5(raw).hexdigest()==meta['md5'],name
+                  dest.write_bytes(raw)
+              model=json.loads((folder/(slug+'_1k.gltf')).read_text());print('MODEL_NODES',slug,[(n.get('name'),n.get('mesh')) for n in model['nodes']])
               print(slug,list(data.keys()))
               for k in data:
                   if 'gltf' in k.lower(): print(k,str(data[k].get('1k',{}))[:2500])
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: NE-V55-source-metadata
+          name: NE-V55-original-plant-models
           path: out/
