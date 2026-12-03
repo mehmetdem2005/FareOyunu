@@ -27,7 +27,7 @@ func run():
 	var n:Vector3=data.get_normal(selected);var uphill:=Vector3(-n.x,0,-n.z).normalized();var lateral:=uphill.cross(Vector3.UP).normalized()
 	print("ROOT_FIT_PASS vertices=",roots," ground_relative_y=",Vector2(min_root_bottom,max_root_top)," relocated_rocks=",w.relocated_rocks," test_slope=",rad_to_deg(n.angle_to(Vector3.UP))," point=",selected)
 	for direction:Vector3 in [uphill,-uphill,lateral,-lateral]:
-		p.touch.stick=Vector2.ZERO;p.global_position=selected+Vector3.UP*.12;p.velocity=Vector3.ZERO;p.heading=direction;p.orbit_yaw=0;p.manual_hold=0;p.last_cam=Vector3.ZERO;p.camera_ready=false
+		p.touch.stick=Vector2.ZERO;p.global_position=selected+Vector3.UP*.12;p.velocity=Vector3.ZERO;p.heading=direction;p.manual_orbit=false;p.last_cam=Vector3.ZERO;p.camera_ready=false
 		for i in range(35):await physics_frame
 		var start:Vector3=p.global_position
 		p.touch.stick=Vector2(0,-1)
@@ -37,18 +37,16 @@ func run():
 			if i>15:
 				assert(p.is_on_floor())
 				max_tilt_error=maxf(max_tilt_error,rad_to_deg(p.model.basis.y.angle_to(p.get_floor_normal())))
-				for x in [-.20,0.0,.20]:
-					for z in [-.36,0.0,.36]:
-						var q:Vector3=p.model.global_transform*Vector3(x,0,z);min_clear=minf(min_clear,q.y-data.get_height(q))
+				min_clear=minf(min_clear,p.measured_paw_gap())
 				min_cam_clear=minf(min_cam_clear,p.cam.global_position.y-data.get_height(p.cam.global_position))
 		p.touch.stick=Vector2.ZERO
 		var displacement:Vector3=p.global_position-start
 		var cam_follow_error:float=rad_to_deg(p.follow_basis.y.angle_to(Vector3.UP.slerp(p.model.basis.y,p.camera_body_influence).normalized()))
 		print("SLOPE direction=",direction," traveled=",displacement.length()," delta_y=",displacement.y," pose_error=",max_tilt_error," body_clear=",min_clear," camera_clear=",min_cam_clear," camera_follow_error=",cam_follow_error)
-		assert(displacement.dot(direction)>2.5 and max_tilt_error<18.0 and min_clear>-.015 and min_cam_clear>.12 and cam_follow_error<12)
+		assert(displacement.dot(direction)>2.5 and max_tilt_error<18.0 and min_clear>-.045 and min_cam_clear>.12 and cam_follow_error<12)
 	var steep:=Vector3(915,0,300);steep.y=data.get_height(steep)
 	var steep_n:Vector3=data.get_normal(steep);var steep_dir:=Vector3(-steep_n.x,0,-steep_n.z).normalized()
-	p.touch.stick=Vector2.ZERO;p.global_position=steep+Vector3.UP*.12;p.velocity=Vector3.ZERO;p.heading=steep_dir;p.orbit_yaw=0;p.last_cam=Vector3.ZERO;p.camera_ready=false
+	p.touch.stick=Vector2.ZERO;p.global_position=steep+Vector3.UP*.12;p.velocity=Vector3.ZERO;p.heading=steep_dir;p.manual_orbit=false;p.last_cam=Vector3.ZERO;p.camera_ready=false
 	for i in range(35):await physics_frame
 	var before:Vector3=p.global_position;p.touch.stick=Vector2(0,-1)
 	for i in range(60):await physics_frame

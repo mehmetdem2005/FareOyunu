@@ -1,16 +1,18 @@
 extends CharacterBody3D
 const POSE=preload("res://gameplay/slope_pose.gd")
+const CONTROL=preload("res://gameplay/control_policy.gd")
 var heading:=Vector3.FORWARD
 var pose_up:=Vector3.UP
 var follow_basis:=Basis.IDENTITY
 var camera_ready:=false
-var move_reference_yaw:=0.4
-var moving_before:=false
-var orbit_yaw:=0.0
-var manual_hold:=0.0
-var visual_lift:=0.025
+var manual_orbit:bool=false
+var idle_time:float=0.0
+var visual_lift:float=0.0
+var arm_fraction:float=1.0
+var paw_indices:Array[int]=[]
+var contact_gap:float=0.0
 var jump_was_down:=false
-@export_range(0.0,1.0) var camera_body_influence:float=.80
+@export_range(0.0,1.0) var camera_body_influence:float=.55
 @export var camera_follow_rate:float=9.0
 var terrain:Terrain3D
 var touch:Control
@@ -62,7 +64,13 @@ func _ready():
 	for node in imported.find_children("*","AnimationPlayer",true,false):
 		if node.has_animation("MouseRig"):
 			animation=node;node.get_animation("MouseRig").loop_mode=Animation.LOOP_LINEAR;break
-	print("MOUSE_MODEL original R39 bones=",rig.get_bone_count() if rig else 0," animation=",animation!=null)
+	if rig:
+		for name in ["toes.L","toes.R","front_toes.L","front_toes.R"]:
+			var idx:int=rig.find_bone(name)
+			if idx>=0:paw_indices.append(idx)
+	if animation:
+		animation.play("MouseRig");animation.seek(0.0,true);animation.pause()
+	print("MOUSE_MODEL original R39 bones=",rig.get_bone_count() if rig else 0," animation=",animation!=null," paws=",paw_indices.size())
 	audio_step=AudioStreamPlayer.new();audio_step.max_polyphony=2;audio_step.bus=&"Foley";add_child(audio_step)
 	audio_bite=AudioStreamPlayer.new();audio_bite.stream=AudioStreamWAV.load_from_file("res://gameplay/audio/recorded/bite.wav");audio_bite.volume_db=-5;audio_bite.bus=&"Foley";add_child(audio_bite)
 	var catalog:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://gameplay/audio/recorded_manifest.json"))
@@ -82,18 +90,26 @@ func _physics_process(dt):
 	if not is_instance_valid(touch) or not is_instance_valid(cam):return
 	var v:Vector2=touch.stick
 	v+=Vector2(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W)))
-	v=v.limit_length();var mag:float=v.length();if mag<.1:v=Vector2.ZERO;mag=0
-	var ld:Vector2=touch.look_delta;touch.look_delta=Vector2.ZERO
-	manual_hold=maxf(0.0,manual_hold-dt)
+	v=CONTROL.analog(v.limit_length())
+	var mag:float=v.length()
+	if not camera_ready:
+		yaw=atan2(-heading.x,-heading.z)
+		arm_fraction=1.0
+	var ld:Vector2=touch.look_delta
+	touch.look_delta=Vector2.ZERO
+	if touch.recenter:
+		manual_orbit=false;idle_time=1.0;touch.recenter=false
 	if ld.length_squared()>0.0:
-		orbit_yaw=wrapf(orbit_yaw-ld.x*.005,-PI,PI)
-		pitch=clampf(pitch-ld.y*.004,-.85,.35)
-		manual_hold=1.5
-	# Fix movement reference for a held stick, avoiding a feedback loop with auto-follow.
-	if mag>.1 and (not moving_before or ld.length_squared()>0.0):
-		move_reference_yaw=yaw-ld.x*.005
-	moving_before=mag>.1
-	var dir:=Vector3(v.x,0,v.y).rotated(Vector3.UP,move_reference_yaw)
+		var angles:Vector2=CONTROL.orbit(Vector2(yaw,pitch),ld,minf(touch.size.x,touch.size.y))
+		yaw=angles.x;pitch=angles.y;manual_orbit=true
+	# Never auto-rotate the movement reference while the stick is held.
+	if mag>0.0 or touch.look_id!=-1:
+		idle_time=0.0
+	else:
+		idle_time+=dt
+		if not manual_orbit and idle_time>.35:
+			yaw=CONTROL.follow_yaw(yaw,heading,6.0,dt)
+	var dir:Vector3=CONTROL.direction(v,yaw)
 	var run:bool=touch.sprint or Input.is_physical_key_pressed(KEY_SHIFT)
 	var speed:float=run_speed if run else move_speed
 	var target:=dir*speed
@@ -112,26 +128,63 @@ func _physics_process(dt):
 	move_and_slide()
 	if global_position.y< -6:
 		global_position=spawn;velocity=Vector3.ZERO;camera_ready=false;last_cam=Vector3.ZERO
-	if mag>.1:heading=POSE.horizontal(dir)
+	if mag>0.0:heading=POSE.horizontal(dir)
 	var n:Vector3=get_floor_normal() if is_on_floor() else pose_up.slerp(Vector3.UP,minf(dt*2,1.0))
 	pose_up=pose_up.slerp(n,1.0-exp(-dt*16.0)).normalized()
 	model.basis=POSE.smooth_frame(model.basis,POSE.frame(heading,pose_up),18.0,dt)
-	if mag>.1 and manual_hold<=0.0:orbit_yaw=lerp_angle(orbit_yaw,0.0,1.0-exp(-dt*4.0))
 	if animation:
 		if mag>.1 and is_on_floor():
 			if not animation.is_playing():animation.play("MouseRig",.08)
 			animation.speed_scale=(1.45 if run else .80)*clampf(mag,.25,1.0)
-		elif animation.is_playing():animation.pause()
+		elif animation.is_playing():
+			animation.seek(0.0,true);animation.pause()
 	update_footsteps(run,mag)
 	attack_cooldown=maxf(0,attack_cooldown-dt);attack_left=maxf(0,attack_left-dt)
 	if (touch.attack or Input.is_physical_key_pressed(KEY_F)) and attack_cooldown<=0:
 		attack_cooldown=.48;attack_left=.18;audio_bite.play();bite()
 	touch.attack=false
 	var lunge:Vector3=-model.basis.z*sin(attack_left/.18*PI)*.13
-	var lift:float=POSE.clearance(terrain.data,global_position+lunge,model.basis) if is_on_floor() else .025
-	visual_lift=maxf(lift,lerpf(visual_lift,lift,1.0-exp(-dt*18.0)))
+	model.position=lunge
+	if is_on_floor():
+		var lift:float=paw_correction()
+		# Both signs are permitted. Upward correction is immediate; downward is
+		# bounded to one small step of lag, rather than leaving the mouse hovering.
+		visual_lift=lift
+	else:
+		visual_lift=lerpf(visual_lift,0.0,1.0-exp(-dt*6.0))
 	model.position=lunge+Vector3.UP*visual_lift
 	update_camera(dt,n)
+func paw_correction()->float:
+	if not rig or paw_indices.size()!=4:
+		return 0.0
+	rig.force_update_all_bone_transforms()
+	var required:float=-INF
+	for i in range(paw_indices.size()):
+		var bone:Transform3D=rig.global_transform*rig.get_bone_global_pose(paw_indices[i])
+		var length:float=.065 if i<2 else .035
+		for t in [0.0,length]:
+			var p:Vector3=bone.origin+bone.basis.y*float(t)-model.basis.y*.009
+			var h:float=terrain.data.get_height(p)
+			if is_finite(h):required=maxf(required,CONTROL.signed_contact(h,p.y))
+	# Belly protection uses the actual model's body interior, not a flat 9-point plane.
+	for x in [-.10,.10]:
+		for z in [-.18,.12]:
+			var p:Vector3=model.global_transform*Vector3(x,.075,z)
+			var h:float=terrain.data.get_height(p)
+			if is_finite(h):required=maxf(required,h-p.y)
+	if not is_finite(required):return 0.0
+	return clampf(required,-.45,.35)
+func measured_paw_gap()->float:
+	if not rig or paw_indices.size()!=4:return INF
+	rig.force_update_all_bone_transforms()
+	var lowest:float=INF
+	for i in range(paw_indices.size()):
+		var bone:Transform3D=rig.global_transform*rig.get_bone_global_pose(paw_indices[i])
+		for t in [0.0,.065 if i<2 else .035]:
+			var p:Vector3=bone.origin+bone.basis.y*float(t)-model.basis.y*.009
+			var h:float=terrain.data.get_height(p)
+			if is_finite(h):lowest=minf(lowest,p.y-h)
+	return lowest
 func surface_at(p:Vector3)->String:
 	var ids:Vector3=terrain.data.get_texture_id(p)
 	var id:int=int(ids.y if ids.z>0.5 else ids.x) if not is_nan(ids.x) and not is_nan(ids.y) else 8
@@ -162,26 +215,29 @@ func bite():
 			var ray=PhysicsRayQueryParameters3D.create(global_position+Vector3.UP*.26,target.global_position+Vector3.UP*.1,1,[get_rid()])
 			if get_world_3d().direct_space_state.intersect_ray(ray).is_empty():target.take_hit(25);hits+=1;break
 func update_camera(dt:float,_n:Vector3):
-	# The visual's heading AND pitch/roll determine the rig, not world-up look_at.
-	var up:=Vector3.UP.slerp(model.basis.y,camera_body_influence).normalized()
-	var f:=(-model.basis.z).rotated(up,orbit_yaw)
-	var target_basis:=POSE.frame(f,up)
-	if not camera_ready:
-		follow_basis=target_basis;camera_ready=true
-	else:follow_basis=POSE.smooth_frame(follow_basis,target_basis,camera_follow_rate,dt)
+	# Position follows the mouse; pitch and roll follow its body, but yaw is
+	# an independent orbit. No camera->movement->body->camera feedback loop.
+	var wanted_up:=Vector3.UP.slerp(model.basis.y,camera_body_influence).normalized()
+	var up:Vector3=wanted_up if not camera_ready else follow_basis.y.slerp(wanted_up,1.0-exp(-dt*camera_follow_rate)).normalized()
+	var horizontal_front:=Vector3.FORWARD.rotated(Vector3.UP,yaw)
+	follow_basis=POSE.frame(horizontal_front,up)
+	camera_ready=true
 	var front:Vector3=-follow_basis.z
-	var flat:=POSE.horizontal(front)
-	yaw=atan2(-flat.x,-flat.z)
 	var aim:=global_position+model.position+model.basis.y*.34
 	var offset:=follow_basis*Vector3(0,-sin(pitch)*camera_distance,cos(pitch)*camera_distance)
 	var goal:=aim+offset+follow_basis.y*(camera_height-.34)
-	var proposed:=goal if last_cam==Vector3.ZERO else last_cam.lerp(goal,1.0-exp(-dt*14.0))
-	var h:float=terrain.data.get_height(proposed)
-	if is_finite(h):proposed.y=maxf(proposed.y,h+.26)
-	var query:=PhysicsShapeQueryParameters3D.new();query.shape=camera_probe;query.transform=Transform3D(Basis.IDENTITY,aim);query.motion=proposed-aim;query.collision_mask=1;query.exclude=[get_rid()]
+	var h:float=terrain.data.get_height(goal)
+	if is_finite(h):goal.y=maxf(goal.y,h+.20)
+	var query:=PhysicsShapeQueryParameters3D.new()
+	query.shape=camera_probe;query.transform=Transform3D(Basis.IDENTITY,aim)
+	query.motion=goal-aim;query.collision_mask=1;query.exclude=[get_rid()]
 	var fractions:=get_world_3d().direct_space_state.cast_motion(query)
-	if fractions.size()>=1 and fractions[0]<1.0:proposed=aim+(proposed-aim)*maxf(fractions[0]-.025,0.0)
-	# If the interpolated path is blocked, retract immediately; never push through a collider.
+	var safe:float=1.0
+	if fractions.size()>0 and fractions[0]<1.0:safe=maxf(fractions[0]-.025,0.0)
+	# Retract immediately on obstruction; recover smoothly without blending
+	# world positions across the animal when rotating around it.
+	arm_fraction=minf(safe,lerpf(arm_fraction,safe,1.0-exp(-dt*10.0)))
+	var proposed:=aim+(goal-aim)*arm_fraction
 	var hc:float=terrain.data.get_height(proposed)
 	if is_finite(hc) and proposed.y<hc+.16:proposed=aim
 	last_cam=proposed

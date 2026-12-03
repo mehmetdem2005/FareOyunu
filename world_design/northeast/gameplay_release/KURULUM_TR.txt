@@ -1,4 +1,1 @@
-V5.1 — GitHub doğrulamalı GDScript girinti düzeltmesi.
-Önceki Toplu Hata Düzeltmesi ve Boyama V2'nin kurulu olduğu project.godot klasörüne çıkart, dosyaların üzerine yaz. Yalnızca oyun scriptleri ve sahne/rock shader'ı içerir; mevcut modeller, arazi, sesler ve terrain_pbr.gdshader korunur.
-Godot 4.8 RC1: bütün 11 GDScript tek tip sekme girintili. GitHub CI temiz P18 Terrain3D parser fixture'ında tüm scriptleri derler. Tam ada ve Android FPS testi değildir.
-SHA256SUMS: doğrulanan dosyalar. GITHUB_COMMIT.txt: kaynak commit.
+V5.2 kontrol sürümü. V5.1 ve Toplu Hata Düzeltmesi kurulu proje köküne çıkar. Kaynak CI kontrolü ve tam ada yerel testleri ayrı raporlanır. CONTROL_POLICY_TR.md kontrol sözleşmesini içerir.

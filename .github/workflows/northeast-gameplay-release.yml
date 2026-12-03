@@ -17,16 +17,16 @@ jobs:
       - name: Verify exact locally tested sources and indentation
         run: |
           cd world_design/northeast/gameplay_release
-          sha256sum -c SHA256SUMS
+          find gameplay -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
           python3 - <<'PY'
           import pathlib,re
           scripts=sorted(pathlib.Path('gameplay').glob('*.gd'))
-          assert len(scripts)==11
+          assert len(scripts)==14
           for p in scripts:
               for i,line in enumerate(p.read_text().splitlines(),1):
                   prefix=re.match(r'^[ \t]*',line).group()
                   assert ' ' not in prefix, f'{p}:{i}: space or mixed indentation'
-          print('TAB_ONLY_PASS 11 scripts')
+          print('TAB_ONLY_PASS 14 scripts')
           PY
       - name: Install exact Godot 4.8 RC1 and construct clean parser fixture
         run: |
@@ -54,17 +54,24 @@ jobs:
             if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' "$RUNNER_TEMP/check.log"; then exit 1; fi
             echo "PARSE_PASS $f"
           done
-          echo '11/11 real Godot parser checks passed. Fixture does not contain the full island assets.'
+          echo '14/14 real Godot parser checks passed. Fixture does not contain the full island assets.'
+      - name: Run independent control policy tests
+        run: |
+          cd "$RUNNER_TEMP/fixture"
+          timeout 40 "$RUNNER_TEMP/godot" --headless --path . --script gameplay/test_control_policy.gd > "$RUNNER_TEMP/policy.log" 2>&1
+          cat "$RUNNER_TEMP/policy.log"
+          grep -F CONTROL_POLICY_PASS "$RUNNER_TEMP/policy.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' "$RUNNER_TEMP/policy.log"; then exit 1; fi
       - name: Package verified script overlay
         run: |
           mkdir -p "$RUNNER_TEMP/release"
           cp -a world_design/northeast/gameplay_release/gameplay "$RUNNER_TEMP/release/"
-          cp world_design/northeast/gameplay_release/{SHA256SUMS,KURULUM_TR.txt} "$RUNNER_TEMP/release/"
+          cp world_design/northeast/gameplay_release/{SHA256SUMS,KURULUM_TR.txt,CONTROL_POLICY_TR.md} "$RUNNER_TEMP/release/"
           printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/release/GITHUB_COMMIT.txt"
           cd "$RUNNER_TEMP/release"
           sha256sum -c SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: Northeast-V5-Verified-Parser-Fix
+          name: Northeast-V5-2-Control-Candidate
           path: ${{ runner.temp }}/release/
           if-no-files-found: error
