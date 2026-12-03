@@ -1,1 +1,1 @@
-V5.2 kontrol sürümü. V5.1 ve Toplu Hata Düzeltmesi kurulu proje köküne çıkar. Kaynak CI kontrolü ve tam ada yerel testleri ayrı raporlanır. CONTROL_POLICY_TR.md kontrol sözleşmesini içerir.
+V5.3 fizik güncellemesi. Toplu Hata Düzeltmesi/Boyama V2 kurulu project.godot klasörüne çıkar; dosyaları değiştir. Önceki V5.2 kontrolleri bu script paketinde mevcut. PHYSICS_POLICY_TR.md test kapsamını açıklar.

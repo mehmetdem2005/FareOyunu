@@ -1,6 +1,11 @@
 extends CharacterBody3D
 const POSE=preload("res://gameplay/slope_pose.gd")
 const CONTROL=preload("res://gameplay/control_policy.gd")
+const MOTOR=preload("res://gameplay/mouse_physics.gd")
+var motor=MOTOR.new()
+@export_range(1.0,100.0,.1) var gravity_strength:float=18.0
+@export_range(.1,2.0,.01) var jump_height:float=.45
+@export_range(.005,.1,.001) var mouse_mass_kg:float=.035
 var heading:=Vector3.FORWARD
 var pose_up:=Vector3.UP
 var follow_basis:=Basis.IDENTITY
@@ -46,8 +51,8 @@ var animation:AnimationPlayer
 var rig:Skeleton3D
 func _ready():
 	camera_probe.radius=.16
-	floor_max_angle=deg_to_rad(55);floor_snap_length=.65;safe_margin=.015
-	floor_constant_speed=true;floor_stop_on_slope=true;floor_block_on_wall=true
+	motor.configure(self)
+	motor.gravity=gravity_strength;motor.jump_height=jump_height;motor.mass_kg=mouse_mass_kg
 	collision_layer=2;collision_mask=1
 	var col=CollisionShape3D.new();var cap=CapsuleShape3D.new();cap.radius=.22;cap.height=.58;col.shape=cap;col.position.y=.32;add_child(col)
 	model=Node3D.new();add_child(model)
@@ -113,21 +118,13 @@ func _physics_process(dt):
 	var run:bool=touch.sprint or Input.is_physical_key_pressed(KEY_SHIFT)
 	var speed:float=run_speed if run else move_speed
 	var target:=dir*speed
-	var a:float=1.0-exp(-dt*(19.0 if mag>0 else 26.0))
-	velocity.x=lerpf(velocity.x,target.x,a);velocity.z=lerpf(velocity.z,target.z,a)
 	var key_jump:=Input.is_physical_key_pressed(KEY_SPACE)
-	if is_on_floor():
-		velocity.y=-.9
-		if touch.jump or (key_jump and not jump_was_down):velocity.y=4.0
-	else:velocity.y-=18*dt
+	var jump_request:bool=touch.jump or (key_jump and not jump_was_down)
 	jump_was_down=key_jump;touch.jump=false
-	# CharacterBody stays gravity-aligned: floor_constant_speed + snap solve the slope.
-	var q:Vector3=global_position+Vector3(velocity.x,0,velocity.z)*dt
-	var ground:float=terrain.data.get_height(q)
-	if not is_finite(ground) or ground<.35:velocity.x=0;velocity.z=0
-	move_and_slide()
+	motor.gravity=gravity_strength;motor.jump_height=jump_height;motor.mass_kg=mouse_mass_kg
+	motor.step(self,target,jump_request,dt)
 	if global_position.y< -6:
-		global_position=spawn;velocity=Vector3.ZERO;camera_ready=false;last_cam=Vector3.ZERO
+		global_position=spawn;velocity=Vector3.ZERO;camera_ready=false;last_cam=Vector3.ZERO;visual_lift=0.0;motor.reset();step_position_valid=false
 	if mag>0.0:heading=POSE.horizontal(dir)
 	var n:Vector3=get_floor_normal() if is_on_floor() else pose_up.slerp(Vector3.UP,minf(dt*2,1.0))
 	pose_up=pose_up.slerp(n,1.0-exp(-dt*16.0)).normalized()
@@ -154,6 +151,8 @@ func _physics_process(dt):
 		visual_lift=lerpf(visual_lift,0.0,1.0-exp(-dt*6.0))
 	model.position=lunge+Vector3.UP*visual_lift
 	update_camera(dt,n)
+func apply_external_impulse(impulse_ns:Vector3):
+	motor.impulse(impulse_ns)
 func paw_correction()->float:
 	if not rig or paw_indices.size()!=4:
 		return 0.0
