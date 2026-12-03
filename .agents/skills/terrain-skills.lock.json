@@ -1,0 +1,109 @@
+[
+  {
+    "name": "scenario-godot-expert",
+    "repo": "scenario-labs/skills",
+    "commit": "90a863e445c8db41c580fd489842c4e905474efe",
+    "source": "skills/game-engines/godot/scenario-godot-expert",
+    "files": {
+      "SKILL.md": "15f152fccb83ce6c8a994cb437d391e34fe9908f8d8b1a8dab71478c030b8103",
+      "UPSTREAM_LICENSE.txt": "26f54ae8c2f3d1fb0e3f810a599e6fb51852d1f176b97578961826be3bb98cef",
+      "references/critique.md": "c0c7323660523225adf30c0e40273b53ee02cb1c5c13653f8cca8256505a6278",
+      "references/expert-notes.md": "c9448ac085e81a8e88bfc560763d9dab042b60618996d5808f485ead8f644fcb",
+      "references/gui-paths.md": "69b14c49fcab78d01712f4e3dfcb98755e61f128802bf3d962dce8b54c582554",
+      "references/procedures.md": "69f47640b6404dc930f54b9d904cb46aa44e9b852491b3426082db0c7e93b262",
+      "references/sources.md": "af2eb6d7a6da8bd593f8c4fd45f6fb1dc5a04cfb90a8ad9af01ef29823a6b357",
+      "references/traps.md": "44a869fb504cb50d091fa2d707dfdd076567cc1bf3d1730fe4cbff85b41b01df",
+      "scripts/agentkit/agent_audit.gd": "1b6f1da0706d912b0c28411a85d082e43011a7d8ce5fdfe7f92ea67deb0734e0",
+      "scripts/agentkit/agent_build.gd": "fcab5c5a2755fc29ff9cd8c4463b65cce3842f15e07727f18692c7e51b16f556",
+      "scripts/agentkit/agent_capture.gd": "124ac264b225dbbfd34f33fd97fd6718c14e058beb651216719cbe8c48e17b8b",
+      "scripts/agentkit/agent_job.gd": "cbb3caf0ed71facacc554c789ff0c01343a8f4b8067048b1462a8a332fb9399b",
+      "scripts/agentkit/agent_profile.gd": "495ac453ca74588594ed094af9f9f5d7db502b2ae2bf1692fe32afc562ae637d",
+      "scripts/gd_env.py": "11c513d983c57b22beaf8aff751588ac2e235d0f9e93afa99f68a3c0e6d0dd99",
+      "scripts/gd_live.py": "fb076f89eebdefdbf5d9256bca5a4663677f0523cd6479db830ddd0befcd85a8",
+      "scripts/gd_review.py": "2736f68c95b1cb740c541851953dbfe49a8ce19f90f2d9757b94fef34642c216",
+      "scripts/gd_run.py": "ab31aee9dd1fc68f641198edb52450a82475506eb11ab10f41e628069d479d85",
+      "scripts/gd_stat.py": "8544d49f8625cd9eff1741677eb09902628383aeec27728d64f84f6608f1ad27"
+    }
+  },
+  {
+    "name": "scenario-godot-3d-world",
+    "repo": "scenario-labs/skills",
+    "commit": "90a863e445c8db41c580fd489842c4e905474efe",
+    "source": "skills/game-engines/godot/scenario-godot-3d-world",
+    "files": {
+      "SKILL.md": "9cde05115a591005139e170835a83f309b701b8346aa59e2abbf56366767c8e9",
+      "UPSTREAM_LICENSE.txt": "26f54ae8c2f3d1fb0e3f810a599e6fb51852d1f176b97578961826be3bb98cef",
+      "references/critique.md": "b3c29d4c45772cd9189f175e933f9bad991e2ad4bfb06a4cbc04874b909ab66e",
+      "references/expert-notes.md": "4c8e1ca1c3325bae16c0c1f3503fff310cfa65b463a47515b58037be689062d4",
+      "references/gui-paths.md": "25fff647afc64ceafd4d47b13d17559e07390ac08b3239f16c3aca2b8e0ad89c",
+      "references/procedures.md": "43627fc44b595b9545babe6ec7b644ef1b7631978b9a2a21bc8d6a7fd4328a42",
+      "references/sources.md": "2c3d571637f5e083bd76f9e6a42e2e05e4494c6b1937159d5615a91faa376b68",
+      "scripts/agentkit/world/post_import_prop.gd": "5c0e230437e4ac302edf8a8acc7ac2e999c6388d528b2ae4d54bde9a9dfd5380",
+      "scripts/agentkit/world/runtime/cell_streamer.gd": "ecc6af9a8ba88cf9213b5ebaaf0deb0446824ec61557494b5140b0310aee369c",
+      "scripts/agentkit/world/runtime/third_person_controller.gd": "b0606a3d1472e04a1a193768d50f49b7f35c64dbcf4c30b4b2109298d3f02d39",
+      "scripts/agentkit/world/world_audit.gd": "3ff9259f2fe643fb5792db99cb4b98e5958bc426902396dc7d485265cbf62678",
+      "scripts/agentkit/world/world_blockout.gd": "acc626a077ca4d6a9772278aa94144a3f5cdeffa74b89301d0e1412324e5d45a",
+      "scripts/agentkit/world/world_common.gd": "dd59ef053756f54dccc36fc41f965de7c0d9f53e216e670a7e37056beb2f9d7f",
+      "scripts/agentkit/world/world_import.gd": "3ed8141720d68823f55a3878680f0b0bc8ed05f301acfaee7e34f115a8c2d75d",
+      "scripts/agentkit/world/world_kit.gd": "c213da72f7b6a41c00c14de15007ac8ef1a2906fd4d2bb78f956c60fac7caa34",
+      "scripts/agentkit/world/world_mesh.gd": "ade32d4f9128e19d87f5a488aa29c77b69ad6d542886ccd1d12366805a693ff8",
+      "scripts/agentkit/world/world_player.gd": "27b52e6c669e10c947352bebdfc9dfd45448c1d22ef8c4cf12fce7042f484435",
+      "scripts/agentkit/world/world_project.gd": "89151a79cb54c09e5cd69008008519ec1a241ecea37f21a266e911603c054ff8",
+      "scripts/agentkit/world/world_scatter.gd": "557e7f380a39e0e3c7033008838e9cd478a74aaa7fbc1eb87f3ae7619d65743b",
+      "scripts/agentkit/world/world_stream.gd": "47e7079f62ff44005a059dc2be9be8a4281db97ee256450f4c91bfd65835787c",
+      "scripts/agentkit/world/world_terrain.gd": "c556d1b028fceeb716fecee6d96c39ccadbad4eda2a7cfb94ad3d6c86882cd6b",
+      "scripts/agentkit/world/world_terrain3d.gd": "200d24382f4ba28060ac7b22a2729b73e5314134803d29fa06be9de49be43aef",
+      "scripts/gd_world.py": "061fce921519da5aafcc57179ba9f7fafb1d371613db232a7d5e08d3930be9f3"
+    }
+  },
+  {
+    "name": "godot-procedural-generation",
+    "repo": "thedivergentai/Game-Dev-Agentic-Skills",
+    "commit": "db004d74c40686ca2f7a35fe067b119a9cda593e",
+    "source": "skills/godot-procedural-generation",
+    "files": {
+      "SKILL.md": "9a0be625fdb4146f3c80e81207e474863c49759144311e8d6e911e75d765d793",
+      "UPSTREAM_LICENSE.txt": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118",
+      "references/algorithm-recipes.md": "3251a5c5c5f014b687f11ab67aba58add7c1a2dc9e286087aa8bce0b11c266f8",
+      "references/migration-notes.md": "d3bd5fd60bd371d7be856c9a3498fe157dae1cbf7bb95640c4a045a8f9d93a36",
+      "scripts/bsp_tree_rooms.gd": "f08ba7f0aa2dbc1f491e740663416a6d0dab61b8aa3d39c4a85435639d19b04f",
+      "scripts/cellular_automata_dungeon.gd": "b8241e57c73d4e916cd8eb0fc756a23e8c1e964b9ffa82d4a0ef14d47d84d3cc",
+      "scripts/drunknard_walk_path.gd": "073ba546043a1459c7e85f7a50305f9ca82b7a0a900c68fe2bbd267d213fa396",
+      "scripts/dungeon_generator.gd": "3d6ec84de673efc344b70681fea74bd66c3118aa837b6c184dfda7fd923ea213",
+      "scripts/fast_noise_noise2d_master.gd": "7708731555e9566cc690b5954fcee61ccdb243862a3de00ca0a691048d160730",
+      "scripts/l_system_tree_gen.gd": "c73b5c065750c963c6ab4886ca46f5656c16f1cc3dc26b1f0172ef18ee4c8f68",
+      "scripts/marching_squares_metaballs.gd": "93d80b54cc0aead600e638d1bf6b0404828aa906b0ac2fd896575bc22b01297d",
+      "scripts/mesh_gen_infinite_terrain.gd": "530a54447dd5e9234e097e50b8c8ebc5c2537ed708e0e9581a141c30180dbff8",
+      "scripts/multi_threaded_chunk_gen.gd": "5f6f69989383d28fe04538c5166ac119ad27747cbc4e71c6b525677c4f54d48c",
+      "scripts/poisson_disk_sampling_2d.gd": "3f846a2a83ecad42a7cd6d94f6c89b8fa5a7d1916c816a6c069fc1c6cd38622c",
+      "scripts/proc_gen_graph_layout.gd": "c7f332bf57d7bbc4515db7d39e7289caec4d04c42eaef1aaada70e48db3a3fbf",
+      "scripts/proc_gen_marching_cubes_base.gd": "847ca9513ee9eb12215d29ad2fa16702ffa2eef50e8dbcdbb11e85b8393efd1b",
+      "scripts/proc_gen_seed_history.gd": "11d47856a49ce966dc2a319c5aff293b2e5ddbf3c355d7942dcbb42f38b067e1",
+      "scripts/wave_function_collapse_lite.gd": "7d8f6df322c27fdf10b1a1882f0321343b52aaa0a00a5ea3f73ecca56ce0a75b",
+      "scripts/wfc_level_generator.gd": "2211d6cf58379086e93077651ca8198c94b943e22547c4d98c39f2ecf2e75e22"
+    }
+  },
+  {
+    "name": "gamedev-procedural-gen",
+    "repo": "bgrenat/godot-game-dev-studio",
+    "commit": "10551aec82a89ae15d1f56beaba35e954803193f",
+    "source": "skills/gamedev-procedural-gen",
+    "files": {
+      "SKILL.md": "f09b203fa6cb3fbbff08601f8c19f2b99303b654807b3fdb063c1c870760375d",
+      "UPSTREAM_LICENSE.txt": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118",
+      "references/dungeon-generation.md": "e743e7fa562b93eec3793acc76b40e276a385215844ca2783c0ca572225c9e51",
+      "references/noise.md": "067b4430cfc5121ac2f94e071492c910692fd10a295cedec0f25ae212fee769e"
+    }
+  },
+  {
+    "name": "gamedev-level-design",
+    "repo": "bgrenat/godot-game-dev-studio",
+    "commit": "10551aec82a89ae15d1f56beaba35e954803193f",
+    "source": "skills/gamedev-level-design",
+    "files": {
+      "SKILL.md": "917c3fb6859c16857dde1ede5ff8973dbb03fe2620d6bc5e3413bfaf0a3c1521",
+      "UPSTREAM_LICENSE.txt": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118",
+      "references/pacing-and-flow.md": "e8e3940f585e376f353aefea009befe8199a1871f99d34d7b2340cb35cb61872"
+    }
+  }
+]
