@@ -83,7 +83,7 @@ static bool safe_dir(const String &dir) {
 	return !dir.is_empty() && (dir.begins_with("res://") || dir.begins_with("user://")) && !dir.contains("..");
 }
 static String path(const String &dir, const PackedByteArray &k) {
-	return dir.path_join(k.hex_encode() + ".bin");
+	return dir.path_join(k.hex_encode() + String(".bin"));
 }
 static Dictionary read(const String &dir, const PackedByteArray &k, const Vector2i &pos, int n) {
 	if (!safe_dir(dir) || k.size() != 32 || n < 1 || n > 2048) return {};
@@ -128,7 +128,7 @@ static bool write(const String &dir, const PackedByteArray &k, const Dictionary 
 	const PackedByteArray digest = sha(bytes);
 	if (digest.size() != 32) return false;
 	const String target = path(dir, k);
-	const String tmp = target + ".tmp." + String::num_uint64(Time::get_singleton()->get_ticks_usec());
+	const String tmp = target + String(".tmp.") + String::num_uint64(Time::get_singleton()->get_ticks_usec());
 	Ref<FileAccess> f = FileAccess::open(tmp, FileAccess::WRITE);
 	if (f.is_null()) return false;
 	f->store_buffer(k);
