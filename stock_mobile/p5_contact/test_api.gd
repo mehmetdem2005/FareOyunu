@@ -1,6 +1,7 @@
 extends SceneTree
 func _initialize():call_deferred("run")
 func run():
+	print("P5_API_STAGE create_terrain")
 	var terrain:=Terrain3D.new()
 	terrain.vertex_spacing=.5
 	terrain.collision_mode=0
@@ -9,11 +10,13 @@ func run():
 	root.add_child(camera)
 	camera.current=true
 	camera.position=Vector3(4,8,4)
+	print("P5_API_STAGE add_terrain")
 	root.add_child(terrain)
 	terrain.set_camera(camera)
 	terrain.set_clipmap_target(camera)
 	terrain.set_collision_target(camera)
 	terrain.material.world_background=0
+	print("P5_API_STAGE create_region")
 	terrain.data.add_region_blank(Vector2i.ZERO,true)
 	var n:int=terrain.region_size
 	var step:float=terrain.vertex_spacing
@@ -24,6 +27,7 @@ func run():
 			terrain.data.set_height(Vector3(x*step,0,z*step),rng.randf_range(-.12,.12))
 	var c=terrain.get_collision()
 	var dir:="user://p5_api"
+	print("P5_API_STAGE bake")
 	var baked:Dictionary=c.call("bake_full_collision_cache",dir)
 	assert(baked.ok and baked.count==1)
 	var raw:=FileAccess.get_file_as_bytes(dir.path_join(baked.entries[0].file))
@@ -32,10 +36,12 @@ func run():
 	blocked.resize(n*n)
 	blocked[3*n+3]=1
 	terrain.set_meta("fare_p6_cache_dir",dir)
+	print("P5_API_STAGE activate_collision")
 	terrain.collision_mode=3
 	await physics_frame
 	await physics_frame
 	assert(terrain.get_meta("fare_p6_cache_stats").hits==1)
+	print("P5_API_STAGE physics_ready")
 	var space:=terrain.get_world_3d().direct_space_state
 	var points:=PackedVector3Array()
 	for z in range(1,16):
@@ -43,6 +49,7 @@ func run():
 			if x==3 and z==3:continue
 			for uv:Vector2 in [Vector2(.17,.36),Vector2(.71,.23),Vector2(.31,.81),Vector2(.82,.67)]:
 				points.append(Vector3((x+uv.x)*step,0,(z+uv.y)*step))
+	print("P5_API_STAGE batch")
 	var batch:PackedFloat32Array=c.p5_test_batch(heights,blocked,n,step,Vector2.ZERO,points)
 	assert(batch.size()==points.size()*4)
 	var ray:=PhysicsRayQueryParameters3D.new()
@@ -66,6 +73,7 @@ func run():
 	assert(c.p5_test_batch(heights,PackedByteArray(),n,step,Vector2.ZERO,points).is_empty())
 	# Same 896 inputs, same output consumption, alternating order. 14-query
 	# batches approximate a moving character tick rather than one giant batch.
+	print("P5_API_STAGE benchmark")
 	var chunks:Array[PackedVector3Array]=[]
 	for i in range(0,points.size(),14):
 		chunks.append(points.slice(i,mini(i+14,points.size())))
@@ -101,6 +109,7 @@ func run():
 	assert(absf(checksum.ray-checksum.single)<.2 and absf(checksum.ray-checksum.batch14)<.2)
 	print("P5_API_REPORT ",JSON.stringify({"points":points.size(),"max_height_error":max_h,"max_normal_error":max_n,"median_us_per_query":medians,"samples":times,"checksums":checksum,"batch_size":14,"platform":OS.get_name()}))
 	print("P5_API_PASS")
+	print("P5_API_STAGE cleanup")
 	terrain.set_physics_process(false)
 	root.remove_child(terrain)
 	terrain.free()

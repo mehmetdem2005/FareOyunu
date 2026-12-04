@@ -2,7 +2,7 @@ name: P5 native API integration benchmark
 on:
   push:
     branches: [exp/p5-contact-probes]
-    paths: ['stock_mobile/p5_contact/patch_api.py','stock_mobile/p5_contact/test_api.gd','stock_mobile/p5_contact/triangle_kernel.h','.github/workflows/p5-native-api.yml']
+    paths: ['stock_mobile/p5_contact/patch_api.py','stock_mobile/p5_contact/triangle_kernel.h','.github/workflows/p5-native-api.yml']
   workflow_dispatch:
 permissions:
   contents: read
