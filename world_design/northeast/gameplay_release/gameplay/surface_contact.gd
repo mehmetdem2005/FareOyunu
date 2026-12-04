@@ -14,8 +14,20 @@ var miss_count:int=0
 var invalid_input_count:int=0
 var invalid_hit_count:int=0
 enum Kind { OTHER, SUPPORT, CORRECTION, FOOTFALL }
+# Candidate, opt-in. No persistence across physics ticks, no rounded coordinates.
+var exact_reuse_enabled:bool=false
+var scope_space:PhysicsDirectSpaceState3D
+var scope_hits:Dictionary={}
+var exact_reuses:int=0
+var saturated_skips:int=0
+func begin_scope(space:PhysicsDirectSpaceState3D):
+	end_scope()
+	if exact_reuse_enabled:scope_space=space
+func end_scope():
+	scope_hits.clear()
+	scope_space=null
 func diagnostics()->Dictionary:
-	return {"kinds":["other","support","correction","footfall"],"probes_total":Array(probes_by_kind),"rays_total":Array(rays_by_kind),"ray_us_total":Array(us_by_kind),"retries_total":retry_count,"misses_total":miss_count,"invalid_inputs_total":invalid_input_count,"invalid_hits_total":invalid_hit_count}
+	return {"kinds":["other","support","correction","footfall"],"probes_total":Array(probes_by_kind),"rays_total":Array(rays_by_kind),"ray_us_total":Array(us_by_kind),"retries_total":retry_count,"misses_total":miss_count,"invalid_inputs_total":invalid_input_count,"invalid_hits_total":invalid_hit_count,"exact_reuses_total":exact_reuses,"saturated_skips_total":saturated_skips,"exact_reuse_enabled":exact_reuse_enabled}
 func _cast(space:PhysicsDirectSpaceState3D,kind:int)->Dictionary:
 	query_count+=1
 	rays_by_kind[kind]+=1
@@ -31,6 +43,7 @@ func _valid_hit(hit:Dictionary)->bool:
 		return false
 	return normal.y>.18
 func configure(exclude_rid:RID):
+	end_scope()
 	ray.collision_mask=1;ray.exclude=[exclude_rid];ray.collide_with_bodies=true;ray.collide_with_areas=false
 func sample(space:PhysicsDirectSpaceState3D,point:Vector3,anchor_y:float,kind:int=Kind.OTHER)->Dictionary:
 	kind=clampi(kind,0,3)
@@ -41,6 +54,16 @@ func sample(space:PhysicsDirectSpaceState3D,point:Vector3,anchor_y:float,kind:in
 	# Anchor ray around physical foot height, not a distant rock top or canopy.
 	ray.from=Vector3(point.x,anchor_y+PROBE_ABOVE,point.z)
 	ray.to=Vector3(point.x,anchor_y-PROBE_BELOW,point.z)
+	# Cache full effective ray endpoints (including both Y values), never a quantized location.
+	var key:=Vector4(ray.from.x,ray.from.y,ray.from.z,ray.to.y)
+	var use_cache:bool=exact_reuse_enabled and scope_space!=null and space==scope_space
+	if use_cache and scope_hits.has(key):
+		exact_reuses+=1
+		return scope_hits[key].duplicate()
+	var result:=_sample_uncached(space,point,kind)
+	if use_cache:scope_hits[key]=result.duplicate()
+	return result
+func _sample_uncached(space:PhysicsDirectSpaceState3D,point:Vector3,kind:int)->Dictionary:
 	var hit:=_cast(space,kind)
 	if hit.is_empty():
 		# Heightfield rays at exact grid seams can miss one triangle. Retry millimetres away.
@@ -78,9 +101,14 @@ func support_normal(space:PhysicsDirectSpaceState3D,origin:Vector3,heading:Vecto
 	return n
 func correction(space:PhysicsDirectSpaceState3D,points:PackedVector3Array,anchor_y:float)->float:
 	var required:float=-INF
-	for p in points:
+	for i in range(points.size()):
+		var p:Vector3=points[i]
 		var hit:=sample(space,p,anchor_y,Kind.CORRECTION)
 		if not hit.is_empty():required=maxf(required,float(hit.position.y)-p.y+CLEARANCE)
+		# The final result is clamped to .65; further finite samples cannot change it.
+		if exact_reuse_enabled and is_finite(required) and required>=.65:
+			saturated_skips+=points.size()-i-1
+			return .65
 	if not is_finite(required):return 0.0
 	return clampf(required,-.50,.65)
 func minimum_gap(space:PhysicsDirectSpaceState3D,points:PackedVector3Array,anchor_y:float)->float:

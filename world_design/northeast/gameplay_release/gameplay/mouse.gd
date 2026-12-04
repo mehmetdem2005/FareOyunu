@@ -101,6 +101,8 @@ func _ready():
 	collision_layer=2;collision_mask=1
 	var col=CollisionShape3D.new();var cap=CapsuleShape3D.new();cap.radius=.36;cap.height=.72;col.shape=cap;col.position.y=.36;add_child(col)
 	contact.configure(get_rid())
+	# Explicit experiment switch: preserve existing game behavior by default.
+	contact.exact_reuse_enabled=FileAccess.file_exists("user://fare_p5_exact_reuse_on")
 	model=Node3D.new();add_child(model)
 	var doc=GLTFDocument.new();var state=GLTFState.new()
 	if doc.append_from_file("res://gameplay/assets/mouse_r39_corrected.glb",state)!=OK:
@@ -188,6 +190,7 @@ func _physics_process(dt):
 	var stable:bool=static_contact_cache_enabled and mag==0.0 and not jump_request and was_grounded and is_on_floor() and previous_position==global_position
 	# Periodic refresh is bounded; all movement and world changes bypass the cache.
 	if not stable or Engine.get_physics_frames()%CACHE_REFRESH_TICKS==0:invalidate_contact_cache()
+	contact.begin_scope(get_world_3d().direct_space_state)
 	var n:Vector3=get_floor_normal() if is_on_floor() else pose_up.slerp(Vector3.UP,minf(dt*2,1.0))
 	if is_on_floor():
 		if stable and support_cache_valid and support_origin==global_position and support_heading==heading and support_floor==n:
@@ -247,6 +250,7 @@ func _physics_process(dt):
 		# Contacts are paired closely in R39; avoid stacking two sounds in one tick.
 		for paw in events:
 			if Engine.get_physics_frames()-gait_last_audio_tick>=3:play_footfall(paw,run,contact_paws)
+	contact.end_scope()
 	var pose_finished:=Time.get_ticks_usec()
 	diag_pose_us+=pose_finished-motor_finished
 	update_camera(dt,n,stable)
