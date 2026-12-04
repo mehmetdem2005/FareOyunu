@@ -6,10 +6,16 @@ out=pathlib.Path("gameplay/trex/assets");out.mkdir(parents=True,exist_ok=True)
 def fetch(url):
     with urllib.request.urlopen(urllib.request.Request(url,headers={"User-Agent":"Mozilla/5.0"}),timeout=20) as r:return r.read()
 try:
-    page=html.unescape(fetch(URL).decode("utf-8","replace")).replace("\\/","/")
-    links=re.findall(r'https?://[^\s"\'<>]+/previews/385/385013__[^\s"\'<>]+\.mp3',page)
-    assert links,"No public preview in source page"
+    links=[]
+    for page_url in (URL,"https://freesound.org/embed/sound/iframe/385013/simple/medium/"):
+        try:
+            page=html.unescape(fetch(page_url).decode("utf-8","replace")).replace("\\/","/")
+            links.extend(re.findall(r'(?:https?:)?//[^\s"\'<>]+/previews/385/385013_+[^\s"\'<>]+\.mp3',page))
+        except Exception as e:
+            print("TREX_STOMP_SOURCE_UNAVAILABLE",e)
+    assert links,"No public preview in source page or embed"
     url=next((s for s in links if "-hq" in s),links[0])
+    if url.startswith("//"):url="https:"+url
     raw=out/"stomp_source.mp3";raw.write_bytes(fetch(url))
     # Choose strongest isolated impact using transient onset from 24 kHz mono PCM.
     import struct,math
