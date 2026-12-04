@@ -1,0 +1,45 @@
+name: Android export SDK dependency supplement
+on:
+  push:
+    branches: [exp/godot-heightmap-hole-fix]
+    paths: ['.github/workflows/fare-world-sdk-supplement.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sdk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools build-tools;36.1.0 platforms;android-36'
+          log-accepted-android-sdk-licenses: false
+      - name: Package actual SDK dependencies required by pinned editor
+        run: |
+          set -euxo pipefail
+          sdk="$ANDROID_HOME"
+          test -s "$sdk/platforms/android-36/android.jar"
+          test -x "$sdk/build-tools/36.1.0/aapt"
+          test -x "$sdk/build-tools/36.1.0/apksigner"
+          cmd="$(dirname "$(dirname "$(command -v sdkmanager)")")"
+          test -x "$cmd/bin/sdkmanager"
+          mkdir -p supplement/sdk/{build-tools,platforms,cmdline-tools,platform-tools}
+          cp -a "$sdk/build-tools/36.1.0" supplement/sdk/build-tools/
+          cp -a "$sdk/platforms/android-36" supplement/sdk/platforms/
+          cp -aL "$cmd" supplement/sdk/cmdline-tools/latest
+          cp -a "$sdk/platform-tools/." supplement/sdk/platform-tools/
+          cat supplement/sdk/build-tools/36.1.0/source.properties
+          cat supplement/sdk/platforms/android-36/source.properties
+          cat supplement/sdk/cmdline-tools/latest/source.properties
+          supplement/sdk/build-tools/36.1.0/apksigner version
+          (cd supplement; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fare-world-sdk-supplement
+          path: supplement
+          if-no-files-found: error

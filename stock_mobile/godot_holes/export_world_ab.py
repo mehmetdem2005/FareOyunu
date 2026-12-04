@@ -45,7 +45,9 @@ def main():
     # Do not initialize editor-only plugin in isolated export/import environment.
     s=s.replace('enabled=PackedStringArray("res://addons/terrain_3d/plugin.cfg")','enabled=PackedStringArray()')
     cfg.write_text(s)
-    sdk=a.tools/"sdk";bt=sdk/"build-tools/36.0.0"
+    sdk=a.tools/"sdk";bt=sdk/"build-tools/36.1.0"
+    for required in ("platform-tools","build-tools/36.1.0","platforms/android-36","cmdline-tools/latest"):
+        assert (sdk/required).is_dir(),f"Missing real Android SDK package {required}"
     for p in [bt/"aapt",bt/"apksigner",bt/"zipalign",sdk/"platform-tools/adb"]:p.chmod(0o755)
     config=a.work/"config/godot";config.mkdir(parents=True)
     java=P(shutil.which("java")).resolve().parent.parent
