@@ -18,6 +18,8 @@ var rock_transforms:Array[Transform3D]=[]
 var rock_variants:Array[int]=[]
 var rock_meshes:Array[Mesh]=[]
 const GPU_WATCH=preload("res://gameplay/gpu_watch.gd")
+const GEOMETRY_GATE=preload("res://gameplay/geometry_revision.gd")
+var geometry_gate=GEOMETRY_GATE.new()
 const OCCLUSION=preload("res://gameplay/terrain_occlusion.gd")
 var terrain_occluder:OccluderInstance3D
 var occlusion_available:bool=false
@@ -96,11 +98,15 @@ func _ready():
 		hud.text="Dünya verisi okunamadı: tree_ground.bin / scatter"
 		return
 	vegetation=VEGETATION.new();add_child(vegetation);vegetation.configure(player)
-	# The current island has only static world support colliders.
+	# Current initial island is static. Future geometry writers must begin an edit
+	# before mutating and explicitly certify only after physics publication.
+	player.geometry_gate=geometry_gate
+	geometry_gate.invalidated.connect(player.invalidate_contact_cache)
 	player.static_contact_cache_enabled=true
-	terrain.data.height_maps_changed.connect(player.invalidate_contact_cache)
-	terrain.data.control_maps_changed.connect(player.invalidate_contact_cache)
-	terrain.data.region_map_changed.connect(player.invalidate_contact_cache)
+	terrain.data.height_maps_changed.connect(geometry_gate.revoke)
+	terrain.data.control_maps_changed.connect(geometry_gate.revoke)
+	terrain.data.region_map_changed.connect(geometry_gate.revoke)
+	geometry_gate.certify(geometry_gate.revision)
 	for i in range(3):
 		var p=spawn+Vector3(2+i*2,0,-3-i*2);p.y=terrain.data.get_height(p)+.13
 		var bug=Node3D.new();bug.set_script(TARGET);bug.add_to_group("bite_target");add_child(bug);bug.position=p
@@ -123,6 +129,14 @@ func _ready():
 	print("PBR_AB_READY materials=",pbr_mode.materials.size())
 	print("GROUNDED_TREE_GROUPS ",grounded_tree_groups," relocated_rocks=",relocated_rocks)
 	print("GAME_READY trees=",tree_count," rocks=",rock_count," chunks=",groups.size()," spawn=",spawn," full_collision=",terrain.collision_mode)
+# Public lifecycle entry points for future doors, burrows and terrain edits.
+# No automatic certification from a signal or elapsed time.
+func begin_geometry_edit()->int:
+	return geometry_gate.begin_edit()
+func finish_geometry_edit(token:int)->bool:
+	return geometry_gate.finish_edit(token)
+func certify_geometry_revision(expected_revision:int)->bool:
+	return geometry_gate.certify(expected_revision)
 func build_terrain_occluder():
 	var started:int=Time.get_ticks_msec()
 	var proxy=OCCLUSION.build(OCCLUSION.block_minima(terrain))
@@ -202,6 +216,7 @@ func refresh_lod():
 	diag_lod_us+=duration;diag_lod_peak_us=maxi(diag_lod_peak_us,duration);diag_lod_updates+=1
 func diagnostic_world()->Dictionary:
 	var data:Dictionary={"tree_count":tree_count,"rock_count":rock_count,"scatter_groups":groups.size(),"distant_batches":distant_batches.size(),"lod_updates":diag_lod_updates,"lod_mean_us":float(diag_lod_us)/maxi(diag_lod_updates,1),"lod_peak_us":diag_lod_peak_us,"collision_mode":terrain.collision_mode,"camera_far_m":camera.far,"vegetation":vegetation.diagnostic_streaming() if is_instance_valid(vegetation) else {}}
+	data["geometry_revision"]=geometry_gate.diagnostics()
 	var native:Dictionary={"status":"unavailable","note":"existing native metadata only; no new native timing instrumentation"}
 	for key:String in ["stock_native_stats","mobile_collision_cache_stats"]:
 		if terrain.has_meta(key):native[key]=terrain.get_meta(key).duplicate(true);native.status="counters_available"

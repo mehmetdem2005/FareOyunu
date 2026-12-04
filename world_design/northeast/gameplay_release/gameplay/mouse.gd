@@ -71,6 +71,7 @@ var camera_query:=PhysicsShapeQueryParameters3D.new()
 # Enabled only by the current immutable-world scene. For moving support bodies,
 # terrain edits or network geometry changes invalidate or disable this contract.
 var static_contact_cache_enabled:bool=false
+var geometry_gate:RefCounted
 var support_cache_valid:bool=false
 var support_origin:=Vector3.ZERO
 var support_heading:=Vector3.ZERO
@@ -91,6 +92,7 @@ var camera_cache_hits:int=0
 const CACHE_REFRESH_TICKS:int=30
 func invalidate_contact_cache():
 	support_cache_valid=false;pose_cache_valid=false;camera_cache_valid=false
+	contact.end_scope()
 var animation:AnimationPlayer
 var rig:Skeleton3D
 func _ready():
@@ -187,10 +189,13 @@ func _physics_process(dt):
 		invalidate_contact_cache()
 		global_position=spawn;velocity=Vector3.ZERO;camera_ready=false;last_cam=Vector3.ZERO;visual_lift=0.0;motor.reset();step_position_valid=false;gait.reset();previous_position=global_position
 	if mag>0.0:heading=POSE.horizontal(dir)
-	var stable:bool=static_contact_cache_enabled and mag==0.0 and not jump_request and was_grounded and is_on_floor() and previous_position==global_position
+	var stable:bool=static_contact_cache_enabled and geometry_gate!=null and geometry_gate.allows_reuse() and mag==0.0 and not jump_request and was_grounded and is_on_floor() and previous_position==global_position
 	# Periodic refresh is bounded; all movement and world changes bypass the cache.
 	if not stable or Engine.get_physics_frames()%CACHE_REFRESH_TICKS==0:invalidate_contact_cache()
-	contact.begin_scope(get_world_3d().direct_space_state)
+	if geometry_gate!=null and geometry_gate.allows_reuse():
+		contact.begin_scope(get_world_3d().direct_space_state)
+	else:
+		contact.end_scope()
 	var n:Vector3=get_floor_normal() if is_on_floor() else pose_up.slerp(Vector3.UP,minf(dt*2,1.0))
 	if is_on_floor():
 		if stable and support_cache_valid and support_origin==global_position and support_heading==heading and support_floor==n:
