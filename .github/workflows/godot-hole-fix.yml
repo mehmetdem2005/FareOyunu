@@ -1,7 +1,7 @@
-name: Godot 4.8 RC1 heightmap hole fix
+name: Godot 4.8 RC1 heightmap Android build retry
 on:
   push:
-    branches: [exp/godot-heightmap-hole-fix]
+    branches: [exp/godot-heightmap-hole-android-build]
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,7 +11,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {platform: linuxbsd, arch: x86_64, target: template_debug}
           - {platform: android, arch: arm64, target: template_debug}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -41,6 +40,9 @@ jobs:
           sudo apt-get install -y -qq build-essential pkg-config libx11-dev libxcursor-dev libxinerama-dev libxi-dev libxrandr-dev libxrender-dev libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libpulse-dev libudev-dev libfontconfig1-dev libdbus-1-dev libxkbcommon-dev libwayland-dev libdecor-0-dev xvfb mesa-vulkan-drivers
       - uses: android-actions/setup-android@v3
         if: matrix.platform == 'android'
+        with:
+          packages: 'platform-tools'
+          log-accepted-android-sdk-licenses: false
       - name: Install pinned Android NDK
         if: matrix.platform == 'android'
         run: |

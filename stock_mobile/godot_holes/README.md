@@ -5,3 +5,6 @@ CI builds patched Linux template_debug and Android arm64 template_debug native l
 
 ## Build attempt 2
 Run 47367232701 applied all four source edits in both jobs, then failed on missing sdkmanager (127) and Python zstandard (255). Explicit Android SDK bootstrap and NDK version check, install zstandard, enable debug symbols with split symbols. No change to geometry patch or acceptance criteria. These are build environment fixes, not proof of runtime correctness.
+
+## Android-only build retry
+Run 47370638456 Android job failed before NDK installation: setup-android@v3 invoked sdkmanager tools (retired package) because action.yml defaults to 'tools platform-tools'. Override packages to platform-tools only, retain exact NDK install and verification. Separate branch so the in-progress Linux engine build continues without redundant restart. No physics code changes or runtime claims.
