@@ -13,6 +13,27 @@ var attack:bool=false
 var sprint:bool=false
 var jump:bool=false
 var recenter:bool=false
+var diag_first_us:int=0
+var diag_last_us:int=0
+var diag_events:int=0
+var diag_consumed:int=0
+var diag_latency_sum:int=0
+var diag_latency_max:int=0
+var diag_last_latency:int=0
+func mark_input():
+	var now:=Time.get_ticks_usec()
+	if diag_first_us==0:diag_first_us=now
+	diag_last_us=now;diag_events+=1
+func consume_input_timing():
+	if diag_first_us==0:return
+	var delay:=Time.get_ticks_usec()-diag_first_us
+	diag_last_latency=Time.get_ticks_usec()-diag_last_us
+	diag_latency_sum+=delay;diag_latency_max=maxi(diag_latency_max,delay);diag_consumed+=1
+	diag_first_us=0;diag_last_us=0
+func diagnostic_input()->Dictionary:
+	var r:Dictionary={"events":diag_events,"consumed_batches":diag_consumed,"oldest_event_to_physics_mean_us":float(diag_latency_sum)/maxi(diag_consumed,1),"oldest_event_to_physics_max_us":diag_latency_max,"latest_event_to_physics_us":diag_last_latency,"touch_to_photon_us":null,"note":"Godot callback to physics consumption only; hardware touch and display latency unavailable"}
+	diag_events=0;diag_consumed=0;diag_latency_sum=0;diag_latency_max=0
+	return r
 func _ready():
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	resized.connect(reset_controls)
@@ -35,6 +56,7 @@ func _notification(what:int):
 		reset_controls()
 func _input(e):
 	if e is InputEventScreenTouch:
+		mark_input()
 		var p:Vector2=e.position
 		if e.pressed and not e.canceled:
 			if e.index==move_id or e.index==look_id:return
@@ -59,9 +81,11 @@ func _input(e):
 		queue_redraw()
 	elif e is InputEventScreenDrag:
 		if e.index==move_id:
+			mark_input()
 			stick=((e.position-start)/radius()).limit_length()
 			queue_redraw()
 		elif e.index==look_id:
+			mark_input()
 			look_delta+=e.position-last_look
 			last_look=e.position
 	elif e is InputEventMouseMotion and move_id==-1 and look_id==-1 and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):

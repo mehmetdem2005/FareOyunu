@@ -29,6 +29,10 @@ var gpu_watch:Node
 var diag_lod_us:int=0
 var diag_lod_updates:int=0
 var diag_lod_peak_us:int=0
+var diag_lod_switches:int=0
+var diag_lod_scans:int=0
+var diag_audio_us:int=0
+var diag_audio_ticks:int=0
 var tree_footprints:Array[Vector3]=[]
 var grounded_tree_groups:int=0
 var relocated_rocks:int=0
@@ -151,9 +155,11 @@ func recorded_loop(filename:String,db:float,bus:StringName)->AudioStreamPlayer:
 func _process(dt):
 	timer+=dt
 	if is_instance_valid(player) and is_instance_valid(nature_wind) and is_instance_valid(nature_birds):
+		var audio_started:=Time.get_ticks_usec()
 		var exposed:float=smoothstep(25.0,115.0,player.position.y)
 		nature_wind.volume_db=lerpf(nature_wind.volume_db,lerpf(8.0,12.0,exposed),1.0-exp(-dt*1.0))
 		nature_birds.volume_db=lerpf(nature_birds.volume_db,lerpf(18.0,6.0,exposed),1.0-exp(-dt*1.0))
+		diag_audio_us+=Time.get_ticks_usec()-audio_started;diag_audio_ticks+=1
 	if timer>.25:
 		timer=0
 		if not last_lod_pos.is_finite() or Vector2(player.global_position.x-last_lod_pos.x,player.global_position.z-last_lod_pos.z).length_squared()>=lod_skip_distance*lod_skip_distance:refresh_lod()
@@ -165,6 +171,7 @@ func refresh_lod():
 	lod_skip_distance=INF
 	var dirty:Dictionary={}
 	for g:Dictionary in groups:
+		diag_lod_scans+=1
 		var dist:float=VISIBILITY.range_to_box(player.global_position,g.bounds)
 		if g.has("batch"):
 			var tier:int=VISIBILITY.tier(dist,g.tier,tree_near,tree_far,VISIBILITY.TERRAIN_FAR)
@@ -177,6 +184,7 @@ func refresh_lod():
 			lod_skip_distance=minf(lod_skip_distance,margin)
 			g.roots.visible=dist<TREES.ROOT_RANGE
 			if tier==g.tier:continue
+			diag_lod_switches+=1
 			g.near.visible=tier==0;g.far.visible=tier==1;g.base.visible=tier==0
 			if tier==2 or g.tier==2:dirty[g.batch]=true
 			g.tier=tier
@@ -189,7 +197,13 @@ func refresh_lod():
 	diag_lod_us+=duration;diag_lod_peak_us=maxi(diag_lod_peak_us,duration);diag_lod_updates+=1
 func diagnostic_world()->Dictionary:
 	var data:Dictionary={"tree_count":tree_count,"rock_count":rock_count,"scatter_groups":groups.size(),"distant_batches":distant_batches.size(),"lod_updates":diag_lod_updates,"lod_mean_us":float(diag_lod_us)/maxi(diag_lod_updates,1),"lod_peak_us":diag_lod_peak_us,"collision_mode":terrain.collision_mode,"camera_far_m":camera.far,"vegetation":vegetation.diagnostic_streaming() if is_instance_valid(vegetation) else {}}
-	diag_lod_us=0;diag_lod_peak_us=0;diag_lod_updates=0
+	var native:Dictionary={"status":"unavailable","note":"existing native metadata only; no new native timing instrumentation"}
+	for key:String in ["stock_native_stats","mobile_collision_cache_stats"]:
+		if terrain.has_meta(key):native[key]=terrain.get_meta(key).duplicate(true);native.status="counters_available"
+	data["native"]=native
+	data["visibility"]={"group_scans":diag_lod_scans,"tier_switches":diag_lod_switches,"skip_distance":lod_skip_distance if is_finite(lod_skip_distance) else null}
+	data["audio_control_mean_us"]=float(diag_audio_us)/maxi(diag_audio_ticks,1)
+	diag_lod_us=0;diag_lod_peak_us=0;diag_lod_updates=0;diag_lod_switches=0;diag_lod_scans=0;diag_audio_us=0;diag_audio_ticks=0
 	return data
 func multi(mesh:Mesh,trans:Array)->MultiMeshInstance3D:
 	var mm=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.mesh=mesh;mm.instance_count=trans.size()

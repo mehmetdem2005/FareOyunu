@@ -143,6 +143,7 @@ func make_part(parent:Node3D,p:Vector3,sz:Vector3,mat:Material)->MeshInstance3D:
 	var m=MeshInstance3D.new();var ball=SphereMesh.new();ball.radial_segments=12;ball.rings=6;ball.radius=.5;ball.height=1;m.mesh=ball;m.scale=sz;m.material_override=mat;m.position=p;m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;parent.add_child(m);return m
 func _physics_process(dt):
 	if not is_instance_valid(touch) or not is_instance_valid(cam):return
+	if touch.has_method("consume_input_timing"):touch.consume_input_timing()
 	var v:Vector2=touch.stick
 	v+=Vector2(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W)))
 	v=CONTROL.analog(v.limit_length())
@@ -257,6 +258,7 @@ func diagnostic_motion()->Dictionary:
 	var actual:=get_real_velocity()
 	var tick_count:=maxi(diag_motion_ticks,1)
 	var report:Dictionary={"requested_mps":diag_requested_speed,"actual_horizontal_mps":Vector2(actual.x,actual.z).length(),"sprint":diag_sprinting,"grounded":is_on_floor(),"wall":is_on_wall(),"gait_phase":gait.phase,"gait_cycle_hz":diag_cycle_hz,"gait_events_total":gait_event_count,"footfall_audio_total":gait_audio_count,"distance_total_m":gait.traveled,"contact_queries_total":contact.query_count,"contact_cache_hits_total":contact_cache_hits,"camera_casts_total":camera_cast_count,"physics_ticks":diag_motion_ticks,"motor_mean_us":float(diag_motor_us)/tick_count,"pose_contact_audio_mean_us":float(diag_pose_us)/tick_count,"camera_mean_us":float(diag_camera_us)/tick_count,"movement_peak_us":diag_motion_peak_us}
+	if is_instance_valid(touch) and touch.has_method("diagnostic_input"):report["input"]=touch.diagnostic_input()
 	diag_motion_ticks=0;diag_motor_us=0;diag_pose_us=0;diag_camera_us=0;diag_motion_peak_us=0
 	return report
 func apply_external_impulse(impulse_ns:Vector3):

@@ -38,6 +38,17 @@ var diag_install_us:int=0
 var diag_install_peak_us:int=0
 var diag_installs:int=0
 var diag_evictions:int=0
+var diag_read_us:int=0
+var diag_read_bytes:int=0
+var diag_worker_wait_us:int=0
+var diag_worker_tasks:int=0
+var diag_worker_roundtrip_us:int=0
+var diag_worker_submitted_us:int=0
+var diag_worker_queue_upper_us:int=0
+var diag_pending_polls:int=0
+var diag_plan_us:int=0
+var diag_refresh_us:int=0
+var diag_tier_switches:int=0
 func configure(player:Node3D):
 	actor=player
 	var meta:Dictionary=JSON.parse_string(FileAccess.get_file_as_string(ROOT+"layout.json"))
@@ -77,6 +88,7 @@ func cell_at(pos:Vector3)->Vector2i:
 func distance_cell(key:Vector2i)->float:
 	return POLICY.range_to_box(actor.global_position,AABB(Vector3(key.x*CELL,0,key.y*CELL),Vector3(CELL,0,CELL)))
 func plan():
+	var started:=Time.get_ticks_usec()
 	last_cell=cell_at(actor.global_position);queue.clear()
 	var radius:int=ceili(LOAD_RADIUS/CELL)+1
 	for z in range(last_cell.y-radius,last_cell.y+radius+1):
@@ -84,6 +96,7 @@ func plan():
 			var key:=Vector2i(x,z)
 			if index.has(key) and not loaded.has(key) and distance_cell(key)<=LOAD_RADIUS:queue.append(key)
 	queue.sort_custom(func(a:Vector2i,b:Vector2i)->bool:return distance_cell(a)<distance_cell(b))
+	diag_plan_us+=Time.get_ticks_usec()-started
 func build_cell(key:Vector2i):
 	if loaded.has(key) or not index.has(key):return
 	var result:Dictionary={}
@@ -92,10 +105,14 @@ func build_cell(key:Vector2i):
 
 func prepare_cell(key:Vector2i,result:Dictionary):
 	var started:=Time.get_ticks_usec()
+	result["worker_start_us"]=started
 	if use_bake:
+		var read_started:=Time.get_ticks_usec()
 		var saved:=FileAccess.open(BAKE_DIR+("%d_%d.bin"%[key.x,key.y]),FileAccess.READ)
 		if saved!=null:
 			var packed=saved.get_var(false)
+			result["read_bytes"]=saved.get_position()
+			result["read_us"]=Time.get_ticks_usec()-read_started
 			if packed is Dictionary and packed.get("signature")==bake_signature and packed.has("boxes") and packed.has("buffers"):
 				result.merge(packed)
 				result["prepare_us"]=Time.get_ticks_usec()-started
@@ -140,9 +157,12 @@ func install_cell(key:Vector2i,result:Dictionary):
 	loaded[key]={"node":n,"groups":groups};built_count+=1
 	refresh_cell(key)
 	var duration:=Time.get_ticks_usec()-started
+	diag_read_us+=int(result.get("read_us",0));diag_read_bytes+=int(result.get("read_bytes",0))
 	diag_prepare_us+=int(result.get("prepare_us",0));diag_install_us+=duration;diag_install_peak_us=maxi(diag_install_peak_us,duration);diag_installs+=1
 func diagnostic_streaming()->Dictionary:
 	var report:Dictionary={"loaded_cells":loaded.size(),"queued_cells":queue.size(),"worker_active":task_id!=-1,"baked_buffers":use_bake,"built_total":built_count,"evicted_total":diag_evictions,"installed_in_window":diag_installs,"prepare_mean_us":float(diag_prepare_us)/maxi(diag_installs,1),"install_mean_us":float(diag_install_us)/maxi(diag_installs,1),"install_peak_us":diag_install_peak_us}
+	report.merge({"baked_read_us":diag_read_us,"baked_read_bytes":diag_read_bytes,"worker_tasks":diag_worker_tasks,"worker_wait_us":diag_worker_wait_us,"worker_roundtrip_us":diag_worker_roundtrip_us,"worker_queue_us":diag_worker_queue_upper_us,"pending_polls":diag_pending_polls,"plan_us":diag_plan_us,"refresh_us":diag_refresh_us,"tier_switches":diag_tier_switches})
+	diag_read_us=0;diag_read_bytes=0;diag_worker_tasks=0;diag_worker_wait_us=0;diag_worker_roundtrip_us=0;diag_worker_queue_upper_us=0;diag_pending_polls=0;diag_plan_us=0;diag_refresh_us=0;diag_tier_switches=0
 	diag_prepare_us=0;diag_install_us=0;diag_install_peak_us=0;diag_installs=0
 	return report
 func refresh_cell(key:Vector2i):
@@ -155,12 +175,15 @@ func refresh_cell(key:Vector2i):
 		elif previous==1 and d>=near-3 and d<far+3:tier=1
 		elif previous==2 and d>=far-3:tier=2
 		if tier==previous:continue
+		diag_tier_switches+=1
 		g.node.visible=tier!=2
 		if tier!=2:g.node.multimesh.mesh=near_meshes[id] if tier==0 else far_meshes[id]
 		g.tier=tier
 func refresh():
+	var started:=Time.get_ticks_usec()
 	last_refresh_pos=actor.global_position
 	for key:Vector2i in loaded:refresh_cell(key)
+	diag_refresh_us+=Time.get_ticks_usec()-started
 func _process(dt:float):
 	if not is_instance_valid(actor):return
 	clock+=dt
@@ -182,8 +205,13 @@ func _process(dt:float):
 					evacuation_pending=true
 					break
 	if task_id!=-1:
-		if not WorkerThreadPool.is_task_completed(task_id):return
+		if not WorkerThreadPool.is_task_completed(task_id):diag_pending_polls+=1;return
+		var wait_started:=Time.get_ticks_usec()
 		WorkerThreadPool.wait_for_task_completion(task_id)
+		diag_worker_wait_us+=Time.get_ticks_usec()-wait_started
+		diag_worker_roundtrip_us+=Time.get_ticks_usec()-diag_worker_submitted_us
+		diag_worker_queue_upper_us+=maxi(0,int(prepared.get("worker_start_us",diag_worker_submitted_us))-diag_worker_submitted_us)
+		diag_worker_tasks+=1
 		task_id=-1
 		if not loaded.has(preparing_key) and distance_cell(preparing_key)<=LOAD_RADIUS:
 			install_cell(preparing_key,prepared)
@@ -192,6 +220,7 @@ func _process(dt:float):
 		var key:Vector2i=queue.pop_front()
 		if loaded.has(key) or distance_cell(key)>LOAD_RADIUS:continue
 		preparing_key=key
+		diag_worker_submitted_us=Time.get_ticks_usec()
 		task_id=WorkerThreadPool.add_task(prepare_cell.bind(key,prepared))
 		break
 

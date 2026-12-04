@@ -8,12 +8,14 @@ func run():
 	w.frame_times.append_array(PackedFloat32Array([10.0,20.0,40.0]))
 	w.sample("interval")
 	w.finish_writer()
-	for category in ["frames","render","systems","movement","errors"]:
+	for category in WATCH.CATEGORIES:
 		var path:String=w.report_dir.path_join("000001_"+category+".json")
 		assert(FileAccess.file_exists(path))
 		var data:Dictionary=JSON.parse_string(FileAccess.get_file_as_string(path))
-		assert(data.category==category and data.segment==1)
+		assert(data.category==category and data.segment==1 and data.schema==3)
+		if category=="gpu":assert(data.data[0].data.bandwidth_bytes_per_s==null)
+		if category=="input_latency":assert(data.data[0].data.status=="unavailable")
 		if category=="movement":assert(data.data[1].data.position==[1.0,2.0,3.0])
 		if category=="frames":assert(data.data[1].data.p95_ms==40.0)
-	print("GPU_WATCH_PASS five independent JSON reports; headless counters are not device measurements")
+	print("GPU_WATCH_PASS 22 independent JSON reports; headless counters are not device measurements")
 	w.queue_free();p.queue_free();await process_frame;quit()
