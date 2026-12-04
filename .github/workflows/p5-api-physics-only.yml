@@ -1,0 +1,57 @@
+name: P5 physics-only native API certificate
+on:
+  push:
+    branches: [exp/p5-contact-probes]
+    paths: ['stock_mobile/p5_contact/test_api_physics_only.gd','.github/workflows/p5-api-physics-only.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  certificate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: p5-crash-symbols-and-traces
+          run-id: 47370742909
+          github-token: ${{ github.token }}
+          path: previous
+      - uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.8-rc1
+          export-templates: false
+          name: godot
+      - name: Compare same native binary without terrain rendering
+        run: |
+          set -euxo pipefail
+          p="$RUNNER_TEMP/fixture"
+          out="$RUNNER_TEMP/evidence"
+          mkdir -p "$p/addons" "$p/.godot" "$out"
+          cp -a P18_verified/addons/terrain_3d "$p/addons/"
+          cp previous/libterrain.linux.debug.x86_64.so "$p/addons/terrain_3d/bin/"
+          sha256sum previous/libterrain.linux.debug.x86_64.so
+          printf 'config_version=5\n[application]\nconfig/name="P5PhysicsOnly"\n[physics]\n3d/physics_engine="GodotPhysics3D"\n[rendering]\nrenderer/rendering_method="mobile"\n' > "$p/project.godot"
+          printf 'res://addons/terrain_3d/terrain.gdextension\n' > "$p/.godot/extension_list.cfg"
+          cp stock_mobile/p5_contact/test_api_physics_only.gd "$p/"
+          godot --version | grep -F '4.8.rc1.official.7c97c2977'
+          failures=0
+          for i in 1 2 3 4 5; do
+            export XDG_DATA_HOME="$RUNNER_TEMP/userdata-$i"
+            log="$out/trial-$i.log"
+            set +e
+            timeout 90s godot --headless --path "$p" --script res://test_api_physics_only.gd > "$log" 2>&1
+            rc=$?
+            set -e
+            cat "$log"
+            printf 'P5_PHYSICS_ONLY_TRIAL repeat=%s rc=%s\n' "$i" "$rc"
+            if [ "$rc" != 0 ] || ! grep -q P5_PHYSICS_ONLY_PASS "$log" || grep -qE 'SCRIPT ERROR:|Parse Error:|ERROR:|Vector3 cannot be normalized' "$log"; then failures=$((failures+1)); fi
+          done
+          test "$failures" = 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p5-physics-only-evidence
+          path: ${{ runner.temp }}/evidence
