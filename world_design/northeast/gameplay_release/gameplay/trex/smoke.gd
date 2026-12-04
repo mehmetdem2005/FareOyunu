@@ -24,6 +24,10 @@ func run():
 	assert(a.current=="roar" and a.roar_count==1)
 	a.roar()
 	assert(a.roar_count==1)
+	a.cooldown=0.0;a.roar_left=0.0;a.roar();assert(a.roar_count==2)
+	assert(a.cooldown>a.roar_left)
+	assert(ACTOR.WALK_SPEED==7.5 and ACTOR.RUN_SPEED==19.0)
+	assert(a.step_audio.unit_size==23.0 and ACTOR.WALK_STEP_DB>0.0)
 	var b:=CharacterBody3D.new();b.set_script(ACTOR);b.is_npc=true
 	root.add_child(b);b.set_physics_process(false)
 	assert(b.animation!=a.animation)

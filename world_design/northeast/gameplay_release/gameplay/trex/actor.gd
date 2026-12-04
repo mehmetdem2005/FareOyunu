@@ -32,10 +32,15 @@ var last_player_pos:=Vector3.ZERO
 var seen:=false
 var npc_rng:=RandomNumberGenerator.new()
 var npc_slot:=0
-var npc_speed:=8.5
-var npc_stop:=15.0
+const WALK_SPEED:=7.5
+const RUN_SPEED:=19.0
+const WALK_STEP_DB:=2.0
+const RUN_STEP_DB:=3.0
+var npc_speed:=15.0
+var npc_stop:=28.0
 var npc_angle:=0.0
-var encounter_roared:=false
+var arrived:=false
+var player_roar_lock:=0.0
 var roar_delay:=0.0
 var active_npc:=false
 var visual:Node3D
@@ -59,8 +64,8 @@ func _ready():
 	animation=ASSET.instantiate_visual(self)
 	visual=get_node("TrexVisual")
 	if is_npc:
-		npc_rng.randomize();npc_speed=npc_rng.randf_range(7.0,10.0);npc_stop=npc_rng.randf_range(15.0,19.0)
-		npc_angle=float(npc_slot)*TAU/5.0+npc_rng.randf_range(-.18,.18)
+		npc_rng.randomize();npc_speed=npc_rng.randf_range(13.0,18.0);npc_stop=npc_rng.randf_range(24.0,36.0)
+		npc_angle=float(npc_slot)*TAU/5.0+npc_rng.randf_range(-.35,.35)
 		decision_left=npc_rng.randf_range(.1,.9)
 		add_to_group("trex_npcs")
 	elif is_instance_valid(touch):touch.roar_pressed.connect(roar)
@@ -71,10 +76,10 @@ func _ready():
 	audio.volume_db=-2.0
 	audio.max_polyphony=1
 	step_audio=AudioStreamPlayer3D.new()
-	step_audio.unit_size=9.0
+	step_audio.unit_size=23.0
 	step_audio.max_distance=70.0
 	step_audio.max_polyphony=2
-	step_audio.volume_db=-5.0
+	step_audio.volume_db=WALK_STEP_DB
 	add_child(step_audio)
 	var path:="res://gameplay/trex/assets/stomp.wav"
 	if FileAccess.file_exists(path):
@@ -91,10 +96,10 @@ func _ready():
 func play_motion(key:String):
 	if animation==null:return
 	var clip:String=key
-	var rate:=1.0
+	var rate:=1.15 if key=="run" else 1.0
 	if key=="walk" and not ASSET.clips.has("walk"):
 		# Explicit temporary approximation; proper foot-contact walk needs source rig inspection.
-		clip="run";rate=.52
+		clip="run";rate=.65
 	if current==key and animation.is_playing():return
 	# Walk and run share one source clip: change playback rate without restarting phase.
 	if (current=="walk" or current=="run") and (key=="walk" or key=="run") and not ASSET.clips.has("walk") and animation.is_playing():
@@ -108,14 +113,14 @@ func play_motion(key:String):
 func roar():
 	if animation==null:return
 	if is_npc:
-		if cooldown>0.0 or roar_left>0.0 or encounter_roared:return
-		encounter_roared=true
+		if cooldown>0.0 or roar_left>0.0:return
 	else:
 		var now:=Time.get_ticks_usec()
 		if now-player_last_roar_us<280000:return
 		player_last_roar_us=now
 	var clip:Animation=animation.get_animation(ASSET.clips["roar"])
-	roar_left=maxf(.2,clip.length);cooldown=roar_left+3.5;roar_count+=1
+	roar_left=maxf(.2,clip.length);cooldown=roar_left+npc_rng.randf_range(2.5,7.0) if is_npc else 0.0;roar_count+=1
+	if not is_npc:player_roar_lock=.45
 	current="roar";step_cursor=-1.0;animation.speed_scale=1.0
 	animation.stop();animation.play(ASSET.clips["roar"],0.0);animation.advance(0.0)
 	if audio.stream!=null:audio.play()
@@ -140,7 +145,8 @@ func update_footfalls():
 		# Side-specific ground-local emitter; clip contact time follows playback rate.
 		step_audio.position=Vector3(1.1*float(side),.12,0.0)
 		step_audio.pitch_scale=1.0+.025*float(side)
-		step_audio.volume_db=-5.0 if current=="run" else -8.0
+		step_audio.volume_db=RUN_STEP_DB if current=="run" else WALK_STEP_DB
+		if is_npc:step_audio.volume_db-=5.0
 		if not is_npc or (is_instance_valid(target) and global_position.distance_to(target.global_position)<70.0):
 			step_audio.play()
 		if is_npc and is_instance_valid(target):
@@ -154,7 +160,7 @@ func npc_think():
 	var gap:=target.global_position-global_position;gap.y=0
 	var distance:=gap.length()
 	if distance>135.0:
-		seen=false;encounter_roared=false;roar_delay=0.0
+		seen=false;arrived=false;roar_delay=0.0
 		return
 	if not seen and distance<115.0:
 		var ray:=PhysicsRayQueryParameters3D.create(global_position+Vector3.UP*5.0,target.global_position+Vector3.UP*5.0,1)
@@ -162,17 +168,18 @@ func npc_think():
 	if not seen:return
 	var goal:=target.global_position+Vector3(cos(npc_angle),0,sin(npc_angle))*npc_stop
 	var delta:=goal-global_position;delta.y=0
-	if delta.length()<3.5 or (distance<npc_stop+2.0 and encounter_roared):
-		if not encounter_roared:
-			wants_roar=true
-			if roar_delay<=0.0:roar_delay=npc_rng.randf_range(.15,1.2)
+	# Keep personal approach slot across repeated roars.
+	if delta.length()<4.0 or (arrived and delta.length()<10.0):
+		if not arrived:roar_delay=npc_rng.randf_range(.3,2.5)
+		arrived=true;wants_roar=true
 		return
+	arrived=false;roar_delay=0.0
 	var forward:=delta.normalized()
 	for peer:Node in get_tree().get_nodes_in_group("trex_npcs"):
 		if peer==self:continue
 		var away:Vector3=global_position-peer.global_position;away.y=0
 		var d:=away.length()
-		if d>.01 and d<14.0:forward+=away.normalized()*(14.0-d)/14.0*1.6
+		if d>.01 and d<24.0:forward+=away.normalized()*(24.0-d)/24.0*2.0
 	for offset:float in [0.0,.65,-.65]:
 		var test:=forward.normalized().rotated(Vector3.UP,offset)
 		var p:=global_position+test*4.0
@@ -187,7 +194,7 @@ func npc_tick(dt:float):
 	if enabled!=active_npc:
 		active_npc=enabled;visual.visible=enabled
 		if not enabled:
-			animation.pause();audio.stop();step_audio.stop();seen=false;encounter_roared=false
+			animation.pause();audio.stop();step_audio.stop();seen=false;arrived=false;wants_roar=false;desired=Vector3.ZERO;velocity=Vector3.ZERO;roar_left=0.0;cooldown=0.0;roar_delay=0.0
 		else:
 			current="";play_motion("idle");animation.seek(npc_rng.randf_range(0.0,animation.current_animation_length),true)
 	if not active_npc:return
@@ -195,13 +202,13 @@ func npc_tick(dt:float):
 	decision_left-=dt
 	if decision_left<=0:
 		npc_think();decision_left=npc_rng.randf_range(.35,.65)
-	if wants_roar and not encounter_roared:
+	if wants_roar:
 		var face:=target.global_position-global_position;face.y=0
 		if face.length_squared()>.001:rotation.y=lerp_angle(rotation.y,atan2(-face.x,-face.z),minf(1.0,dt*5.0))
 		roar_delay-=dt
-		if roar_delay<=0:roar()
+		if roar_delay<=0.0 and cooldown<=0.0 and roar_left<=0.0:roar()
 	var v:=desired*npc_speed if roar_left<=0.0 and not wants_roar else Vector3.ZERO
-	velocity=velocity.move_toward(v,dt*14.0)
+	velocity=velocity.move_toward(v,dt*24.0)
 	var next:=global_position+Vector3(velocity.x,0,velocity.z)*dt
 	if velocity.length_squared()>.04:
 		var h:float=terrain.data.get_height(next)
@@ -231,13 +238,15 @@ func _physics_process(dt:float):
 	sprint=touch.sprint
 	if touch.attack:touch.attack=false;roar()
 	if touch.jump:touch.jump=false;direction=Vector3.ZERO;touch.stick=Vector2.ZERO
-	if roar_left>0:direction=Vector3.ZERO
-	requested_speed=direction.length()*(9.0 if sprint else 3.2)
+	player_roar_lock=maxf(0.0,player_roar_lock-dt)
+	if player_roar_lock>0.0:direction=Vector3.ZERO
+	elif roar_left>0.0 and direction.length_squared()>.01:roar_left=0.0
+	requested_speed=direction.length()*(RUN_SPEED if sprint else WALK_SPEED)
 	if direction.length_squared()>.0001:
 		rotation.y=lerp_angle(rotation.y,atan2(-direction.x,-direction.z),minf(1,dt*6))
-	var goal:=direction*(9.0 if sprint else 3.2)
-	velocity.x=move_toward(velocity.x,goal.x,dt*16);velocity.z=move_toward(velocity.z,goal.z,dt*16)
-	if roar_left>0 or (is_npc and wants_roar):
+	var goal:=direction*(RUN_SPEED if sprint else WALK_SPEED)
+	velocity.x=move_toward(velocity.x,goal.x,dt*36);velocity.z=move_toward(velocity.z,goal.z,dt*36)
+	if player_roar_lock>0.0:
 		velocity.x=0;velocity.z=0
 	if not is_on_floor():velocity.y-=18.0*dt
 	else:velocity.y=-.3
@@ -248,7 +257,7 @@ func _physics_process(dt:float):
 		global_position=spawn;velocity=Vector3.ZERO
 	if roar_left<=0:
 		var speed:=Vector2(velocity.x,velocity.z).length()
-		play_motion("idle" if speed<.2 else ("run" if speed>5.0 else "walk"))
+		play_motion("idle" if speed<.2 else ("run" if sprint and speed>9.0 else "walk"))
 	update_footfalls()
 	if not is_npc and is_instance_valid(cam):
 		shake_energy=maxf(0.0,shake_energy-dt*4.5)

@@ -109,11 +109,11 @@ func _ready():
 	terrain.data.region_map_changed.connect(player.invalidate_contact_cache)
 	# Randomized, separated births, outside immediate player view when possible.
 	var rng:=RandomNumberGenerator.new();rng.randomize()
-	var offset:=rng.randf_range(0.0,TAU)
 	for i in range(5):
-		for attempt in range(48):
-			var angle:=offset+TAU*float(i)/5.0+rng.randf_range(-.45,.45)
-			var p:Vector3=spawn+Vector3(cos(angle),0,sin(angle))*rng.randf_range(65.0,145.0)
+		for attempt in range(100):
+			var angle:=rng.randf_range(0.0,TAU)
+			var radius:float=sqrt(rng.randf_range(100.0*100.0,330.0*330.0)) if i>0 else rng.randf_range(75.0,110.0)
+			var p:Vector3=spawn+Vector3(cos(angle),0,sin(angle))*radius
 			var h:float=terrain.data.get_height(p)
 			if not is_finite(h):continue
 			var safe:=true
@@ -123,15 +123,15 @@ func _ready():
 			if not safe:continue
 			p.y=h+.06
 			for other:CharacterBody3D in trex_npcs:
-				if other.global_position.distance_to(p)<38.0:safe=false;break
+				if other.global_position.distance_to(p)<90.0:safe=false;break
 			if not safe or overlaps_root(p,4.0):continue
 			var npc:CharacterBody3D=CharacterBody3D.new()
 			npc.set_script(MOUSE);npc.terrain=terrain;npc.is_npc=true;npc.target=player;npc.npc_slot=i
 			npc.spawn=p;npc.position=p;npc.rotation.y=rng.randf_range(0.0,TAU)
 			add_child(npc);trex_npcs.append(npc)
 			break
-	nature_wind=recorded_loop("wind",8,&"Nature")
-	nature_birds=recorded_loop("birds",18,&"Nature")
+	nature_wind=recorded_loop("wind",-12,&"Nature")
+	nature_birds=recorded_loop("birds",-14,&"Nature")
 	music=recorded_loop("ambient_music",-10,&"Music")
 	refresh_lod()
 	pbr_mode.terrain_material=terrain.material
@@ -192,13 +192,13 @@ func _process(dt):
 	if is_instance_valid(player) and is_instance_valid(nature_wind) and is_instance_valid(nature_birds):
 		var audio_started:=Time.get_ticks_usec()
 		var exposed:float=smoothstep(25.0,115.0,player.position.y)
-		nature_wind.volume_db=lerpf(nature_wind.volume_db,lerpf(8.0,12.0,exposed),1.0-exp(-dt*1.0))
-		nature_birds.volume_db=lerpf(nature_birds.volume_db,lerpf(18.0,6.0,exposed),1.0-exp(-dt*1.0))
+		nature_wind.volume_db=lerpf(nature_wind.volume_db,lerpf(-12.0,-9.0,exposed),1.0-exp(-dt*1.0))
+		nature_birds.volume_db=lerpf(nature_birds.volume_db,lerpf(-14.0,-20.0,exposed),1.0-exp(-dt*1.0))
 		diag_audio_us+=Time.get_ticks_usec()-audio_started;diag_audio_ticks+=1
 	if timer>.25:
 		timer=0
 		if not last_lod_pos.is_finite() or Vector2(player.global_position.x-last_lod_pos.x,player.global_position.z-last_lod_pos.z).length_squared()>=lod_skip_distance*lod_skip_distance:refresh_lod()
-		hud.text="T-Rex V3 | FPS %d | NPC %d | %s"%[Engine.get_frames_per_second(),trex_npcs.size(),gpu_watch.status_text if is_instance_valid(gpu_watch) else ""]
+		hud.text="T-Rex V4 | FPS %d | NPC %d | %s"%[Engine.get_frames_per_second(),trex_npcs.size(),gpu_watch.status_text if is_instance_valid(gpu_watch) else ""]
 func refresh_lod():
 	if not is_instance_valid(player):return
 	var started:=Time.get_ticks_usec()
