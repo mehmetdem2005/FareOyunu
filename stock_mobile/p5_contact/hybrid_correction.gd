@@ -13,8 +13,18 @@ var origin:Vector2
 var ready:bool=false
 var fast:int=0
 var fallback:int=0
+# Cost-only selector: never reuses a hit or changes geometry certification.
+var adaptive_enabled:bool=false
+var rejected_batches:int=0
+var cooldown:int=0
+var bypassed_batches:int=0
+const BACKOFF_BATCHES:int=8
+func reset_selection():
+	rejected_batches=0
+	cooldown=0
 func configure(g:RefCounted,c:Object,h:PackedFloat32Array,cells:int,step:float,o:Vector2,bounds:Array[AABB],complete:bool)->bool:
 	ready=false
+	reset_selection()
 	if not complete or g==null or not g.allows_reuse() or not is_instance_valid(c) or not c.has_method("p5_test_batch"):return false
 	if cells<1 or cells>2048 or h.size()!=(cells+1)*(cells+1) or not is_finite(step) or step<=0 or not o.is_finite():return false
 	var new_mask:=PackedByteArray()
@@ -43,8 +53,19 @@ func correction(contact:RefCounted,space:PhysicsDirectSpaceState3D,points:Packed
 	# Native batch only returns terrain height; never use for footfall RID,
 	# support, camera, or arbitrary queries. Any rejected point uses the
 	# original contact implementation (including offset retry and filters).
+	var eligible:bool=ready and gate.allows_reuse() and gate.revision==rev and is_instance_valid(api) and points.size()<=256 and is_finite(anchor)
+	if not eligible:
+		reset_selection()
+		fallback+=points.size()
+		return contact.correction(space,points,anchor)
+	if adaptive_enabled and cooldown>0:
+		cooldown-=1
+		bypassed_batches+=1
+		fallback+=points.size()
+		return contact.correction(space,points,anchor)
 	var output:=PackedFloat32Array()
-	if ready and gate.allows_reuse() and gate.revision==rev and is_instance_valid(api) and points.size()<=256 and is_finite(anchor):
+	var fast_before:int=fast
+	if eligible:
 		var queries:=PackedVector3Array()
 		queries.resize(points.size())
 		for i in range(points.size()):
@@ -62,4 +83,12 @@ func correction(contact:RefCounted,space:PhysicsDirectSpaceState3D,points:Packed
 			fallback+=1
 			var hit:Dictionary=contact.sample(space,p,anchor,2)
 			if not hit.is_empty():required=maxf(required,float(hit.position.y)-p.y+.006)
+	if adaptive_enabled and points.size()>=8:
+		if fast==fast_before:
+			rejected_batches+=1
+			if rejected_batches>=2:
+				cooldown=BACKOFF_BATCHES
+				rejected_batches=0
+		else:
+			rejected_batches=0
 	return clampf(required,-.50,.65) if is_finite(required) else 0.0

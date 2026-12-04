@@ -75,6 +75,7 @@ func run():
 	check("unknown_coverage",false)
 	print("P5_HYBRID_REPORT ",JSON.stringify({"phases":phases,"max_lift_error_m":maximum,"fast":hybrid.fast,"fallback":hybrid.fallback}))
 	benchmark()
+	adaptive_safety()
 	print("P5_HYBRID_PASS")
 	api.free()
 	ground.queue_free()
@@ -122,6 +123,8 @@ func benchmark():
 		setup_times.append(float(Time.get_ticks_usec()-start))
 	setup_times.sort()
 	for target in [0,7,14]:
+		hybrid.adaptive_enabled=true
+		hybrid.reset_selection()
 		var pts:=PackedVector3Array()
 		for i in range(14):
 			var x:=float(10+i%7)
@@ -135,6 +138,7 @@ func benchmark():
 		var fast:int=hybrid.fast-fast_before
 		var rejected:int=hybrid.fallback-fallback_before
 		assert(fast+rejected==14 and rejected==target,"Unexpected coverage")
+		var bypass_before:int=hybrid.bypassed_batches
 		var old:Array[float]=[]
 		var candidate:Array[float]=[]
 		for repeat in range(9):
@@ -151,4 +155,35 @@ func benchmark():
 				else:candidate.append(elapsed)
 		old.sort()
 		candidate.sort()
-		print("P5_HYBRID_COST ",JSON.stringify({"fast":fast,"fallback":rejected,"points":14,"old_us_per_batch":old[4],"hybrid_us_per_batch":candidate[4],"setup_us":setup_times[4],"speedup":old[4]/candidate[4],"old_samples":old,"hybrid_samples":candidate}))
+		if target==14:assert(hybrid.bypassed_batches>bypass_before)
+		else:assert(hybrid.bypassed_batches==bypass_before)
+		print("P5_HYBRID_ADAPTIVE_COST ",JSON.stringify({"fast":fast,"fallback":rejected,"points":14,"bypassed_batches":hybrid.bypassed_batches-bypass_before,"old_us_per_batch":old[4],"hybrid_us_per_batch":candidate[4],"setup_us":setup_times[4],"speedup":old[4]/candidate[4],"old_samples":old,"hybrid_samples":candidate}))
+
+func adaptive_safety():
+	assert(configure(true))
+	hybrid.adaptive_enabled=true
+	var space:=ground.get_world_3d().direct_space_state
+	var blocked_points:=PackedVector3Array()
+	var clear_points:=PackedVector3Array()
+	for i in range(14):
+		blocked_points.append(Vector3(10+i%7,0,10+i/7+.61))
+		clear_points.append(Vector3(10+i%7+.27,0,10+i/7+.61))
+	compare(space,blocked_points)
+	compare(space,blocked_points)
+	assert(hybrid.cooldown==8)
+	var fast_before:int=hybrid.fast
+	for i in range(8):compare(space,clear_points)
+	assert(hybrid.fast==fast_before and hybrid.cooldown==0)
+	compare(space,clear_points)
+	assert(hybrid.fast-fast_before==14,"must reattempt after bounded backoff")
+	compare(space,blocked_points)
+	compare(space,blocked_points)
+	assert(hybrid.cooldown==8)
+	var token:int=gate.begin_edit()
+	compare(space,clear_points)
+	assert(hybrid.cooldown==0,"revocation resets selector")
+	assert(gate.finish_edit(token))
+	assert(gate.certify(gate.revision))
+	assert(configure(true))
+	compare(space,clear_points)
+	print("P5_HYBRID_ADAPTIVE_PASS")
