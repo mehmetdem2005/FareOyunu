@@ -90,7 +90,7 @@ jobs:
           [preset.0.options]
           custom_template/debug="$RUNNER_TEMP/$mode-template.apk"
           gradle_build/use_gradle_build=false
-          package/unique_name="com.fare.holetest.v2.$mode"
+          package/unique_name="com.fare.holetest.v3.$mode"
           package/name="Fare Hole $mode"
           package/signed=false
           architectures/armeabi-v7a=false
@@ -109,9 +109,12 @@ jobs:
             python stock_mobile/godot_holes/fix_manifest.py "$RUNNER_TEMP/$mode-unsigned.apk" "$RUNNER_TEMP/$mode-fixed.apk"
             "$sdk/zipalign" -f -P 16 4 "$RUNNER_TEMP/$mode-fixed.apk" "$RUNNER_TEMP/$mode-aligned.apk"
             "$sdk/apksigner" sign --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false --ks "$RUNNER_TEMP/test.keystore" --ks-pass pass:android --key-pass pass:android --out "$RUNNER_TEMP/apks/Fare_Hole_$mode.apk" "$RUNNER_TEMP/$mode-aligned.apk"
-            "$sdk/apksigner" verify --verbose --min-sdk-version 30 --max-sdk-version 30 "$RUNNER_TEMP/apks/Fare_Hole_$mode.apk"
+            "$sdk/apksigner" verify --verbose --min-sdk-version 29 --max-sdk-version 29 "$RUNNER_TEMP/apks/Fare_Hole_$mode.apk"
             "$sdk/aapt" dump badging "$RUNNER_TEMP/apks/Fare_Hole_$mode.apk" > "$RUNNER_TEMP/$mode-badging.txt"
             cat "$RUNNER_TEMP/$mode-badging.txt"
+            grep -F "sdkVersion:'24'" "$RUNNER_TEMP/$mode-badging.txt"
+            grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/$mode-badging.txt"
+            "$sdk/aapt" dump xmltree "$RUNNER_TEMP/apks/Fare_Hole_$mode.apk" AndroidManifest.xml > "$RUNNER_TEMP/$mode-manifest.txt"
             "$sdk/zipalign" -c -P 16 4 "$RUNNER_TEMP/apks/Fare_Hole_$mode.apk"
           done
           python - "$RUNNER_TEMP/apks" <<'PY'

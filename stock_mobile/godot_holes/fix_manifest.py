@@ -11,7 +11,7 @@ def fix_manifest(raw):
     u32=lambda p:struct.unpack_from("<I",data,p)[0]
     assert u16(0)==3 and u32(4)==len(data)
     off=8
-    strings=[]; positions=[]; providers={}
+    strings=[]; positions=[]; providers={}; vulkan_fixed=set()
     while off<len(data):
         typ,hs,size=struct.unpack_from("<HHI",data,off)
         assert size>=8 and off+size<=len(data)
@@ -35,8 +35,34 @@ def fix_manifest(raw):
                     attrs[key]=u32(p+16)
                     assert u32(p+8) in (0xffffffff,attrs[key])
             providers[strings[attrs["name"]]]=attrs["authorities"]
+        elif typ==0x102 and strings[u32(off+20)]=="uses-feature":
+            start,stride,num=struct.unpack_from("<HHH",data,off+24)
+            attrs={}
+            for i in range(num):
+                p=off+16+start+i*stride
+                attrs[strings[u32(p+4)]]=p
+            p=attrs.get("name")
+            name=strings[u32(p+16)] if p is not None and data[p+15]==3 else ""
+            if name in ("android.hardware.vulkan.level","android.hardware.vulkan.version"):
+                for key in ("required","version"):
+                    p=attrs[key]
+                    assert data[p+15]==3
+                    value=strings[u32(p+16)]
+                    assert u32(p+8) in (0xffffffff,u32(p+16))
+                    if key=="required":
+                        assert value in ("true","false")
+                        kind=0x12; number=0xffffffff if value=="true" else 0
+                    else:
+                        kind=0x10; number=int(value,0)
+                        assert number==(1 if name.endswith(".level") else 0x401000)
+                    struct.pack_into("<I",data,p+8,0xffffffff)
+                    data[p+15]=kind
+                    struct.pack_into("<I",data,p+16,number)
+                    print("FARE_VULKAN_FIX",name,key,value,hex(kind),hex(number))
+                vulkan_fixed.add(name)
         off+=size
     assert off==len(data)
+    assert vulkan_fixed=={"android.hardware.vulkan.level","android.hardware.vulkan.version"}
     file_idx=providers["androidx.core.content.FileProvider"]
     startup_idx=providers["androidx.startup.InitializationProvider"]
     assert file_idx!=startup_idx
