@@ -22,13 +22,15 @@ jobs:
           p="$RUNNER_TEMP/p5"
           mkdir -p "$p/gameplay"
           printf 'config_version=5\n[application]\nconfig/name="P5Fixture"\n' > "$p/project.godot"
-          cp world_design/northeast/gameplay_release/gameplay/{surface_contact.gd,test_p5_probe_detail.gd,test_p5_exact_reuse.gd,geometry_revision.gd,test_p5_geometry_revision.gd} "$p/gameplay/"
+          cp world_design/northeast/gameplay_release/gameplay/{surface_contact.gd,test_p5_probe_detail.gd,test_p5_exact_reuse.gd,geometry_revision.gd,test_p5_geometry_revision.gd,geometry_regions.gd,test_p5_geometry_regions.gd} "$p/gameplay/"
           timeout 60s godot --headless --path "$p" --script res://gameplay/test_p5_probe_detail.gd 2>&1 | tee "$RUNNER_TEMP/p5.log"
           grep -F P5_CONTACT_PROBE_PASS "$RUNNER_TEMP/p5.log"
           timeout 60s godot --headless --path "$p" --script res://gameplay/test_p5_exact_reuse.gd 2>&1 | tee -a "$RUNNER_TEMP/p5.log"
           grep -F P5_EXACT_REUSE_PASS "$RUNNER_TEMP/p5.log"
           timeout 60s godot --headless --path "$p" --script res://gameplay/test_p5_geometry_revision.gd 2>&1 | tee -a "$RUNNER_TEMP/p5.log"
           grep -F P5_GEOMETRY_GATE_PASS "$RUNNER_TEMP/p5.log"
+          timeout 60s godot --headless --path "$p" --script res://gameplay/test_p5_geometry_regions.gd 2>&1 | tee -a "$RUNNER_TEMP/p5.log"
+          grep -F P5_REGIONAL_GATE_PASS "$RUNNER_TEMP/p5.log"
           if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:' "$RUNNER_TEMP/p5.log"; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
