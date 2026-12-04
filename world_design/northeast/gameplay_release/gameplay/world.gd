@@ -164,7 +164,8 @@ func refresh_lod():
 			g.roots.visible=dist<TREES.ROOT_RANGE
 			if tier==g.tier:continue
 			g.near.visible=tier==0;g.far.visible=tier==1;g.base.visible=tier==0
-			g.tier=tier;dirty[g.batch]=true
+			if tier==2 or g.tier==2:dirty[g.batch]=true
+			g.tier=tier
 		else:
 			g.near.visible=dist<rock_far
 	for k in dirty:TREES.apply_batch(distant_batches[k])

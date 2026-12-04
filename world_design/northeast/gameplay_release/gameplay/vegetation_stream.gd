@@ -18,6 +18,8 @@ var queue:Array[Vector2i]=[]
 var near_meshes:Array[Mesh]=[]
 var far_meshes:Array[Mesh]=[]
 var last_cell:=Vector2i(-9999,-9999)
+var eviction_origin:=Vector2(INF,INF)
+var evacuation_pending:=false
 var clock:float=0.0
 var last_refresh_pos:=Vector3(INF,INF,INF)
 var total_count:int=0
@@ -108,10 +110,19 @@ func _process(dt:float):
 		clock=0.0
 		if cell_at(actor.global_position)!=last_cell:plan()
 		if not last_refresh_pos.is_finite() or Vector2(actor.global_position.x-last_refresh_pos.x,actor.global_position.z-last_refresh_pos.z).length_squared()>=1.0:refresh()
-		var evicted:int=0
-		for key:Vector2i in loaded.keys():
-			if distance_cell(key)>EVICT_RADIUS and evicted<2:
-				loaded[key].node.queue_free();loaded.erase(key);evicted+=1
+		var origin:=Vector2(actor.global_position.x,actor.global_position.z)
+		if origin!=eviction_origin or evacuation_pending:
+			eviction_origin=origin
+			evacuation_pending=false
+			var evicted:=0
+			for key:Vector2i in loaded.keys():
+				if distance_cell(key)<=EVICT_RADIUS:continue
+				loaded[key].node.queue_free()
+				loaded.erase(key)
+				evicted+=1
+				if evicted==2:
+					evacuation_pending=true
+					break
 	for i in range(mini(MAX_BUILD_PER_FRAME,queue.size())):
 		var key:Vector2i=queue.pop_front()
 		if distance_cell(key)<=LOAD_RADIUS:build_cell(key)

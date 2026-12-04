@@ -378,8 +378,7 @@ Surface sample_detailed(int id, vec3 p, vec3 dx, vec3 dy) {
     if(weights.z>0.0){Surface q=sample_plane(id,p.xy,dx.xy,dy.xy,dx,dy,true,sharp);result.rgb+=q.rgb*weights.z;result.delta+=q.delta*weights.z;result.rough+=q.rough*weights.z;result.ao+=q.ao*weights.z;}
     return result;
 }
-Surface sample_surface(int id, vec3 p, vec3 dx, vec3 dy) {
-    float d=length(p-v_camera_pos);
+Surface sample_surface(int id, vec3 p, vec3 dx, vec3 dy, float d) {
     if(d<=140.0){return sample_detailed(id,p,dx,dy);}
     if(d>=180.0){return sample_distant(id,p,dx,dy);}
     return blend_surface(sample_detailed(id,p,dx,dy),sample_distant(id,p,dx,dy),smoothstep(140.0,180.0,d));
@@ -404,7 +403,10 @@ void fragment() {
         ivec4 o=clamp(ivec4(controls>>22u & uvec4(31u)),ivec4(0),ivec4(count-1));
         vec4 wo=vec4(controls>>14u & uvec4(255u))*DIV_255*w; vec4 wb=w-wo;
         int a=0; int c=0; float wa=-1.0; float wc=0.0; uint seen=0u;
-        if(all(equal(b,ivec4(b.x))) && all(equal(o,ivec4(o.x)))) {
+        if(all(equal(controls,uvec4(controls.x)))) {
+            a=b.x; c=o.x; wc=a==c?0.0:float((controls.x>>14u)&255u)*DIV_255; wa=1.0-wc;
+            if(wc>wa){int tmp=a;a=c;c=tmp;float ww=wa;wa=wc;wc=ww;}
+        } else if(all(equal(b,ivec4(b.x))) && all(equal(o,ivec4(o.x)))) {
             a=b.x; c=o.x; wa=dot(wb,vec4(1.0)); wc=dot(wo,vec4(1.0));
             if(a==c){wa+=wc;wc=0.0;}
             else if(wc>wa){int tmp=a;a=c;c=tmp;float ww=wa;wa=wc;wc=ww;}
@@ -419,8 +421,9 @@ void fragment() {
             }
         }
         }
-        surf=sample_surface(a,v_vertex,dx,dy);
-        if(wc>.015 && c!=a){surf=blend_surface(surf,sample_surface(c,v_vertex,dx,dy),wc/max(wa+wc,1e-6));}
+        float camera_distance=length(v_vertex-v_camera_pos);
+        surf=sample_surface(a,v_vertex,dx,dy,camera_distance);
+        if(wc>.015 && c!=a){surf=blend_surface(surf,sample_surface(c,v_vertex,dx,dy,camera_distance),wc/max(wa+wc,1e-6));}
         vec2 uv2_local=UV2; vec3 ruv=get_index_uv(uv2_local);
         float mip=log2(max(max(length(dx.xz),length(dy.xz))*_vertex_density,1e-6));
         if(ruv.z>=0.0){surf.rgb*=textureLod(_color_maps,ruv,max(mip,0.0)).rgb;}
