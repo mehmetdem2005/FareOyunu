@@ -1,7 +1,7 @@
 name: Terrain3D native profiler experiment
 on:
   push:
-    branches: [exp/terrain3d-native-profiler]
+    branches: [exp/terrain3d-native-profiler, exp/p6-baked-collision]
   workflow_dispatch:
 permissions:
   contents: read
@@ -47,6 +47,7 @@ jobs:
           python3 stock_mobile/native_integrated_patch.py upstream
           python3 stock_mobile/native_server_reuse_patch.py upstream
           python3 stock_mobile/fare_profiler/instrument.py upstream
+          python3 stock_mobile/p6_collision/patch.py upstream
           git -C upstream diff --stat
       - name: Compile native extension
         env:
@@ -85,6 +86,7 @@ jobs:
           export LIBGL_ALWAYS_SOFTWARE=1
           export XDG_DATA_HOME="$RUNNER_TEMP/native/userdata"
           timeout 120s xvfb-run -a godot --path "$p" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --script res://smoke.gd 2>&1 | tee "$RUNNER_TEMP/native/smoke.log"
+          grep -F FARE_P6_SMOKE_PASS "$RUNNER_TEMP/native/smoke.log"
           grep -F FARE_NATIVE_PROFILER_SMOKE_PASS "$RUNNER_TEMP/native/smoke.log"
           if grep -E 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|ERROR:' "$RUNNER_TEMP/native/smoke.log"; then exit 1; fi
       - uses: actions/upload-artifact@v4
@@ -110,6 +112,9 @@ jobs:
           test -s overlay/addons/terrain_3d/bin/libterrain.linux.debug.x86_64.so
           cp world_design/northeast/gameplay_release/gameplay/world.gd overlay/gameplay/
           cp stock_mobile/fare_profiler/README_TR.md overlay/
+          mkdir -p overlay/tools
+          cp stock_mobile/p6_collision/bake_collision_cache.gd overlay/tools/
+          cp stock_mobile/p6_collision/README.md overlay/P6_README.md
           cp -a native/fare-profiler-linux-debug/. overlay/evidence/
           rm -f overlay/evidence/*.so
           printf '%s\n' "$GITHUB_SHA" > overlay/GITHUB_COMMIT.txt

@@ -73,6 +73,8 @@ func _ready():
 	var native_candidate:Node=terrain_scene.get_node("Terrain3D")
 	if native_candidate.has_method("set_native_profiler_enabled"):
 		native_candidate.call("set_native_profiler_enabled",not FileAccess.file_exists("user://fare_native_profiler_off"))
+	if not FileAccess.file_exists("user://fare_p6_cache_off"):
+		native_candidate.set_meta("fare_p6_cache_dir","res://northeast/collision_cache")
 	# Preview cameras must never compete with the actual game camera.
 	for name in ["Kusbakisi","FareGozu"]:
 		var preview=terrain_scene.get_node_or_null(name)
