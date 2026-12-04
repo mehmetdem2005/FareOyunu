@@ -21,6 +21,7 @@ jobs:
           set -euxo pipefail
           cd world_design/northeast/gameplay_release
           python3 gameplay/trex/acquire.py
+          python3 gameplay/trex/acquire_stomp.py
       - name: Real engine model and controller smoke
         run: |
           set -euxo pipefail

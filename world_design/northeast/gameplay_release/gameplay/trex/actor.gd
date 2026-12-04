@@ -27,6 +27,12 @@ var wall_us:=0
 var peak_us:=0
 var last_player_pos:=Vector3.ZERO
 var seen:=false
+const IMPACT=preload("res://gameplay/trex/impact.gd")
+var step_audio:AudioStreamPlayer3D
+var step_cursor:=-1.0
+var step_count:=0
+var shake_energy:=0.0
+var shake_phase:=0.0
 func invalidate_contact_cache():pass
 func _ready():
 	collision_layer=4 if is_npc else 2
@@ -41,6 +47,22 @@ func _ready():
 	for path:String in ["res://gameplay/trex/assets/roar.ogg","res://gameplay/trex/assets/roar.wav","res://gameplay/trex/assets/roar.mp3"]:
 		if ResourceLoader.exists(path):
 			audio.stream=load(path);break
+	audio.volume_db=-2.0
+	audio.max_polyphony=1
+	step_audio=AudioStreamPlayer3D.new()
+	step_audio.unit_size=9.0
+	step_audio.max_distance=70.0
+	step_audio.max_polyphony=2
+	step_audio.volume_db=-5.0
+	add_child(step_audio)
+	var path:="res://gameplay/trex/assets/stomp.wav"
+	if FileAccess.file_exists(path):
+		step_audio.stream=AudioStreamWAV.load_from_file(path)
+	else:
+		step_audio.stream=IMPACT.fallback_stream()
+	# Load the supplied mono audio directly, also before Godot import.
+	var roar_path:="res://gameplay/trex/assets/roar.ogg"
+	if FileAccess.file_exists(roar_path):audio.stream=AudioStreamOggVorbis.load_from_file(roar_path)
 	play_motion("idle")
 func play_motion(key:String):
 	if animation==null:return
@@ -50,14 +72,50 @@ func play_motion(key:String):
 		# Explicit temporary approximation; proper foot-contact walk needs source rig inspection.
 		clip="run";rate=.52
 	if current==key and animation.is_playing():return
+	# Walk and run share one source clip: change playback rate without restarting phase.
+	if (current=="walk" or current=="run") and (key=="walk" or key=="run") and not ASSET.clips.has("walk") and animation.is_playing():
+		current=key
+		animation.speed_scale=rate
+		return
 	current=key
-	animation.play(ASSET.clips[clip],.16,rate)
+	step_cursor=-1.0
+	animation.speed_scale=rate
+	animation.play(ASSET.clips[clip],.16,1.0)
 func roar():
 	if cooldown>0.0 or roar_left>0.0:return
 	var clip:Animation=animation.get_animation(ASSET.clips["roar"])
 	roar_left=maxf(.2,clip.length);cooldown=roar_left+3.5;roar_count+=1
 	play_motion("roar")
 	if audio.stream!=null:audio.play()
+func add_impact(strength:float):
+	shake_energy=minf(1.0,shake_energy+strength)
+func update_footfalls():
+	if current!="walk" and current!="run":
+		step_cursor=-1.0
+		return
+	if not animation.is_playing() or not is_on_floor() or Vector2(velocity.x,velocity.z).length()<.25:
+		step_cursor=-1.0
+		return
+	var phase:=animation.current_animation_position
+	if step_cursor<0.0:
+		step_cursor=phase
+		return
+	var events:=IMPACT.crossed(step_cursor,phase,animation.current_animation_length)
+	step_cursor=phase
+	for side:int in events:
+		step_count+=1
+		var strength:=1.0 if current=="run" else .72
+		# Side-specific ground-local emitter; clip contact time follows playback rate.
+		step_audio.position=Vector3(.65*float(side),.12,0.0)
+		step_audio.pitch_scale=1.0+.025*float(side)
+		step_audio.volume_db=-5.0 if current=="run" else -8.0
+		if not is_npc or (is_instance_valid(target) and global_position.distance_to(target.global_position)<70.0):
+			step_audio.play()
+		if is_npc and is_instance_valid(target):
+			var dist:=global_position.distance_to(target.global_position)
+			if dist<30.0:target.add_impact(strength*.65*pow(1.0-dist/30.0,2.0))
+		elif not is_npc:
+			add_impact(strength)
 func npc_think():
 	desired=Vector3.ZERO;wants_roar=false
 	if not is_instance_valid(target):return
@@ -128,7 +186,12 @@ func _physics_process(dt:float):
 	if roar_left<=0:
 		var speed:=Vector2(velocity.x,velocity.z).length()
 		play_motion("idle" if speed<.2 else ("run" if speed>5.0 else "walk"))
+	update_footfalls()
 	if not is_npc and is_instance_valid(cam):
+		shake_energy=maxf(0.0,shake_energy-dt*4.5)
+		shake_phase+=dt*TAU*8.0
+		cam.v_offset=sin(shake_phase)*.13*shake_energy
+		cam.h_offset=cos(shake_phase*.8)*.035*shake_energy
 		var aim:=global_position+Vector3.UP*3.4
 		var offset:=Vector3(0,0,17).rotated(Vector3.RIGHT,pitch).rotated(Vector3.UP,yaw)
 		var desired_camera:=aim+offset
@@ -140,7 +203,7 @@ func _physics_process(dt:float):
 	var elapsed:=Time.get_ticks_usec()-begin
 	ticks+=1;wall_us+=elapsed;peak_us=maxi(peak_us,elapsed)
 func diagnostic_motion()->Dictionary:
-	var report:Dictionary={"species":"trex","requested_mps":requested_speed,"distance_m":distance_m,"roars":roar_count,"animation":current,"walk_is_approximation":not ASSET.clips.has("walk"),"physics_ticks":ticks,"tick_mean_us":float(wall_us)/maxi(ticks,1),"tick_max_us":peak_us}
+	var report:Dictionary={"species":"trex","requested_mps":requested_speed,"distance_m":distance_m,"roars":roar_count,"footfall_events":step_count,"camera_shake_energy":shake_energy,"animation":current,"walk_is_approximation":not ASSET.clips.has("walk"),"physics_ticks":ticks,"tick_mean_us":float(wall_us)/maxi(ticks,1),"tick_max_us":peak_us}
 	if is_instance_valid(touch):report["input"]=touch.diagnostic_input()
 	ticks=0;wall_us=0;peak_us=0
 	return report
