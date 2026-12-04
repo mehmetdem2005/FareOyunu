@@ -59,7 +59,7 @@ var music:AudioStreamPlayer
 const RECORDED="res://gameplay/audio/recorded/"
 func _ready():
 	if not TREX_ASSET.prepare():
-		var missing:=Label.new();missing.text="T-Rex GLB veya run/idle/roar animasyonu eksik. Orijinal modeli kur.";add_child(missing);return
+		var missing:=Label.new();missing.text="T-Rex GLB veya run/idle/roar animasyonu eksik. Orijinal modeli kur.";add_child(missing);set_process(false);return
 	gpu_watch=GPU_WATCH.new();add_child(gpu_watch);gpu_watch.world_ref=self
 	for bus in [&"Nature",&"Foley",&"Music"]:
 		if AudioServer.get_bus_index(bus)<0:
@@ -108,7 +108,7 @@ func _ready():
 		var angle:float=TAU*float(i)/5.0
 		for attempt in range(8):
 			var a:float=angle+float(attempt)*.23
-			var p:=spawn+Vector3(cos(a),0,sin(a))*(34.0+float(i%2)*14.0+float(attempt)*3.0)
+			var p:Vector3=spawn+Vector3(cos(a),0,sin(a))*(34.0+float(i%2)*14.0+float(attempt)*3.0)
 			var h:float=terrain.data.get_height(p)
 			if not is_finite(h):continue
 			var hx:float=terrain.data.get_height(p+Vector3(2,0,0))
@@ -172,6 +172,7 @@ func recorded_loop(filename:String,db:float,bus:StringName)->AudioStreamPlayer:
 	else:push_error("Recorded audio missing: "+filename)
 	return a
 func _process(dt):
+	if not is_instance_valid(player) or not is_instance_valid(hud):return
 	timer+=dt
 	if is_instance_valid(player) and is_instance_valid(nature_wind) and is_instance_valid(nature_birds):
 		var audio_started:=Time.get_ticks_usec()
