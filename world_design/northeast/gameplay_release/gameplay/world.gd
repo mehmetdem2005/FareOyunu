@@ -70,6 +70,9 @@ func _ready():
 	terrain_scene=load(TEXTURE_MODE.scene_path(texture_root)).instantiate()
 	# Runtime owns immutable texture arrays; editor scene retains sources for painting.
 	terrain_scene.get_node("Terrain3D").free_editor_textures=true
+	var native_candidate:Node=terrain_scene.get_node("Terrain3D")
+	if native_candidate.has_method("set_native_profiler_enabled"):
+		native_candidate.call("set_native_profiler_enabled",not FileAccess.file_exists("user://fare_native_profiler_off"))
 	# Preview cameras must never compete with the actual game camera.
 	for name in ["Kusbakisi","FareGozu"]:
 		var preview=terrain_scene.get_node_or_null(name)
@@ -200,6 +203,12 @@ func diagnostic_world()->Dictionary:
 	var native:Dictionary={"status":"unavailable","note":"existing native metadata only; no new native timing instrumentation"}
 	for key:String in ["stock_native_stats","mobile_collision_cache_stats"]:
 		if terrain.has_meta(key):native[key]=terrain.get_meta(key).duplicate(true);native.status="counters_available"
+	if terrain.has_method("get_native_profiler_snapshot"):
+		var godot_before:=Time.get_ticks_usec()
+		var native_snapshot:Dictionary=terrain.call("get_native_profiler_snapshot")
+		native["clock_bridge"]={"godot_before_us":godot_before,"godot_after_us":Time.get_ticks_usec()}
+		native["cpp_profiler"]=native_snapshot
+		native["status"]="native_profiler_available"
 	data["native"]=native
 	data["visibility"]={"group_scans":diag_lod_scans,"tier_switches":diag_lod_switches,"skip_distance":lod_skip_distance if is_finite(lod_skip_distance) else null}
 	data["audio_control_mean_us"]=float(diag_audio_us)/maxi(diag_audio_ticks,1)
