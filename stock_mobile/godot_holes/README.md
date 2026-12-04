@@ -5,3 +5,6 @@ CI builds patched Linux template_debug and Android arm64 template_debug native l
 
 ## Build attempt 2
 Run 47367232701 applied all four source edits in both jobs, then failed on missing sdkmanager (127) and Python zstandard (255). Explicit Android SDK bootstrap and NDK version check, install zstandard, enable debug symbols with split symbols. No change to geometry patch or acceptance criteria. These are build environment fixes, not proof of runtime correctness.
+
+## Linux packaging retry
+47370638456 Linux SCons completed successfully in 24m24s; post-build wildcard selected .debugsymbols instead of executable and malformed find -exec failed. Explicit executable path, version execution check, explicit symbol companion path; Linux-only retry. Android native library already built in 47371951981 artifact 15861901144; no redundant Android rebuild. Geometry tests still unverified.

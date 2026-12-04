@@ -12,7 +12,6 @@ jobs:
       matrix:
         include:
           - {platform: linuxbsd, arch: x86_64, target: template_debug}
-          - {platform: android, arch: arm64, target: template_debug}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -55,11 +54,12 @@ jobs:
           cd engine
           scons platform=${{ matrix.platform }} arch=${{ matrix.arch }} target=${{ matrix.target }} debug_symbols=yes separate_debug_symbols=yes optimize=speed -j3 2>&1 | tee "$RUNNER_TEMP/evidence/build.log"
           if [ "${{ matrix.platform }}" = linuxbsd ]; then
-            find bin -maxdepth 1 -type f -name 'godot.linuxbsd.template_debug.x86_64*' ! -name '*.debug' ! -name '*.pdb' -executable -print
-            exe="$(find bin -maxdepth 1 -type f -name 'godot.linuxbsd.template_debug.x86_64*' -print -quit)"
-            test -n "$exe"
+            exe=bin/godot.linuxbsd.template_debug.x86_64
+            test -x "$exe"
+            "$exe" --version
             cp "$exe" "$RUNNER_TEMP/evidence/godot-patched"
-            find bin -maxdepth 1 -type f -name '*.debug' -exec cp {} "$RUNNER_TEMP/evidence/" \\;
+            test -s "$exe.debugsymbols"
+            cp "$exe.debugsymbols" "$RUNNER_TEMP/evidence/"
             chmod +x "$RUNNER_TEMP/evidence/godot-patched"
           else
             p=platform/android/java/lib/libs/debug/arm64-v8a
