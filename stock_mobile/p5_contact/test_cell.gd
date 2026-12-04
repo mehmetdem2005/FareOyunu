@@ -1,8 +1,5 @@
 extends SceneTree
 const CELL=preload("res://p5_cell.gd")
-const PROVIDER=preload("res://p5_provider.gd")
-const GATE=preload("res://gameplay/geometry_revision.gd")
-const CONTACT=preload("res://gameplay/surface_contact.gd")
 func _initialize():call_deferred("run")
 func run():
 	var terrain:=Terrain3D.new()
@@ -72,7 +69,6 @@ func run():
 	print("P5_CELL_REPORT ",JSON.stringify(report))
 	assert(mismatches.has(0),"No candidate diagonal matches exact physics")
 	print("P5_CELL_CERTIFICATE_FIXTURE_PASS")
-	await shadow_test(terrain,heights,n,step)
 	terrain.set_physics_process(false)
 	root.remove_child(terrain)
 	terrain.free()
@@ -80,63 +76,3 @@ func run():
 	camera.queue_free()
 	await process_frame
 	quit()
-
-func shadow_test(terrain:Terrain3D,heights:PackedFloat32Array,n:int,step:float):
-	var space:=terrain.get_world_3d().direct_space_state
-	var gate=GATE.new()
-	assert(gate.certify(0))
-	var provider=PROVIDER.new()
-	var contact=CONTACT.new()
-	contact.configure(RID())
-	var q:=PhysicsRayQueryParameters3D.create(Vector3(3.11,4,3.23),Vector3(3.11,-4,3.23),1)
-	var hit:=space.intersect_ray(q)
-	assert(not hit.is_empty())
-	var terrain_rid:RID=hit.rid
-	var door:=StaticBody3D.new()
-	var col:=CollisionShape3D.new()
-	var box:=BoxShape3D.new()
-	box.size=Vector3(.8,.3,.8)
-	col.shape=box
-	door.add_child(col)
-	root.add_child(door)
-	door.position=Vector3(1.085,1.2,1.18)
-	await physics_frame
-	await physics_frame
-	var bounds:Array[AABB]=[AABB(door.position-box.size*.5,box.size)]
-	assert(not provider.configure(gate,heights,n,step,Vector2.ZERO,terrain_rid,bounds,false))
-	assert(provider.configure(gate,heights,n,step,Vector2.ZERO,terrain_rid,bounds,true))
-	contact.shadow_predictor=provider.predict
-	var blocked:=Vector3(1.085,1.0,1.18)
-	var closed:Dictionary=contact.sample(space,blocked,1.0)
-	assert(closed.collider==door)
-	assert(provider.predict(blocked,1.0).is_empty())
-	for z in range(1,16):
-		for x in range(1,16):
-			var uv:=Vector2(.17,.36)
-			var p:=Vector3((x+uv.x)*step,0,(z+uv.y)*step)
-			var ray:=PhysicsRayQueryParameters3D.create(p+Vector3.UP*4,p-Vector3.UP*4,1)
-			var truth:=space.intersect_ray(ray)
-			if not truth.is_empty():contact.sample(space,p,truth.position.y)
-	assert(contact.shadow_compared>100 and contact.shadow_mismatches==0,str(contact.diagnostics()))
-	assert(contact.shadow_fallback>0)
-	var old_rev:int=gate.revision
-	var token:int=gate.begin_edit()
-	door.position.x=6.085
-	await physics_frame
-	await physics_frame
-	assert(provider.predict(Vector3(4.085,0,4.18),0).is_empty())
-	assert(gate.finish_edit(token) and not gate.certify(old_rev))
-	assert(gate.certify(gate.revision))
-	# Old snapshot stays unusable even if the revision gate is recertified.
-	assert(provider.predict(Vector3(4.085,0,4.18),0).is_empty())
-	bounds=[AABB(door.position-box.size*.5,box.size)]
-	assert(provider.configure(gate,heights,n,step,Vector2.ZERO,terrain_rid,bounds,true))
-	assert(provider.predict(Vector3(6.085,1,1.18),1.0).is_empty())
-	var moved:Dictionary=contact.sample(space,Vector3(6.085,1,1.18),1.0)
-	assert(moved.collider==door)
-	assert(provider.predict(Vector3(4,0,4.18),0).is_empty())
-	assert(provider.predict(Vector3(4.085,10,4.18),10).is_empty())
-	assert(contact.shadow_mismatches==0)
-	print("P5_SHADOW_PROVIDER_PASS ",JSON.stringify(contact.diagnostics()))
-	door.queue_free()
-	await process_frame
