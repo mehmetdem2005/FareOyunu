@@ -26,6 +26,9 @@ var texture_root:String=TEXTURE_MODE.RAW_ROOT
 const PBR_MODE=preload("res://gameplay/pbr_mode.gd")
 var pbr_mode=PBR_MODE.new()
 var gpu_watch:Node
+var diag_lod_us:int=0
+var diag_lod_updates:int=0
+var diag_lod_peak_us:int=0
 var tree_footprints:Array[Vector3]=[]
 var grounded_tree_groups:int=0
 var relocated_rocks:int=0
@@ -49,6 +52,7 @@ var nature_birds:AudioStreamPlayer
 var music:AudioStreamPlayer
 const RECORDED="res://gameplay/audio/recorded/"
 func _ready():
+	gpu_watch=GPU_WATCH.new();add_child(gpu_watch);gpu_watch.world_ref=self
 	for bus in [&"Nature",&"Foley",&"Music"]:
 		if AudioServer.get_bus_index(bus)<0:
 			AudioServer.add_bus();AudioServer.set_bus_name(AudioServer.bus_count-1,bus)
@@ -104,7 +108,7 @@ func _ready():
 	ui.pbr_changed.connect(set_pbr_enabled)
 	ui.occlusion_changed.connect(set_occlusion_enabled)
 	build_terrain_occluder()
-	gpu_watch=GPU_WATCH.new();add_child(gpu_watch);gpu_watch.texture_mode=texture_root
+	gpu_watch.texture_mode=texture_root
 	gpu_watch.start(player)
 	set_occlusion_enabled(occlusion_available)
 	print("PBR_AB_READY materials=",pbr_mode.materials.size())
@@ -153,9 +157,10 @@ func _process(dt):
 	if timer>.25:
 		timer=0
 		if not last_lod_pos.is_finite() or Vector2(player.global_position.x-last_lod_pos.x,player.global_position.z-last_lod_pos.z).length_squared()>=lod_skip_distance*lod_skip_distance:refresh_lod()
-		hud.text="FPS %d | Can %d | Isirma %d"%[Engine.get_frames_per_second(),player.health,player.hits]
+		hud.text="FPS %d | Can %d | Isirma %d | %s"%[Engine.get_frames_per_second(),player.health,player.hits,gpu_watch.status_text if is_instance_valid(gpu_watch) else ""]
 func refresh_lod():
 	if not is_instance_valid(player):return
+	var started:=Time.get_ticks_usec()
 	last_lod_pos=player.global_position
 	lod_skip_distance=INF
 	var dirty:Dictionary={}
@@ -180,6 +185,12 @@ func refresh_lod():
 			g.near.visible=dist<rock_far
 	lod_skip_distance=maxf(1.0,lod_skip_distance)
 	for k in dirty:TREES.apply_batch(distant_batches[k])
+	var duration:=Time.get_ticks_usec()-started
+	diag_lod_us+=duration;diag_lod_peak_us=maxi(diag_lod_peak_us,duration);diag_lod_updates+=1
+func diagnostic_world()->Dictionary:
+	var data:Dictionary={"tree_count":tree_count,"rock_count":rock_count,"scatter_groups":groups.size(),"distant_batches":distant_batches.size(),"lod_updates":diag_lod_updates,"lod_mean_us":float(diag_lod_us)/maxi(diag_lod_updates,1),"lod_peak_us":diag_lod_peak_us,"collision_mode":terrain.collision_mode,"camera_far_m":camera.far,"vegetation":vegetation.diagnostic_streaming() if is_instance_valid(vegetation) else {}}
+	diag_lod_us=0;diag_lod_peak_us=0;diag_lod_updates=0
+	return data
 func multi(mesh:Mesh,trans:Array)->MultiMeshInstance3D:
 	var mm=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.mesh=mesh;mm.instance_count=trans.size()
 	var bounds:AABB;var first:bool=true

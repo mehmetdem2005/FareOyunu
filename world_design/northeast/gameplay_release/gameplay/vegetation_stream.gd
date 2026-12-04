@@ -33,6 +33,11 @@ var total_count:int=0
 var grass_count:int=0
 var shrub_count:int=0
 var built_count:int=0
+var diag_prepare_us:int=0
+var diag_install_us:int=0
+var diag_install_peak_us:int=0
+var diag_installs:int=0
+var diag_evictions:int=0
 func configure(player:Node3D):
 	actor=player
 	var meta:Dictionary=JSON.parse_string(FileAccess.get_file_as_string(ROOT+"layout.json"))
@@ -86,12 +91,14 @@ func build_cell(key:Vector2i):
 	install_cell(key,result)
 
 func prepare_cell(key:Vector2i,result:Dictionary):
+	var started:=Time.get_ticks_usec()
 	if use_bake:
 		var saved:=FileAccess.open(BAKE_DIR+("%d_%d.bin"%[key.x,key.y]),FileAccess.READ)
 		if saved!=null:
 			var packed=saved.get_var(false)
 			if packed is Dictionary and packed.get("signature")==bake_signature and packed.has("boxes") and packed.has("buffers"):
 				result.merge(packed)
+				result["prepare_us"]=Time.get_ticks_usec()-started
 				return
 	var span:Array=index[key]
 	var center:=Vector3(key.x*CELL,0,key.y*CELL)
@@ -111,8 +118,10 @@ func prepare_cell(key:Vector2i,result:Dictionary):
 		buffers[variant].append_array(PackedFloat32Array([basis.x.x,basis.y.x,basis.z.x,pos.x,basis.x.y,basis.y.y,basis.z.y,pos.y,basis.x.z,basis.y.z,basis.z.z,pos.z]))
 	result["buffers"]=buffers
 	result["boxes"]=boxes
+	result["prepare_us"]=Time.get_ticks_usec()-started
 
 func install_cell(key:Vector2i,result:Dictionary):
+	var started:=Time.get_ticks_usec()
 	var center:=Vector3(key.x*CELL,0,key.y*CELL)
 	var n:=Node3D.new();add_child(n);n.position=center
 	var groups:Array=[]
@@ -122,7 +131,7 @@ func install_cell(key:Vector2i,result:Dictionary):
 		var mm:=MultiMesh.new()
 		mm.transform_format=MultiMesh.TRANSFORM_3D
 		mm.mesh=far_meshes[i]
-		mm.instance_count=buffer.size()/12
+		mm.instance_count=floori(float(buffer.size())/12.0)
 		mm.buffer=buffer
 		var bounds:AABB=result.boxes[i]
 		mm.custom_aabb=bounds.grow(.05)
@@ -130,6 +139,12 @@ func install_cell(key:Vector2i,result:Dictionary):
 		groups.append({"node":inst,"variant":i,"tier":-1,"bounds":AABB(bounds.position+center,bounds.size)})
 	loaded[key]={"node":n,"groups":groups};built_count+=1
 	refresh_cell(key)
+	var duration:=Time.get_ticks_usec()-started
+	diag_prepare_us+=int(result.get("prepare_us",0));diag_install_us+=duration;diag_install_peak_us=maxi(diag_install_peak_us,duration);diag_installs+=1
+func diagnostic_streaming()->Dictionary:
+	var report:Dictionary={"loaded_cells":loaded.size(),"queued_cells":queue.size(),"worker_active":task_id!=-1,"baked_buffers":use_bake,"built_total":built_count,"evicted_total":diag_evictions,"installed_in_window":diag_installs,"prepare_mean_us":float(diag_prepare_us)/maxi(diag_installs,1),"install_mean_us":float(diag_install_us)/maxi(diag_installs,1),"install_peak_us":diag_install_peak_us}
+	diag_prepare_us=0;diag_install_us=0;diag_install_peak_us=0;diag_installs=0
+	return report
 func refresh_cell(key:Vector2i):
 	for g:Dictionary in loaded[key].groups:
 		var id:int=g.variant;var shrub:bool=id>=3
@@ -162,7 +177,7 @@ func _process(dt:float):
 				if distance_cell(key)<=EVICT_RADIUS:continue
 				loaded[key].node.queue_free()
 				loaded.erase(key)
-				evicted+=1
+				evicted+=1;diag_evictions+=1
 				if evicted==2:
 					evacuation_pending=true
 					break

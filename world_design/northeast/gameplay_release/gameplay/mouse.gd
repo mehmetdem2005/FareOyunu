@@ -52,8 +52,18 @@ var spawn:=Vector3(650,25,810)
 var last_cam:=Vector3.ZERO
 var health:int=100
 var hits:int=0
-@export var move_speed:float=GAIT.STRIDE*GAIT.WALK_HZ
-@export var run_speed:float=GAIT.STRIDE*GAIT.RUN_HZ
+@export var move_speed:float=2.0
+@export var run_speed:float=3.2
+@export var walk_cycle_hz:float=3.5
+@export var run_cycle_hz:float=5.0
+var diag_requested_speed:float=0.0
+var diag_cycle_hz:float=0.0
+var diag_motion_ticks:int=0
+var diag_motor_us:int=0
+var diag_pose_us:int=0
+var diag_camera_us:int=0
+var diag_motion_peak_us:int=0
+var diag_sprinting:bool=false
 @export_range(0.9,3.0,0.05) var camera_distance:float=1.35
 @export_range(0.35,1.2,0.05) var camera_height:float=.53
 var camera_probe:=SphereShape3D.new()
@@ -97,7 +107,7 @@ func _ready():
 		push_error("Original mouse GLB could not load");return
 	var imported=doc.generate_scene(state);model.add_child(imported);imported.rotation.y=PI
 	for node in imported.find_children("*","MeshInstance3D",true,false):
-		node.cast_shadow=0
+		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for i in range(node.mesh.get_surface_count()):
 			var m=node.mesh.surface_get_material(i)
 			if m is StandardMaterial3D:m.metallic=0.0
@@ -158,6 +168,9 @@ func _physics_process(dt):
 	var run:bool=touch.sprint or Input.is_physical_key_pressed(KEY_SHIFT)
 	var speed:float=run_speed if run else move_speed
 	var target:=dir*speed
+	diag_requested_speed=target.length()
+	diag_sprinting=run
+	var tick_started:=Time.get_ticks_usec()
 	var key_jump:=Input.is_physical_key_pressed(KEY_SPACE)
 	var jump_request:bool=touch.jump or (key_jump and not jump_was_down)
 	jump_was_down=key_jump;touch.jump=false
@@ -165,6 +178,8 @@ func _physics_process(dt):
 	var previous_position:Vector3=global_position
 	var was_grounded:bool=is_on_floor()
 	motor.step(self,target,jump_request,dt)
+	var motor_finished:=Time.get_ticks_usec()
+	diag_motor_us+=motor_finished-tick_started
 	if global_position.y< -6:
 		invalidate_contact_cache()
 		global_position=spawn;velocity=Vector3.ZERO;camera_ready=false;last_cam=Vector3.ZERO;visual_lift=0.0;motor.reset();step_position_valid=false;gait.reset();previous_position=global_position
@@ -190,8 +205,14 @@ func _physics_process(dt):
 	var distance:float=GAIT.surface_distance(global_position-previous_position,n) if was_grounded and is_on_floor() else 0.0
 	if distance>1.0:distance=0.0
 	var events:Array[int]=[]
+	diag_cycle_hz=0.0
 	if animation and is_on_floor() and distance>.00005 and mag>.0:
-		events=gait.advance_distance(distance)
+		# Visual stride is deliberately decoupled from the old short measured toe excursion.
+		# Speed remains physical; limit cycle rate on steep terrain and low frame rates.
+		var visual_stride:float=speed/maxf(run_cycle_hz if run else walk_cycle_hz,.1)
+		var effective_stride:float=maxf(visual_stride,distance/maxf(dt*(run_cycle_hz if run else walk_cycle_hz),.00001))
+		diag_cycle_hz=distance/effective_stride/maxf(dt,.00001)
+		events=gait.advance_distance(distance,effective_stride)
 		animation.seek(gait.phase*GAIT.CLIP_LENGTH,true)
 		gait_event_count+=events.size()
 	# At rest freeze the last phase: no snap back to an unrelated pose.
@@ -222,8 +243,22 @@ func _physics_process(dt):
 		if contact_paws.size()==8:
 			for i in range(8):contact_paws[i]+=global_basis.y*visual_lift
 		else:contact_paws=paw_points()
-		for paw in events:play_footfall(paw,run,contact_paws)
+		# Contacts are paired closely in R39; avoid stacking two sounds in one tick.
+		for paw in events:
+			if Engine.get_physics_frames()-gait_last_audio_tick>=3:play_footfall(paw,run,contact_paws)
+	var pose_finished:=Time.get_ticks_usec()
+	diag_pose_us+=pose_finished-motor_finished
 	update_camera(dt,n,stable)
+	var tick_finished:=Time.get_ticks_usec()
+	diag_camera_us+=tick_finished-pose_finished
+	diag_motion_ticks+=1
+	diag_motion_peak_us=maxi(diag_motion_peak_us,tick_finished-tick_started)
+func diagnostic_motion()->Dictionary:
+	var actual:=get_real_velocity()
+	var tick_count:=maxi(diag_motion_ticks,1)
+	var report:Dictionary={"requested_mps":diag_requested_speed,"actual_horizontal_mps":Vector2(actual.x,actual.z).length(),"sprint":diag_sprinting,"grounded":is_on_floor(),"wall":is_on_wall(),"gait_phase":gait.phase,"gait_cycle_hz":diag_cycle_hz,"gait_events_total":gait_event_count,"footfall_audio_total":gait_audio_count,"distance_total_m":gait.traveled,"contact_queries_total":contact.query_count,"contact_cache_hits_total":contact_cache_hits,"camera_casts_total":camera_cast_count,"physics_ticks":diag_motion_ticks,"motor_mean_us":float(diag_motor_us)/tick_count,"pose_contact_audio_mean_us":float(diag_pose_us)/tick_count,"camera_mean_us":float(diag_camera_us)/tick_count,"movement_peak_us":diag_motion_peak_us}
+	diag_motion_ticks=0;diag_motor_us=0;diag_pose_us=0;diag_camera_us=0;diag_motion_peak_us=0
+	return report
 func apply_external_impulse(impulse_ns:Vector3):
 	motor.impulse(impulse_ns)
 func paw_points()->PackedVector3Array:

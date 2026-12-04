@@ -9,10 +9,10 @@ const PAWS:Array[int]=[2,3,0,1]
 var phase:float=0.0
 var traveled:float=0.0
 var last_events:Array[int]=[]
-func advance_distance(distance:float)->Array[int]:
+func advance_distance(distance:float, stride:float=STRIDE)->Array[int]:
 	last_events.clear()
 	if distance<=0.0:return last_events
-	var next:float=phase+distance/STRIDE
+	var next:float=phase+distance/maxf(stride,.01)
 	for cycle in range(floori(phase),floori(next)+1):
 		for i in range(CONTACTS.size()):
 			var t:float=cycle+CONTACTS[i]
