@@ -1,0 +1,119 @@
+name: Godot Android hole A-B fixture APKs
+on:
+  push:
+    branches: [exp/godot-heightmap-hole-fix]
+    paths: ['stock_mobile/godot_holes/phone_fixture.gd','.github/workflows/godot-hole-phone.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: godot-hole-fix-android-arm64
+          run-id: 47371951981
+          github-token: ${{ github.token }}
+          path: patched
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools build-tools;36.0.0'
+          log-accepted-android-sdk-licenses: false
+      - uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.8-rc1
+          export-templates: true
+          name: godot
+      - name: Prepare exact ARM64 patched template
+        run: |
+          set -euxo pipefail
+          godot --version | grep -F '4.8.rc1.official.7c97c2977'
+          official="$(find "$HOME/.local/share/godot/export_templates" -name android_debug.apk -print -quit)"
+          test -s "$official"
+          test -s patched/libgodot_android.so
+          test -s patched/libc++_shared.so
+          mkdir -p "$RUNNER_TEMP/apks"
+          cp "$official" "$RUNNER_TEMP/official-template.apk"
+          python - "$official" "$RUNNER_TEMP/patched-template.apk" <<'PY'
+          import sys,zipfile,pathlib
+          replacements={f"lib/arm64-v8a/{name}":pathlib.Path("patched",name).read_bytes() for name in ("libgodot_android.so","libc++_shared.so")}
+          with zipfile.ZipFile(sys.argv[1]) as src,zipfile.ZipFile(sys.argv[2],"w") as dst:
+              assert "lib/arm64-v8a/libgodot_android.so" in src.namelist()
+              for info in src.infolist():
+                  if info.filename.startswith("META-INF/"):continue
+                  dst.writestr(info,replacements.pop(info.filename) if info.filename in replacements else src.read(info))
+              for name,data in replacements.items():dst.writestr(name,data,compress_type=zipfile.ZIP_STORED)
+          PY
+      - name: Configure editor and export separate test APKs
+        run: |
+          set -euxo pipefail
+          export XDG_CONFIG_HOME="$RUNNER_TEMP/config"
+          mkdir -p "$XDG_CONFIG_HOME/godot"
+          cat > "$XDG_CONFIG_HOME/godot/editor_settings-4.8.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          EOF
+          sdk="$ANDROID_HOME/build-tools/36.0.0"
+          test -x "$sdk/apksigner"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/test.keystore" -storepass android -keypass android -alias androiddebugkey -dname 'CN=Fare Hole Test' -keyalg RSA -keysize 2048 -validity 3650
+          for mode in official patched; do
+            p="$RUNNER_TEMP/project-$mode"
+            mkdir -p "$p"
+            cp stock_mobile/godot_holes/phone_fixture.gd "$p/test.gd"
+            printf 'config_version=5\n[application]\nconfig/name="Fare Hole %s"\nrun/main_scene="res://test.tscn"\n[display]\nwindow/size/viewport_width=720\nwindow/size/viewport_height=1280\nwindow/stretch/mode="canvas_items"\nwindow/handheld/orientation=1\n[physics]\n3d/physics_engine="GodotPhysics3D"\n[rendering]\nrenderer/rendering_method="mobile"\n' "$mode" > "$p/project.godot"
+            printf '[gd_scene load_steps=2 format=3]\n[ext_resource type="Script" path="res://test.gd" id="1"]\n[node name="Test" type="Node3D"]\nscript = ExtResource("1")\n' > "$p/test.tscn"
+            cat > "$p/export_presets.cfg" <<EOF
+          [preset.0]
+          name="Android"
+          platform="Android"
+          runnable=true
+          advanced_options=true
+          export_filter="all_resources"
+          include_filter=""
+          exclude_filter=""
+          export_path=""
+          script_export_mode=0
+          [preset.0.options]
+          custom_template/debug="$RUNNER_TEMP/$mode-template.apk"
+          gradle_build/use_gradle_build=false
+          package/unique_name="com.fare.holetest.$mode"
+          package/name="Fare Hole $mode"
+          package/signed=false
+          architectures/armeabi-v7a=false
+          architectures/arm64-v8a=true
+          architectures/x86=false
+          architectures/x86_64=false
+          EOF
+            godot --headless --path "$p" --editor --import --quit
+            godot --headless --path "$p" --export-debug Android "$RUNNER_TEMP/$mode-unsigned.apk"
+            test -s "$RUNNER_TEMP/$mode-unsigned.apk"
+            "$sdk/zipalign" -f -P 16 4 "$RUNNER_TEMP/$mode-unsigned.apk" "$RUNNER_TEMP/$mode-aligned.apk"
+            "$sdk/apksigner" sign --ks "$RUNNER_TEMP/test.keystore" --ks-pass pass:android --key-pass pass:android --out "$RUNNER_TEMP/apks/Fare_Hole_$mode.apk" "$RUNNER_TEMP/$mode-aligned.apk"
+            "$sdk/apksigner" verify "$RUNNER_TEMP/apks/Fare_Hole_$mode.apk"
+            "$sdk/zipalign" -c -P 16 4 "$RUNNER_TEMP/apks/Fare_Hole_$mode.apk"
+          done
+          python - "$RUNNER_TEMP/apks" <<'PY'
+          import sys,zipfile,pathlib,hashlib
+          root=pathlib.Path(sys.argv[1])
+          def lib(mode):
+              with zipfile.ZipFile(root/f"Fare_Hole_{mode}.apk") as z:
+                  return z.read("lib/arm64-v8a/libgodot_android.so")
+          assert lib("patched")==pathlib.Path("patched/libgodot_android.so").read_bytes()
+          assert lib("official")!=lib("patched")
+          for p in sorted(root.glob("*.apk")):print(p.name,hashlib.sha256(p.read_bytes()).hexdigest())
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fare-hole-phone-apks
+          path: ${{ runner.temp }}/apks
