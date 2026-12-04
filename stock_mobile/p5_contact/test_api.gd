@@ -80,7 +80,7 @@ func run():
 	var times:Dictionary={"ray":[],"single":[],"batch14":[]}
 	var checksum:Dictionary={}
 	for repeat in range(9):
-		var order:Array[String]=["ray","single","batch14"] if repeat%2==0 else ["batch14","single","ray"]
+		var order:Array=["ray","single","batch14"] if repeat%2==0 else ["batch14","single","ray"]
 		for mode in order:
 			var sum:float=0
 			var start:=Time.get_ticks_usec()

@@ -1,8 +1,5 @@
 name: P5 native crash diagnosis
 on:
-  push:
-    branches: [exp/p5-contact-probes]
-    paths: ['stock_mobile/p5_contact/test_api.gd','.github/workflows/p5-crash-diagnosis.yml']
   workflow_dispatch:
 permissions:
   contents: read
