@@ -70,7 +70,7 @@ jobs:
             p="$RUNNER_TEMP/project-$mode"
             mkdir -p "$p"
             cp stock_mobile/godot_holes/phone_fixture.gd "$p/test.gd"
-            printf 'config_version=5\n[application]\nconfig/name="Fare Hole %s"\nrun/main_scene="res://test.tscn"\n[display]\nwindow/size/viewport_width=720\nwindow/size/viewport_height=1280\nwindow/stretch/mode="canvas_items"\nwindow/handheld/orientation=1\n[physics]\n3d/physics_engine="GodotPhysics3D"\n[rendering]\nrenderer/rendering_method="mobile"\n' "$mode" > "$p/project.godot"
+            printf 'config_version=5\n[application]\nconfig/name="Fare Hole %s"\nrun/main_scene="res://test.tscn"\n[display]\nwindow/size/viewport_width=720\nwindow/size/viewport_height=1280\nwindow/stretch/mode="canvas_items"\nwindow/handheld/orientation=1\n[physics]\n3d/physics_engine="GodotPhysics3D"\n[rendering]\nrenderer/rendering_method="mobile"\ntextures/vram_compression/import_etc2_astc=true\n' "$mode" > "$p/project.godot"
             printf '[gd_scene load_steps=2 format=3]\n[ext_resource type="Script" path="res://test.gd" id="1"]\n[node name="Test" type="Node3D"]\nscript = ExtResource("1")\n' > "$p/test.tscn"
             cat > "$p/export_presets.cfg" <<EOF
           [preset.0]
@@ -95,6 +95,11 @@ jobs:
           architectures/x86_64=false
           EOF
             godot --headless --path "$p" --editor --import --quit
+            if [ "$mode" = official ]; then
+              timeout 30s godot --headless --path "$p" -- ci_fixture 2>&1 | tee "$RUNNER_TEMP/fixture-preflight.log"
+              grep -F FARE_ANDROID_HOLE_REPORT "$RUNNER_TEMP/fixture-preflight.log"
+              if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:' "$RUNNER_TEMP/fixture-preflight.log"; then exit 1; fi
+            fi
             godot --headless --path "$p" --export-debug Android "$RUNNER_TEMP/$mode-unsigned.apk"
             test -s "$RUNNER_TEMP/$mode-unsigned.apk"
             "$sdk/zipalign" -f -P 16 4 "$RUNNER_TEMP/$mode-unsigned.apk" "$RUNNER_TEMP/$mode-aligned.apk"

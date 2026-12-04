@@ -14,6 +14,7 @@ class Counter extends Logger:
 		mutex.unlock()
 		return result
 var logger:=Counter.new()
+var logger_ok:bool=false
 var report:=""
 var status:Label
 var copy_button:Button
@@ -23,6 +24,9 @@ var field:HeightMapShape3D
 var heights:=PackedFloat32Array()
 func _ready():
 	OS.add_logger(logger)
+	var before:=logger.count()
+	push_warning("Vector3 cannot be normalized — logger self-test only")
+	logger_ok=logger.count()==before+1
 	var layer:=CanvasLayer.new()
 	add_child(layer)
 	var panel:=VBoxContainer.new()
@@ -91,11 +95,13 @@ func run():
 	await get_tree().physics_frame
 	var reopened:=grid()
 	var variant:=str(ProjectSettings.get_setting("application/config/name"))
-	var data:Dictionary={"variant":variant,"engine":Engine.get_version_info(),"device":OS.get_model_name(),"renderer":RenderingServer.get_current_rendering_method(),"clean_hits":clean,"hole_hits":initial,"moved_hits":moved,"restored_hits":restored,"reopened_hits":reopened,"clean_warnings":clean_warnings,"hole_warnings":hole_warnings,"geometry_pass":clean==256 and initial==244 and moved==244 and restored==256 and reopened==244,"logger_tested":true}
+	var data:Dictionary={"variant":variant,"engine":Engine.get_version_info(),"device":OS.get_model_name(),"renderer":RenderingServer.get_current_rendering_method(),"clean_hits":clean,"hole_hits":initial,"moved_hits":moved,"restored_hits":restored,"reopened_hits":reopened,"clean_warnings":clean_warnings,"hole_warnings":hole_warnings,"geometry_pass":clean==256 and initial==244 and moved==244 and restored==256 and reopened==244,"logger_tested":logger_ok}
 	report=JSON.stringify(data)
 	status.text=variant+"\n\n"+report
 	copy_button.disabled=false
 	print("FARE_ANDROID_HOLE_REPORT ",report)
+	if "ci_fixture" in OS.get_cmdline_user_args():
+		get_tree().quit(0 if data.geometry_pass and logger_ok and clean_warnings==0 and hole_warnings>0 else 1)
 func grid()->int:
 	var space:=ground.get_world_3d().direct_space_state
 	var hits:int=0
