@@ -74,6 +74,7 @@ func run():
 	assert(not configure(false))
 	check("unknown_coverage",false)
 	print("P5_HYBRID_REPORT ",JSON.stringify({"phases":phases,"max_lift_error_m":maximum,"fast":hybrid.fast,"fallback":hybrid.fallback}))
+	benchmark()
 	print("P5_HYBRID_PASS")
 	api.free()
 	ground.queue_free()
@@ -107,3 +108,47 @@ func compare(space:PhysicsDirectSpaceState3D,pts:PackedVector3Array):
 	var error:=absf(expected-actual)
 	maximum=maxf(maximum,error)
 	assert(error<=.0002,"hybrid correction mismatch")
+
+func benchmark():
+	# End-to-end GDScript adapter overhead, including query packing, native
+	# invocation, result reduction, fallback calls and diagnostic counters.
+	# Same inputs and authoritative physics state, alternating execution order.
+	assert(configure(true))
+	var space:=ground.get_world_3d().direct_space_state
+	var setup_times:Array[float]=[]
+	for i in range(9):
+		var start:=Time.get_ticks_usec()
+		assert(configure(true))
+		setup_times.append(float(Time.get_ticks_usec()-start))
+	setup_times.sort()
+	for target in [0,7,14]:
+		var pts:=PackedVector3Array()
+		for i in range(14):
+			var x:=float(10+i%7)
+			var z:=float(10+i/7)
+			pts.append(Vector3(x if i<target else x+.27,0,z+.61))
+		var expected:float=contact.correction(space,pts,0.)
+		var fast_before:int=hybrid.fast
+		var fallback_before:int=hybrid.fallback
+		var actual:float=hybrid.correction(contact,space,pts,0.)
+		assert(absf(expected-actual)<=.0002)
+		var fast:int=hybrid.fast-fast_before
+		var rejected:int=hybrid.fallback-fallback_before
+		assert(fast+rejected==14 and rejected==target,"Unexpected coverage")
+		var old:Array[float]=[]
+		var candidate:Array[float]=[]
+		for repeat in range(9):
+			var order:Array=["old","hybrid"] if repeat%2==0 else ["hybrid","old"]
+			for mode in order:
+				var checksum:float=0
+				var start:=Time.get_ticks_usec()
+				for j in range(1500):
+					if mode=="old":checksum+=contact.correction(space,pts,0.)
+					else:checksum+=hybrid.correction(contact,space,pts,0.)
+				var elapsed:float=float(Time.get_ticks_usec()-start)/1500.
+				assert(absf(checksum-expected*1500.)<=.3)
+				if mode=="old":old.append(elapsed)
+				else:candidate.append(elapsed)
+		old.sort()
+		candidate.sort()
+		print("P5_HYBRID_COST ",JSON.stringify({"fast":fast,"fallback":rejected,"points":14,"old_us_per_batch":old[4],"hybrid_us_per_batch":candidate[4],"setup_us":setup_times[4],"speedup":old[4]/candidate[4],"old_samples":old,"hybrid_samples":candidate}))
