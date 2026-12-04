@@ -13,7 +13,10 @@ var animation:AnimationPlayer
 var audio:AudioStreamPlayer3D
 var current:="idle"
 var yaw:=0.0
-var pitch:=-.25
+const CAMERA_BOOM:=Vector3(4.6,0.0,10.5)
+const CAMERA_AIM_HEIGHT:=4.5
+const CAMERA_DEFAULT_PITCH:=-.07
+var pitch:=CAMERA_DEFAULT_PITCH
 var roar_left:=0.0
 var cooldown:=0.0
 var decision_left:=0.0
@@ -222,7 +225,7 @@ func _physics_process(dt:float):
 	var look:Vector2=touch.look_delta;touch.look_delta=Vector2.ZERO
 	yaw-=look.x*.003;pitch=clampf(pitch-look.y*.003,-1.0,.65)
 	if touch.recenter:
-		yaw=rotation.y;pitch=-.25;touch.recenter=false
+		yaw=rotation.y;pitch=CAMERA_DEFAULT_PITCH;touch.recenter=false
 	var axis:Vector2=(touch.stick+Input.get_vector("ui_left","ui_right","ui_up","ui_down")).limit_length()
 	direction=Vector3(axis.x,0,axis.y).rotated(Vector3.UP,yaw)
 	sprint=touch.sprint
@@ -252,8 +255,8 @@ func _physics_process(dt:float):
 		shake_phase+=dt*TAU*8.0
 		cam.v_offset=sin(shake_phase)*.13*shake_energy
 		cam.h_offset=cos(shake_phase*.8)*.035*shake_energy
-		var aim:=global_position+Vector3.UP*5.6
-		var offset:=Vector3(0,0,25).rotated(Vector3.RIGHT,pitch).rotated(Vector3.UP,yaw)
+		var aim:=global_position+Vector3.UP*CAMERA_AIM_HEIGHT
+		var offset:=CAMERA_BOOM.rotated(Vector3.RIGHT,pitch).rotated(Vector3.UP,yaw)
 		var desired_camera:=aim+offset
 		var ray:=PhysicsRayQueryParameters3D.create(aim,desired_camera,1,[get_rid()])
 		var hit:=get_world_3d().direct_space_state.intersect_ray(ray)

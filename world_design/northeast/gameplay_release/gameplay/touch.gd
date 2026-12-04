@@ -3,7 +3,7 @@ signal roar_pressed
 signal pbr_changed(enabled:bool)
 signal occlusion_changed(enabled:bool)
 var occlusion_enabled:bool=false
-var pbr_enabled:bool=true
+var pbr_enabled:bool=false
 var move_id:int=-1
 var look_id:int=-1
 var start:=Vector2.ZERO

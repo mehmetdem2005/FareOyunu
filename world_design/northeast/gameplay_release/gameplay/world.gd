@@ -88,14 +88,15 @@ func _ready():
 	terrain=terrain_scene.get_node("Terrain3D");terrain.collision_mode=3
 	terrain.material.shader_override=load("res://gameplay/terrain_pbr.gdshader")
 	terrain.material.shader_override_enabled=true
+	terrain.material.set_shader_param("pbr_enabled",false)
 	var world=WorldEnvironment.new();var env=Environment.new();env.background_mode=Environment.BG_COLOR;env.background_color=Color(.60,.71,.78);env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR;env.ambient_light_color=Color(.79,.83,.89);env.ambient_light_energy=.57;world.environment=env;add_child(world)
 	var sun=DirectionalLight3D.new();sun.rotation_degrees=Vector3(-48,-35,0);sun.light_energy=.95;sun.shadow_enabled=false;add_child(sun)
 	var canvas=CanvasLayer.new();add_child(canvas);var ui=Control.new();ui.set_script(TOUCH);canvas.add_child(ui);ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud=Label.new();canvas.add_child(hud);hud.position=Vector2(15,8);hud.add_theme_font_size_override("font_size",18);hud.add_theme_color_override("font_color",Color.WHITE);hud.add_theme_color_override("font_shadow_color",Color.BLACK)
 	player=CharacterBody3D.new();player.set_script(MOUSE);player.terrain=terrain;player.touch=ui;add_child(player)
-	camera=Camera3D.new();camera.fov=62;camera.near=.3;camera.far=VISIBILITY.TERRAIN_FAR;add_child(camera);camera.make_current();player.cam=camera;terrain.set_camera(camera);terrain.set_clipmap_target(player);terrain.set_collision_target(player);terrain.cull_margin=4.0
+	camera=Camera3D.new();camera.fov=72;camera.near=.3;camera.far=VISIBILITY.TERRAIN_FAR;add_child(camera);camera.make_current();player.cam=camera;terrain.set_camera(camera);terrain.set_clipmap_target(player);terrain.set_collision_target(player);terrain.cull_margin=4.0
 	var spawn=Vector3(650,0,810);spawn.y=terrain.data.get_height(spawn)+.15;player.global_position=spawn;player.spawn=spawn
-	camera.global_position=spawn+Vector3(0,12,25);camera.look_at(spawn+Vector3.UP*5.6)
+	camera.global_position=spawn+Vector3.UP*MOUSE.CAMERA_AIM_HEIGHT+MOUSE.CAMERA_BOOM.rotated(Vector3.RIGHT,MOUSE.CAMERA_DEFAULT_PITCH);camera.look_at(spawn+Vector3.UP*MOUSE.CAMERA_AIM_HEIGHT)
 	if not build_scatter():
 		get_tree().paused=true
 		hud.text="Dünya verisi okunamadı: tree_ground.bin / scatter"
@@ -140,6 +141,8 @@ func _ready():
 	for g:Dictionary in groups:
 		if g.has("base_source"):pbr_mode.register_mesh(g.base_source)
 	ui.pbr_changed.connect(set_pbr_enabled)
+	set_pbr_enabled(false)
+	ui.pbr_enabled=false;ui.queue_redraw()
 	ui.occlusion_changed.connect(set_occlusion_enabled)
 	build_terrain_occluder()
 	if is_instance_valid(gpu_watch):
@@ -195,7 +198,7 @@ func _process(dt):
 	if timer>.25:
 		timer=0
 		if not last_lod_pos.is_finite() or Vector2(player.global_position.x-last_lod_pos.x,player.global_position.z-last_lod_pos.z).length_squared()>=lod_skip_distance*lod_skip_distance:refresh_lod()
-		hud.text="FPS %d | T-Rex NPC %d | %s"%[Engine.get_frames_per_second(),trex_npcs.size(),gpu_watch.status_text if is_instance_valid(gpu_watch) else ""]
+		hud.text="T-Rex V3 | FPS %d | NPC %d | %s"%[Engine.get_frames_per_second(),trex_npcs.size(),gpu_watch.status_text if is_instance_valid(gpu_watch) else ""]
 func refresh_lod():
 	if not is_instance_valid(player):return
 	var started:=Time.get_ticks_usec()
