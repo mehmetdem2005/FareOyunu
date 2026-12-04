@@ -1,0 +1,115 @@
+name: Godot 4.8 RC1 heightmap hole fix
+on:
+  push:
+    branches: [exp/godot-heightmap-hole-fix]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  engine:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {platform: linuxbsd, arch: x86_64, target: template_debug}
+          - {platform: android, arch: arm64, target: template_debug}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: godotengine/godot
+          ref: 7c97c297793ce4711679491d34693a5719a79ebe
+          path: engine
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install scons==4.10.1
+      - name: Patch exact motor source
+        run: |
+          set -euxo pipefail
+          python stock_mobile/godot_holes/patch.py engine
+          git -C engine diff --check
+          git -C engine diff --stat
+          mkdir -p "$RUNNER_TEMP/evidence"
+          git -C engine diff > "$RUNNER_TEMP/evidence/godot-heightmap-hole.patch"
+      - name: Install Linux build dependencies
+        if: matrix.platform == 'linuxbsd'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential pkg-config libx11-dev libxcursor-dev libxinerama-dev libxi-dev libxrandr-dev libxrender-dev libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libpulse-dev libudev-dev libfontconfig1-dev libdbus-1-dev libxkbcommon-dev libwayland-dev libdecor-0-dev xvfb mesa-vulkan-drivers
+      - name: Install pinned Android NDK
+        if: matrix.platform == 'android'
+        run: |
+          sdkmanager --install 'ndk;29.0.14206865'
+      - name: Build patched engine
+        run: |
+          set -euxo pipefail
+          cd engine
+          scons platform=${{ matrix.platform }} arch=${{ matrix.arch }} target=${{ matrix.target }} debug_symbols=no optimize=speed -j3 2>&1 | tee "$RUNNER_TEMP/evidence/build.log"
+          if [ "${{ matrix.platform }}" = linuxbsd ]; then
+            find bin -maxdepth 1 -type f -name 'godot.linuxbsd.template_debug.x86_64*' -print
+            exe="$(find bin -maxdepth 1 -type f -name 'godot.linuxbsd.template_debug.x86_64*' -print -quit)"
+            test -n "$exe"
+            cp "$exe" "$RUNNER_TEMP/evidence/godot-patched"
+            chmod +x "$RUNNER_TEMP/evidence/godot-patched"
+          else
+            p=platform/android/java/lib/libs/debug/arm64-v8a
+            test -s "$p/libgodot_android.so"
+            cp "$p/libgodot_android.so" "$RUNNER_TEMP/evidence/"
+            cp "$p/libc++_shared.so" "$RUNNER_TEMP/evidence/"
+          fi
+      - uses: solarlabyrinth/action-setup-godot@v3
+        if: matrix.platform == 'linuxbsd'
+        with:
+          version: 4.8-rc1
+          export-templates: false
+          name: godot
+      - name: Matched official versus patched engine tests
+        if: matrix.platform == 'linuxbsd'
+        run: |
+          set -euxo pipefail
+          p="$RUNNER_TEMP/fixture"
+          mkdir -p "$p"
+          printf 'config_version=5\n[application]\nconfig/name="FareHoleRegression"\n[physics]\n3d/physics_engine="GodotPhysics3D"\n[rendering]\nrenderer/rendering_method="mobile"\n' > "$p/project.godot"
+          cp stock_mobile/p5_contact/test_engine_holes.gd stock_mobile/godot_holes/test_geometry.gd "$p/"
+          godot --version | grep -F '4.8.rc1.official.7c97c2977'
+          patched="$RUNNER_TEMP/evidence/godot-patched"
+          "$patched" --version
+          export VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
+          export LIBGL_ALWAYS_SOFTWARE=1
+          for render in headless mobile; do
+            for mode in official patched; do
+              exe=godot
+              if [ "$mode" = patched ]; then exe="$patched"; fi
+              cmd=("$exe" --headless)
+              if [ "$render" = mobile ]; then cmd=(xvfb-run -a "$exe" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy); fi
+              for scenario in clean holes; do
+                args=()
+                if [ "$scenario" = holes ]; then args+=(holes); fi
+                log="$RUNNER_TEMP/evidence/$render-$mode-$scenario.log"
+                timeout 60s "${cmd[@]}" --path "$p" --script res://test_engine_holes.gd -- "${args[@]}" 2>&1 | tee "$log"
+                grep -F P5_ENGINE_REPRO_PASS "$log"
+                ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:' "$log"
+                warnings="$(grep -c 'Vector3 cannot be normalized' "$log" || true)"
+                printf 'FARE_HOLE_COMPARE %s %s %s warnings=%s\n' "$render" "$mode" "$scenario" "$warnings"
+                if [ "$mode" = official ] && [ "$scenario" = holes ]; then test "$warnings" -gt 0; else test "$warnings" = 0; fi
+              done
+              if [ "$mode" = patched ]; then
+                log="$RUNNER_TEMP/evidence/$render-geometry.log"
+                timeout 60s "${cmd[@]}" --path "$p" --script res://test_geometry.gd 2>&1 | tee "$log"
+                grep -F FARE_HOLE_GEOMETRY_PASS "$log"
+                ! grep -E 'Vector3 cannot be normalized|SCRIPT ERROR:|Parse Error:|ERROR:' "$log"
+              fi
+            done
+            for scenario in clean holes; do
+              diff <(grep -F 'P5_ENGINE_STAGE ' "$RUNNER_TEMP/evidence/$render-official-$scenario.log") <(grep -F 'P5_ENGINE_STAGE ' "$RUNNER_TEMP/evidence/$render-patched-$scenario.log")
+            done
+          done
+          echo FARE_HOLE_FIX_VERIFIED
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: godot-hole-fix-${{ matrix.platform }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/evidence
