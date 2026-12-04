@@ -257,7 +257,7 @@ func _physics_process(dt):
 func diagnostic_motion()->Dictionary:
 	var actual:=get_real_velocity()
 	var tick_count:=maxi(diag_motion_ticks,1)
-	var report:Dictionary={"requested_mps":diag_requested_speed,"actual_horizontal_mps":Vector2(actual.x,actual.z).length(),"sprint":diag_sprinting,"grounded":is_on_floor(),"wall":is_on_wall(),"gait_phase":gait.phase,"gait_cycle_hz":diag_cycle_hz,"gait_events_total":gait_event_count,"footfall_audio_total":gait_audio_count,"distance_total_m":gait.traveled,"contact_queries_total":contact.query_count,"contact_cache_hits_total":contact_cache_hits,"camera_casts_total":camera_cast_count,"physics_ticks":diag_motion_ticks,"motor_mean_us":float(diag_motor_us)/tick_count,"pose_contact_audio_mean_us":float(diag_pose_us)/tick_count,"camera_mean_us":float(diag_camera_us)/tick_count,"movement_peak_us":diag_motion_peak_us}
+	var report:Dictionary={"requested_mps":diag_requested_speed,"actual_horizontal_mps":Vector2(actual.x,actual.z).length(),"sprint":diag_sprinting,"grounded":is_on_floor(),"wall":is_on_wall(),"gait_phase":gait.phase,"gait_cycle_hz":diag_cycle_hz,"gait_events_total":gait_event_count,"footfall_audio_total":gait_audio_count,"distance_total_m":gait.traveled,"contact_queries_total":contact.query_count,"contact_cache_hits_total":contact_cache_hits,"camera_casts_total":camera_cast_count,"physics_ticks":diag_motion_ticks,"motor_mean_us":float(diag_motor_us)/tick_count,"pose_contact_audio_mean_us":float(diag_pose_us)/tick_count,"camera_mean_us":float(diag_camera_us)/tick_count,"movement_peak_us":diag_motion_peak_us,"contact_probe_detail":contact.diagnostics()}
 	if is_instance_valid(touch) and touch.has_method("diagnostic_input"):report["input"]=touch.diagnostic_input()
 	diag_motion_ticks=0;diag_motor_us=0;diag_pose_us=0;diag_camera_us=0;diag_motion_peak_us=0
 	return report
@@ -287,7 +287,7 @@ func measured_paw_gap()->float:
 func measured_body_gap()->float:
 	return contact.minimum_gap(get_world_3d().direct_space_state,body_points(),global_position.y)
 func surface_at(p:Vector3)->String:
-	var hit:Dictionary=contact.sample(get_world_3d().direct_space_state,p,p.y)
+	var hit:Dictionary=contact.sample(get_world_3d().direct_space_state,p,p.y,CONTACT.Kind.FOOTFALL)
 	if not hit.is_empty() and hit.collider is StaticBody3D and hit.collider.get_meta("surface_kind","")=="rock":return "stone"
 	var ids:Vector3=terrain.data.get_texture_id(p)
 	var id:int=int(ids.y if ids.z>0.5 else ids.x) if not is_nan(ids.x) and not is_nan(ids.y) else 8
