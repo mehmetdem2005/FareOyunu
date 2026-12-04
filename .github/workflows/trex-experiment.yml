@@ -28,9 +28,10 @@ jobs:
           p="$RUNNER_TEMP/trex"
           mkdir -p "$p/addons" "$p/.godot" "$p/gameplay"
           cp -a P18_verified/addons/terrain_3d "$p/addons/"
-          cp -a world_design/northeast/gameplay_release/gameplay/trex "$p/gameplay/"
+          cp -a world_design/northeast/gameplay_release/gameplay/. "$p/gameplay/"
           printf 'config_version=5\n[application]\nconfig/name="TrexFixture"\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n' > "$p/project.godot"
           printf 'res://addons/terrain_3d/terrain.gdextension\n' > "$p/.godot/extension_list.cfg"
+          timeout 90s godot --headless --path "$p" --check-only --script res://gameplay/world.gd
           timeout 90s godot --headless --path "$p" --script res://gameplay/trex/smoke.gd 2>&1 | tee "$RUNNER_TEMP/trex.log"
           grep -F TREX_ASSET_ROAR_SMOKE_PASS "$RUNNER_TEMP/trex.log"
           if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:' "$RUNNER_TEMP/trex.log"; then exit 1; fi

@@ -27,6 +27,16 @@ var wall_us:=0
 var peak_us:=0
 var last_player_pos:=Vector3.ZERO
 var seen:=false
+var npc_rng:=RandomNumberGenerator.new()
+var npc_slot:=0
+var npc_speed:=8.5
+var npc_stop:=15.0
+var npc_angle:=0.0
+var encounter_roared:=false
+var roar_delay:=0.0
+var active_npc:=false
+var visual:Node3D
+var player_last_roar_us:int=-1000000
 const IMPACT=preload("res://gameplay/trex/impact.gd")
 var step_audio:AudioStreamPlayer3D
 var step_cursor:=-1.0
@@ -35,15 +45,23 @@ var shake_energy:=0.0
 var shake_phase:=0.0
 func invalidate_contact_cache():pass
 func _ready():
-	collision_layer=4 if is_npc else 2
-	collision_mask=1|2|4 if is_npc else 1|4
+	collision_layer=0 if is_npc else 2
+	collision_mask=0 if is_npc else 1
 	floor_max_angle=deg_to_rad(43.0)
 	floor_snap_length=.65
 	var body:=CollisionShape3D.new()
-	var cap:=CapsuleShape3D.new();cap.radius=1.2;cap.height=3.8
-	body.shape=cap;body.position.y=1.9;add_child(body)
+	var cap:=CapsuleShape3D.new();cap.radius=1.8;cap.height=6.0
+	body.shape=cap;body.position.y=3.0;add_child(body)
+	if is_npc:body.disabled=true
 	animation=ASSET.instantiate_visual(self)
-	audio=AudioStreamPlayer3D.new();audio.position=Vector3(0,3.8,-2.5);audio.unit_size=12;audio.max_distance=110;add_child(audio)
+	visual=get_node("TrexVisual")
+	if is_npc:
+		npc_rng.randomize();npc_speed=npc_rng.randf_range(7.0,10.0);npc_stop=npc_rng.randf_range(15.0,19.0)
+		npc_angle=float(npc_slot)*TAU/5.0+npc_rng.randf_range(-.18,.18)
+		decision_left=npc_rng.randf_range(.1,.9)
+		add_to_group("trex_npcs")
+	elif is_instance_valid(touch):touch.roar_pressed.connect(roar)
+	audio=AudioStreamPlayer3D.new();audio.position=Vector3(0,6.5,-5.0);audio.unit_size=12;audio.max_distance=110;add_child(audio)
 	for path:String in ["res://gameplay/trex/assets/roar.ogg","res://gameplay/trex/assets/roar.wav","res://gameplay/trex/assets/roar.mp3"]:
 		if ResourceLoader.exists(path):
 			audio.stream=load(path);break
@@ -64,6 +82,9 @@ func _ready():
 	var roar_path:="res://gameplay/trex/assets/roar.ogg"
 	if FileAccess.file_exists(roar_path):audio.stream=AudioStreamOggVorbis.load_from_file(roar_path)
 	play_motion("idle")
+	if is_npc:
+		animation.seek(npc_rng.randf_range(0.0,animation.current_animation_length),true)
+		animation.pause();visual.hide()
 func play_motion(key:String):
 	if animation==null:return
 	var clip:String=key
@@ -82,10 +103,18 @@ func play_motion(key:String):
 	animation.speed_scale=rate
 	animation.play(ASSET.clips[clip],.16,1.0)
 func roar():
-	if cooldown>0.0 or roar_left>0.0:return
+	if animation==null:return
+	if is_npc:
+		if cooldown>0.0 or roar_left>0.0 or encounter_roared:return
+		encounter_roared=true
+	else:
+		var now:=Time.get_ticks_usec()
+		if now-player_last_roar_us<280000:return
+		player_last_roar_us=now
 	var clip:Animation=animation.get_animation(ASSET.clips["roar"])
 	roar_left=maxf(.2,clip.length);cooldown=roar_left+3.5;roar_count+=1
-	play_motion("roar")
+	current="roar";step_cursor=-1.0;animation.speed_scale=1.0
+	animation.stop();animation.play(ASSET.clips["roar"],0.0);animation.advance(0.0)
 	if audio.stream!=null:audio.play()
 func add_impact(strength:float):
 	shake_energy=minf(1.0,shake_energy+strength)
@@ -93,7 +122,7 @@ func update_footfalls():
 	if current!="walk" and current!="run":
 		step_cursor=-1.0
 		return
-	if not animation.is_playing() or not is_on_floor() or Vector2(velocity.x,velocity.z).length()<.25:
+	if not animation.is_playing() or (not is_npc and not is_on_floor()) or Vector2(velocity.x,velocity.z).length()<.25:
 		step_cursor=-1.0
 		return
 	var phase:=animation.current_animation_position
@@ -106,7 +135,7 @@ func update_footfalls():
 		step_count+=1
 		var strength:=1.0 if current=="run" else .72
 		# Side-specific ground-local emitter; clip contact time follows playback rate.
-		step_audio.position=Vector3(.65*float(side),.12,0.0)
+		step_audio.position=Vector3(1.1*float(side),.12,0.0)
 		step_audio.pitch_scale=1.0+.025*float(side)
 		step_audio.volume_db=-5.0 if current=="run" else -8.0
 		if not is_npc or (is_instance_valid(target) and global_position.distance_to(target.global_position)<70.0):
@@ -121,53 +150,84 @@ func npc_think():
 	if not is_instance_valid(target):return
 	var gap:=target.global_position-global_position;gap.y=0
 	var distance:=gap.length()
-	if distance>95.0:
-		seen=false;return
-	if distance<75.0 and not seen:
-		# Ray against terrain and static obstacles; no wall vision.
-		var ray:=PhysicsRayQueryParameters3D.create(global_position+Vector3.UP*3.3,target.global_position+Vector3.UP*3.3,1,[get_rid()])
+	if distance>135.0:
+		seen=false;encounter_roared=false;roar_delay=0.0
+		return
+	if not seen and distance<115.0:
+		var ray:=PhysicsRayQueryParameters3D.create(global_position+Vector3.UP*5.0,target.global_position+Vector3.UP*5.0,1)
 		seen=get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 	if not seen:return
-	var forward:=gap.normalized()
-	if distance<=9.0:
-		wants_roar=true;return
-	var direction:=forward
-	# Local collision avoidance only, no global navigation mesh in the experiment.
-	for offset:float in [0.0,.65,-.65,1.25,-1.25]:
-		var test:=forward.rotated(Vector3.UP,offset)
-		var p:=global_position+test*3.5
+	var goal:=target.global_position+Vector3(cos(npc_angle),0,sin(npc_angle))*npc_stop
+	var delta:=goal-global_position;delta.y=0
+	if delta.length()<3.5 or (distance<npc_stop+2.0 and encounter_roared):
+		if not encounter_roared:
+			wants_roar=true
+			if roar_delay<=0.0:roar_delay=npc_rng.randf_range(.15,1.2)
+		return
+	var forward:=delta.normalized()
+	for peer:Node in get_tree().get_nodes_in_group("trex_npcs"):
+		if peer==self:continue
+		var away:Vector3=global_position-peer.global_position;away.y=0
+		var d:=away.length()
+		if d>.01 and d<14.0:forward+=away.normalized()*(14.0-d)/14.0*1.6
+	for offset:float in [0.0,.65,-.65]:
+		var test:=forward.normalized().rotated(Vector3.UP,offset)
+		var p:=global_position+test*4.0
 		var h:float=terrain.data.get_height(p)
-		if not is_finite(h) or absf(h-global_position.y)>2.4:continue
-		var ray:=PhysicsRayQueryParameters3D.create(global_position+Vector3.UP*1.6,p+Vector3.UP*1.6,1|4,[get_rid()])
-		if get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
-			direction=test;desired=direction;return
+		if not is_finite(h) or absf(h-global_position.y)>2.0:continue
+		desired=test;return
+func npc_tick(dt:float):
+	if not is_instance_valid(target):return
+	var distance:=global_position.distance_to(target.global_position)
+	# Sleep expensive skeleton/audio work beyond the encounter range; no distant physics body.
+	var enabled:=distance<165.0
+	if enabled!=active_npc:
+		active_npc=enabled;visual.visible=enabled
+		if not enabled:
+			animation.pause();audio.stop();step_audio.stop();seen=false;encounter_roared=false
+		else:
+			current="";play_motion("idle");animation.seek(npc_rng.randf_range(0.0,animation.current_animation_length),true)
+	if not active_npc:return
+	cooldown=maxf(0,cooldown-dt);roar_left=maxf(0,roar_left-dt)
+	decision_left-=dt
+	if decision_left<=0:
+		npc_think();decision_left=npc_rng.randf_range(.35,.65)
+	if wants_roar and not encounter_roared:
+		var face:=target.global_position-global_position;face.y=0
+		if face.length_squared()>.001:rotation.y=lerp_angle(rotation.y,atan2(-face.x,-face.z),minf(1.0,dt*5.0))
+		roar_delay-=dt
+		if roar_delay<=0:roar()
+	var v:=desired*npc_speed if roar_left<=0.0 and not wants_roar else Vector3.ZERO
+	velocity=velocity.move_toward(v,dt*14.0)
+	var next:=global_position+Vector3(velocity.x,0,velocity.z)*dt
+	if velocity.length_squared()>.04:
+		var h:float=terrain.data.get_height(next)
+		if is_finite(h) and absf(h-global_position.y)<1.0:
+			next.y=h+.06
+			global_position=next
+			rotation.y=lerp_angle(rotation.y,atan2(-velocity.x,-velocity.z),minf(1.0,dt*5.0))
+		else:
+			velocity=Vector3.ZERO;desired=Vector3.ZERO
+	if roar_left<=0.0:play_motion("run" if velocity.length_squared()>.25 else "idle")
+	update_footfalls()
 func _physics_process(dt:float):
+	if is_npc:
+		npc_tick(dt);return
 	var begin:=Time.get_ticks_usec()
 	cooldown=maxf(0,cooldown-dt);roar_left=maxf(0,roar_left-dt)
 	var direction:=Vector3.ZERO
 	var sprint:=false
-	if is_npc:
-		decision_left-=dt
-		if decision_left<=0:
-			npc_think();decision_left=.15
-		direction=desired
-		sprint=true
-		if wants_roar and is_instance_valid(target):
-			var to:=target.global_position-global_position;to.y=0
-			if to.length_squared()>.001:rotation.y=lerp_angle(rotation.y,atan2(-to.x,-to.z),minf(1,dt*5))
-			roar()
-	else:
-		if not is_instance_valid(touch):return
-		touch.consume_input_timing()
-		var look:Vector2=touch.look_delta;touch.look_delta=Vector2.ZERO
-		yaw-=look.x*.003;pitch=clampf(pitch-look.y*.003,-1.0,.65)
-		if touch.recenter:
-			yaw=rotation.y;pitch=-.25;touch.recenter=false
-		var axis:Vector2=(touch.stick+Input.get_vector("ui_left","ui_right","ui_up","ui_down")).limit_length()
-		direction=Vector3(axis.x,0,axis.y).rotated(Vector3.UP,yaw)
-		sprint=touch.sprint
-		if touch.attack:touch.attack=false;roar()
-		if touch.jump:touch.jump=false;direction=Vector3.ZERO;touch.stick=Vector2.ZERO
+	if not is_instance_valid(touch):return
+	touch.consume_input_timing()
+	var look:Vector2=touch.look_delta;touch.look_delta=Vector2.ZERO
+	yaw-=look.x*.003;pitch=clampf(pitch-look.y*.003,-1.0,.65)
+	if touch.recenter:
+		yaw=rotation.y;pitch=-.25;touch.recenter=false
+	var axis:Vector2=(touch.stick+Input.get_vector("ui_left","ui_right","ui_up","ui_down")).limit_length()
+	direction=Vector3(axis.x,0,axis.y).rotated(Vector3.UP,yaw)
+	sprint=touch.sprint
+	if touch.attack:touch.attack=false;roar()
+	if touch.jump:touch.jump=false;direction=Vector3.ZERO;touch.stick=Vector2.ZERO
 	if roar_left>0:direction=Vector3.ZERO
 	requested_speed=direction.length()*(9.0 if sprint else 3.2)
 	if direction.length_squared()>.0001:
@@ -192,8 +252,8 @@ func _physics_process(dt:float):
 		shake_phase+=dt*TAU*8.0
 		cam.v_offset=sin(shake_phase)*.13*shake_energy
 		cam.h_offset=cos(shake_phase*.8)*.035*shake_energy
-		var aim:=global_position+Vector3.UP*3.4
-		var offset:=Vector3(0,0,17).rotated(Vector3.RIGHT,pitch).rotated(Vector3.UP,yaw)
+		var aim:=global_position+Vector3.UP*5.6
+		var offset:=Vector3(0,0,25).rotated(Vector3.RIGHT,pitch).rotated(Vector3.UP,yaw)
 		var desired_camera:=aim+offset
 		var ray:=PhysicsRayQueryParameters3D.create(aim,desired_camera,1,[get_rid()])
 		var hit:=get_world_3d().direct_space_state.intersect_ray(ray)

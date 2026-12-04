@@ -1,4 +1,5 @@
 extends Control
+signal roar_pressed
 signal pbr_changed(enabled:bool)
 signal occlusion_changed(enabled:bool)
 var occlusion_enabled:bool=false
@@ -64,7 +65,7 @@ func _input(e):
 			for i in range(6):
 				if p.distance_to(button_center(i))<=radius()*.50:hit=i;break
 			match hit:
-				0:attack=true
+				0:roar_pressed.emit()
 				1:jump=true
 				2:sprint=not sprint
 				3:recenter=true

@@ -2,6 +2,8 @@ extends Node3D
 const MOUSE=preload("res://gameplay/trex/actor.gd")
 const TREX_ASSET=preload("res://gameplay/trex/model.gd")
 var trex_npcs:Array[CharacterBody3D]=[]
+const TREE_KEEP_EVERY:int=5
+const FUN_PROFILE:bool=false
 const TOUCH=preload("res://gameplay/touch.gd")
 const TARGET=preload("res://gameplay/target.gd")
 const ROCK_SHADER=preload("res://gameplay/rock.gdshader")
@@ -60,7 +62,8 @@ const RECORDED="res://gameplay/audio/recorded/"
 func _ready():
 	if not TREX_ASSET.prepare():
 		var missing:=Label.new();missing.text="T-Rex GLB veya run/idle/roar animasyonu eksik. Orijinal modeli kur.";add_child(missing);set_process(false);return
-	gpu_watch=GPU_WATCH.new();add_child(gpu_watch);gpu_watch.world_ref=self
+	if FUN_PROFILE:
+		gpu_watch=GPU_WATCH.new();add_child(gpu_watch);gpu_watch.world_ref=self
 	for bus in [&"Nature",&"Foley",&"Music"]:
 		if AudioServer.get_bus_index(bus)<0:
 			AudioServer.add_bus();AudioServer.set_bus_name(AudioServer.bus_count-1,bus)
@@ -76,7 +79,7 @@ func _ready():
 	terrain_scene.get_node("Terrain3D").free_editor_textures=true
 	var native_candidate:Node=terrain_scene.get_node("Terrain3D")
 	if native_candidate.has_method("set_native_profiler_enabled"):
-		native_candidate.call("set_native_profiler_enabled",not FileAccess.file_exists("user://fare_native_profiler_off"))
+		native_candidate.call("set_native_profiler_enabled",FUN_PROFILE and not FileAccess.file_exists("user://fare_native_profiler_off"))
 	# Preview cameras must never compete with the actual game camera.
 	for name in ["Kusbakisi","FareGozu"]:
 		var preview=terrain_scene.get_node_or_null(name)
@@ -92,32 +95,39 @@ func _ready():
 	player=CharacterBody3D.new();player.set_script(MOUSE);player.terrain=terrain;player.touch=ui;add_child(player)
 	camera=Camera3D.new();camera.fov=62;camera.near=.3;camera.far=VISIBILITY.TERRAIN_FAR;add_child(camera);camera.make_current();player.cam=camera;terrain.set_camera(camera);terrain.set_clipmap_target(player);terrain.set_collision_target(player);terrain.cull_margin=4.0
 	var spawn=Vector3(650,0,810);spawn.y=terrain.data.get_height(spawn)+.15;player.global_position=spawn;player.spawn=spawn
-	camera.global_position=spawn+Vector3(0,8,16);camera.look_at(spawn+Vector3.UP*3.5)
+	camera.global_position=spawn+Vector3(0,12,25);camera.look_at(spawn+Vector3.UP*5.6)
 	if not build_scatter():
 		get_tree().paused=true
 		hud.text="Dünya verisi okunamadı: tree_ground.bin / scatter"
 		return
-	vegetation=VEGETATION.new();add_child(vegetation);vegetation.configure(player)
+	# Fun build: skip costly dense grass/shrub streaming; terrain textures unchanged.
 	# The current island has only static world support colliders.
 	player.static_contact_cache_enabled=true
 	terrain.data.height_maps_changed.connect(player.invalidate_contact_cache)
 	terrain.data.control_maps_changed.connect(player.invalidate_contact_cache)
 	terrain.data.region_map_changed.connect(player.invalidate_contact_cache)
-	# Spawn shared-model NPCs on finite nearby terrain; no attack or damage.
+	# Randomized, separated births, outside immediate player view when possible.
+	var rng:=RandomNumberGenerator.new();rng.randomize()
+	var offset:=rng.randf_range(0.0,TAU)
 	for i in range(5):
-		var angle:float=TAU*float(i)/5.0
-		for attempt in range(8):
-			var a:float=angle+float(attempt)*.23
-			var p:Vector3=spawn+Vector3(cos(a),0,sin(a))*(34.0+float(i%2)*14.0+float(attempt)*3.0)
+		for attempt in range(48):
+			var angle:=offset+TAU*float(i)/5.0+rng.randf_range(-.45,.45)
+			var p:Vector3=spawn+Vector3(cos(angle),0,sin(angle))*rng.randf_range(65.0,145.0)
 			var h:float=terrain.data.get_height(p)
 			if not is_finite(h):continue
-			var hx:float=terrain.data.get_height(p+Vector3(2,0,0))
-			var hz:float=terrain.data.get_height(p+Vector3(0,0,2))
-			if not is_finite(hx) or not is_finite(hz) or absf(h-hx)>1.3 or absf(h-hz)>1.3:continue
-			p.y=h+.15
+			var safe:=true
+			for d:Vector3 in [Vector3(3,0,0),Vector3(-3,0,0),Vector3(0,0,3),Vector3(0,0,-3)]:
+				var nh:float=terrain.data.get_height(p+d)
+				if not is_finite(nh) or absf(nh-h)>1.6:safe=false;break
+			if not safe:continue
+			p.y=h+.06
+			for other:CharacterBody3D in trex_npcs:
+				if other.global_position.distance_to(p)<38.0:safe=false;break
+			if not safe or overlaps_root(p,4.0):continue
 			var npc:CharacterBody3D=CharacterBody3D.new()
-			npc.set_script(MOUSE);npc.terrain=terrain;npc.is_npc=true;npc.target=player
-			npc.spawn=p;add_child(npc);npc.global_position=p;trex_npcs.append(npc)
+			npc.set_script(MOUSE);npc.terrain=terrain;npc.is_npc=true;npc.target=player;npc.npc_slot=i
+			npc.spawn=p;npc.position=p;npc.rotation.y=rng.randf_range(0.0,TAU)
+			add_child(npc);trex_npcs.append(npc)
 			break
 	nature_wind=recorded_loop("wind",8,&"Nature")
 	nature_birds=recorded_loop("birds",18,&"Nature")
@@ -125,14 +135,16 @@ func _ready():
 	refresh_lod()
 	pbr_mode.terrain_material=terrain.material
 	pbr_mode.register_tree(self)
-	for mesh in vegetation.near_meshes+vegetation.far_meshes:pbr_mode.register_mesh(mesh)
+	if is_instance_valid(vegetation):
+		for mesh in vegetation.near_meshes+vegetation.far_meshes:pbr_mode.register_mesh(mesh)
 	for g:Dictionary in groups:
 		if g.has("base_source"):pbr_mode.register_mesh(g.base_source)
 	ui.pbr_changed.connect(set_pbr_enabled)
 	ui.occlusion_changed.connect(set_occlusion_enabled)
 	build_terrain_occluder()
-	gpu_watch.texture_mode=texture_root
-	gpu_watch.start(player)
+	if is_instance_valid(gpu_watch):
+		gpu_watch.texture_mode=texture_root
+		gpu_watch.start(player)
 	set_occlusion_enabled(occlusion_available)
 	print("PBR_AB_READY materials=",pbr_mode.materials.size())
 	print("GROUNDED_TREE_GROUPS ",grounded_tree_groups," relocated_rocks=",relocated_rocks)
@@ -238,7 +250,7 @@ func multi(mesh:Mesh,trans:Array)->MultiMeshInstance3D:
 		var tx:Transform3D=trans[i];mm.set_instance_transform(i,tx)
 		var aabb:AABB=tx*mesh.get_aabb();bounds=aabb if first else bounds.merge(aabb);first=false
 	mm.custom_aabb=bounds.grow(.1)
-	var n=MultiMeshInstance3D.new();n.multimesh=mm;n.cast_shadow=0;add_child(n);return n
+	var n=MultiMeshInstance3D.new();n.multimesh=mm;n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;add_child(n);return n
 func build_scatter()->bool:
 	var doc=GLTFDocument.new();var state=GLTFState.new();var err=doc.append_from_file("res://gameplay/assets/pine_seed_variants.glb",state)
 	if err!=OK:push_error("Tree GLB failed "+str(err));return false
@@ -277,6 +289,7 @@ func build_scatter()->bool:
 		var source:Mesh=variants["Pine_%d_LOD0"%variant]
 		expected_sizes[variant]=Vector2i(GROUNDING.root_surface(source)[Mesh.ARRAY_VERTEX].size(),GROUNDING.base_surface(source)[Mesh.ARRAY_VERTEX].size())
 	var tree_ground:Dictionary={};var base_ground:Dictionary={}
+	var record_index:=0
 	# World geometry is immutable; stable IDs/seed permit later delta persistence.
 	for a in data.trees:
 		var sizes:Vector2i=expected_sizes[int(a[3])]
@@ -294,8 +307,10 @@ func build_scatter()->bool:
 			push_error("Invalid collar vertex count")
 			return false
 		var base_row:=ground_file.get_buffer(4*base_count).to_float32_array()
+		record_index+=1
+		if record_index%TREE_KEEP_EVERY!=0:continue
 		var key:=Vector3i(floori(pos.x/64),floori(pos.z/64),int(a[3]));var scale_factor:float=a[4]
-		var basis:=Basis(Vector3.UP,a[5]).scaled(Vector3.ONE*scale_factor);var tx:=Transform3D(basis,pos)
+		var local_basis:=Basis(Vector3.UP,a[5]).scaled(Vector3.ONE*scale_factor);var tx:=Transform3D(local_basis,pos)
 		var radius:float=GROUNDING.footprint(variants["Pine_%d_LOD0"%key.z])*scale_factor
 		tree_footprints.append(Vector3(pos.x,radius,pos.z))
 		if not tree_groups.has(key):tree_groups[key]=[];tree_ground[key]=[];base_ground[key]=[]
@@ -327,7 +342,7 @@ func build_scatter()->bool:
 			var h:float=terrain.data.get_height(pos+Vector3(cos(angle),0,sin(angle))*rock_radius*.65)
 			if is_finite(h):lowest=minf(lowest,h)
 		pos.y=lerpf(pos.y,lowest,.65)-mesh.get_aabb().position.y*scale_factor-scale_factor*.32
-		var key:=Vector3i(floori(pos.x/64),floori(pos.z/64),int(a[3]));var basis:=Basis(Vector3.UP,a[5]).scaled(Vector3.ONE*scale_factor);var tx:=Transform3D(basis,pos)
+		var key:=Vector3i(floori(pos.x/64),floori(pos.z/64),int(a[3]));var local_basis:=Basis(Vector3.UP,a[5]).scaled(Vector3.ONE*scale_factor);var tx:=Transform3D(local_basis,pos)
 		if not rock_groups.has(key):rock_groups[key]=[]
 		rock_groups[key].append(tx);rock_count+=1
 		rock_colliders.append(ROCK_GEOMETRY.add_instance(self,rock_shapes[int(a[3])],tx))
@@ -336,8 +351,8 @@ func build_scatter()->bool:
 		var center:=Vector3(key.x*64+32,0,key.y*64+32)
 		var near=multi(fitted_variants["Pine_%d_LOD0"%key.z],tree_groups[key]);var far=multi(fitted_variants["Pine_%d_LOD1"%key.z],tree_groups[key])
 		var roots:=MeshInstance3D.new();roots.mesh=GROUNDING.fit_roots(variants["Pine_%d_LOD0"%key.z],tree_groups[key],tree_ground[key],center)
-		assert(roots.mesh!=null);roots.cast_shadow=0;add_child(roots);roots.position=center;grounded_tree_groups+=1
-		var base:=MeshInstance3D.new();base.cast_shadow=0;add_child(base);base.position=center;base.visible=false
+		assert(roots.mesh!=null);roots.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;add_child(roots);roots.position=center;grounded_tree_groups+=1
+		var base:=MeshInstance3D.new();base.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;add_child(base);base.position=center;base.visible=false
 		base.mesh=GROUNDING.fit_base(variants["Pine_%d_LOD0"%key.z],tree_groups[key],base_ground[key],center)
 		var batch_key:=TREES.key(center,key.z)
 		var group:Dictionary={"center":center,"near":near,"far":far,"batch":batch_key,"roots":roots,"base":base,"bounds":TREES.trunk_bounds(tree_groups[key]),"transforms":tree_groups[key],"tier":-1}

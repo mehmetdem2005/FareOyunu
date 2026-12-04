@@ -47,14 +47,14 @@ static func prepare()->bool:
 	return true
 static func instantiate_visual(parent:Node3D)->AnimationPlayer:
 	var pivot:=Node3D.new()
-	parent.add_child(pivot)
+	pivot.name="TrexVisual";parent.add_child(pivot)
 	var imported:=shared_scene.instantiate() as Node3D
 	pivot.add_child(imported)
-	var factor:float=12.0/maxf(bounds.size.x,bounds.size.z)
+	var factor:float=20.0/maxf(bounds.size.x,bounds.size.z)
 	imported.position=-Vector3(bounds.get_center().x,bounds.position.y,bounds.get_center().z)*factor
 	imported.scale*=factor
 	# Forward orientation can be calibrated from the source after visual test.
-	if bounds.size.x>bounds.size.z:pivot.rotation.y=PI*.5
+	pivot.rotation.y=PI # GLB head points +Z; character movement faces -Z.
 	var anim:=imported.find_children("*","AnimationPlayer",true,false)[0] as AnimationPlayer
 	for key:String in clips:
 		var clip:Animation=anim.get_animation(clips[key])
