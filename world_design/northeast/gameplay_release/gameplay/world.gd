@@ -77,7 +77,10 @@ func _ready():
 	camera=Camera3D.new();camera.fov=62;camera.near=.055;camera.far=VISIBILITY.TERRAIN_FAR;add_child(camera);camera.make_current();player.cam=camera;terrain.set_camera(camera);terrain.set_clipmap_target(player);terrain.set_collision_target(player);terrain.cull_margin=4.0
 	var spawn=Vector3(650,0,810);spawn.y=terrain.data.get_height(spawn)+.15;player.global_position=spawn;player.spawn=spawn
 	camera.global_position=spawn+Vector3(0,.75,1.35);camera.look_at(spawn+Vector3.UP*.34)
-	build_scatter()
+	if not build_scatter():
+		get_tree().paused=true
+		hud.text="Dünya verisi okunamadı: tree_ground.bin / scatter"
+		return
 	vegetation=VEGETATION.new();add_child(vegetation);vegetation.configure(player)
 	# The current island has only static world support colliders.
 	player.static_contact_cache_enabled=true
@@ -159,8 +162,6 @@ func refresh_lod():
 		if g.has("batch"):
 			var tier:int=VISIBILITY.tier(dist,g.tier,tree_near,tree_far,VISIBILITY.TERRAIN_FAR)
 			g.roots.visible=dist<TREES.ROOT_RANGE
-			if tier==0 and g.base.mesh==null:g.base.mesh=GROUNDING.fit_base(g.base_source,g.transforms,g.base_rows,g.center)
-			elif dist>TREES.ROOT_RANGE+8.0 and g.base.mesh!=null:g.base.mesh=null
 			if tier==g.tier:continue
 			g.near.visible=tier==0;g.far.visible=tier==1;g.base.visible=tier==0
 			g.tier=tier;dirty[g.batch]=true
@@ -175,12 +176,12 @@ func multi(mesh:Mesh,trans:Array)->MultiMeshInstance3D:
 		var aabb:AABB=tx*mesh.get_aabb();bounds=aabb if first else bounds.merge(aabb);first=false
 	mm.custom_aabb=bounds.grow(.1)
 	var n=MultiMeshInstance3D.new();n.multimesh=mm;n.cast_shadow=0;add_child(n);return n
-func build_scatter():
+func build_scatter()->bool:
 	var doc=GLTFDocument.new();var state=GLTFState.new();var err=doc.append_from_file("res://gameplay/assets/pine_seed_variants.glb",state)
-	if err!=OK:push_error("Tree GLB failed "+str(err));return
+	if err!=OK:push_error("Tree GLB failed "+str(err));return false
 	var tree_scene=doc.generate_scene(state);var variants={}
 	for node in tree_scene.find_children("*","MeshInstance3D",true,false):variants[str(node.name)]=node.mesh
-	if variants.size()!=32:push_error("Tree variants expected 32 got "+str(variants.keys()));tree_scene.free();return
+	if variants.size()!=32:push_error("Tree variants expected 32 got "+str(variants.keys()));tree_scene.free();return false
 	tree_scene.free()
 	var fitted_variants:Dictionary={}
 	for k in variants:fitted_variants[k]=GROUNDING.tree_mesh(variants[k],str(k).ends_with("LOD0"))
@@ -205,15 +206,31 @@ func build_scatter():
 	tree_site_count=unique_seeds.size();tree_variant_count=unique_variants.size()
 	assert(tree_site_count==400 and tree_variant_count==16)
 	var ground_file:=FileAccess.open("res://gameplay/assets/tree_ground.bin",FileAccess.READ)
-	assert(ground_file!=null and ground_file.get_32()==data.trees.size())
+	if ground_file==null or ground_file.get_length()<4 or ground_file.get_32()!=data.trees.size():
+		push_error("Invalid tree ground header")
+		return false
+	var expected_sizes:Dictionary={}
+	for variant in range(16):
+		var source:Mesh=variants["Pine_%d_LOD0"%variant]
+		expected_sizes[variant]=Vector2i(GROUNDING.root_surface(source)[Mesh.ARRAY_VERTEX].size(),GROUNDING.base_surface(source)[Mesh.ARRAY_VERTEX].size())
 	var tree_ground:Dictionary={};var base_ground:Dictionary={}
 	# World geometry is immutable; stable IDs/seed permit later delta persistence.
 	for a in data.trees:
+		var sizes:Vector2i=expected_sizes[int(a[3])]
+		if ground_file.get_length()-ground_file.get_position()<12+4*(sizes.x+sizes.y):
+			push_error("Truncated tree ground record")
+			return false
 		var pos:=Vector3(a[0],ground_file.get_float(),a[2])
-		var count:int=ground_file.get_32();var row:=PackedFloat32Array();row.resize(count)
-		for j in range(count):row[j]=ground_file.get_float()
-		var base_count:int=ground_file.get_32();var base_row:=PackedFloat32Array();base_row.resize(base_count)
-		for j in range(base_count):base_row[j]=ground_file.get_float()
+		var count:int=ground_file.get_32()
+		if count!=sizes.x:
+			push_error("Invalid root vertex count")
+			return false
+		var row:=ground_file.get_buffer(4*count).to_float32_array()
+		var base_count:int=ground_file.get_32()
+		if base_count!=sizes.y:
+			push_error("Invalid collar vertex count")
+			return false
+		var base_row:=ground_file.get_buffer(4*base_count).to_float32_array()
 		var key:=Vector3i(floori(pos.x/64),floori(pos.z/64),int(a[3]));var scale_factor:float=a[4]
 		var basis:=Basis(Vector3.UP,a[5]).scaled(Vector3.ONE*scale_factor);var tx:=Transform3D(basis,pos)
 		var radius:float=GROUNDING.footprint(variants["Pine_%d_LOD0"%key.z])*scale_factor
@@ -221,7 +238,10 @@ func build_scatter():
 		if not tree_groups.has(key):tree_groups[key]=[];tree_ground[key]=[];base_ground[key]=[]
 		tree_groups[key].append(tx);tree_ground[key].append(row);base_ground[key].append(base_row);tree_count+=1
 		add_trunk_collider(pos+Vector3.UP*scale_factor*1.17,scale_factor*.22,scale_factor*2.7)
-	assert(ground_file.get_position()==ground_file.get_length());ground_file.close()
+	if ground_file.get_position()!=ground_file.get_length():
+		push_error("Trailing tree ground data")
+		return false
+	ground_file.close()
 	for a in data.rocks:
 		var pos:=Vector3(a[0],0,a[2]);var scale_factor:float=a[4];var mesh:Mesh=rocks[int(a[3])]
 		var rock_radius:float=maxf(mesh.get_aabb().size.x,mesh.get_aabb().size.z)*.5*scale_factor
@@ -255,8 +275,9 @@ func build_scatter():
 		var roots:=MeshInstance3D.new();roots.mesh=GROUNDING.fit_roots(variants["Pine_%d_LOD0"%key.z],tree_groups[key],tree_ground[key],center)
 		assert(roots.mesh!=null);roots.cast_shadow=0;add_child(roots);roots.position=center;grounded_tree_groups+=1
 		var base:=MeshInstance3D.new();base.cast_shadow=0;add_child(base);base.position=center;base.visible=false
+		base.mesh=GROUNDING.fit_base(variants["Pine_%d_LOD0"%key.z],tree_groups[key],base_ground[key],center)
 		var batch_key:=TREES.key(center,key.z)
-		var group:Dictionary={"center":center,"near":near,"far":far,"batch":batch_key,"roots":roots,"base":base,"base_source":variants["Pine_%d_LOD0"%key.z],"base_rows":base_ground[key],"bounds":TREES.trunk_bounds(tree_groups[key]),"transforms":tree_groups[key],"tier":-1}
+		var group:Dictionary={"center":center,"near":near,"far":far,"batch":batch_key,"roots":roots,"base":base,"bounds":TREES.trunk_bounds(tree_groups[key]),"transforms":tree_groups[key],"tier":-1}
 		groups.append(group);distant_tree_groups+=1
 		if not distant_batches.has(batch_key):distant_batches[batch_key]={"groups":[],"all":[]}
 		distant_batches[batch_key].groups.append(group);distant_batches[batch_key].all.append_array(tree_groups[key])
@@ -267,6 +288,7 @@ func build_scatter():
 	print("TREE_BATCHES_PASS sites=",tree_site_count," variants=",tree_variant_count," source_groups=",distant_tree_groups," far_batches=",distant_batches.size())
 	for key in rock_groups:
 		var n=multi(rocks[key.z],rock_groups[key]);groups.append({"center":Vector3(key.x*64+32,0,key.y*64+32),"near":n,"bounds":n.multimesh.custom_aabb})
+	return true
 func overlaps_root(pos:Vector3,radius:float)->bool:
 	for f in tree_footprints:
 		if Vector2(pos.x-f.x,pos.z-f.z).length_squared()<pow(f.y+radius+.3,2):return true

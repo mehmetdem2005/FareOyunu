@@ -24,6 +24,7 @@ func start(player:Node3D):
 	if f==null:
 		push_warning("GPU_WATCH could not open log")
 		return
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),true)
 	f.store_line(JSON.stringify({"event":"start","version":Engine.get_version_info(),"adapter":RenderingServer.get_video_adapter_name(),"renderer":RenderingServer.get_current_rendering_method(),"time":Time.get_datetime_string_from_system(),"texture_mode":texture_mode,"refresh_hz":safe_refresh_rate(),"vsync_mode":DisplayServer.window_get_vsync_mode(),"fps_cap":Engine.max_fps,"physics_hz":Engine.physics_ticks_per_second,"android_frame_pacing":ProjectSettings.get_setting("display/window/frame_pacing/android/enable_frame_pacing"),"swappy_mode":ProjectSettings.get_setting("display/window/frame_pacing/android/swappy_mode")}))
 	f.flush()
 	running=true
@@ -43,6 +44,10 @@ func sample(event:String):
 	var p:Vector3=actor.global_position
 	var v:Vector3=actor.get("velocity") if actor is CharacterBody3D else Vector3.ZERO
 	var row:Dictionary={"event":event,"pbr_enabled":pbr_enabled,"occlusion_enabled":occlusion_enabled,"ms":Time.get_ticks_msec(),"pos":[p.x,p.y,p.z],"velocity":[v.x,v.y,v.z],"fps":Engine.get_frames_per_second(),"fps_cap":Engine.max_fps,"vsync_mode":DisplayServer.window_get_vsync_mode(),"refresh_hz":safe_refresh_rate(),"physics_ms":Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.0,"process_ms":Performance.get_monitor(Performance.TIME_PROCESS)*1000.0,"texture_mode":texture_mode,"frames":frames,"peak_frame_ms":peak_ms,"video_bytes":int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)),"texture_bytes":int(Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED)),"buffer_bytes":int(Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED)),"primitives":int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),"draw_calls":int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),"objects":int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),"static_bytes":int(Performance.get_monitor(Performance.MEMORY_STATIC))}
+	var viewport_rid:=get_viewport().get_viewport_rid()
+	var gpu_ms:=RenderingServer.viewport_get_measured_render_time_gpu(viewport_rid)
+	row["viewport_gpu_ms"]=gpu_ms if gpu_ms>0.0 else null
+	row["viewport_render_cpu_ms"]=RenderingServer.viewport_get_measured_render_time_cpu(viewport_rid)
 	var f:=FileAccess.open(LOG_PATH,FileAccess.READ_WRITE)
 	if f!=null:
 		f.seek_end();f.store_line(JSON.stringify(row));f.flush()

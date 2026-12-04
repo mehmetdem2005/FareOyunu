@@ -130,11 +130,14 @@ jobs:
           import pathlib,os
           old=(pathlib.Path(os.environ['RUNNER_TEMP'])/'old_world.gd').read_text()
           new=pathlib.Path('gameplay/world.gd').read_text()
-          start='func refresh_lod():'
+          start='func overlaps_root('
           assert old[old.index(start):].replace('var prefix="res://northeast/paint/runtime/"+names[seed]','var prefix=texture_root+names[seed]')==new[new.index(start):]
+          lod=new.split('func refresh_lod():',1)[1].split('func multi(',1)[0]
+          assert 'fit_base(' not in lod and 'base.mesh=null' not in lod
+          assert 'assert(ground_file.get_32' not in new and 'assert(ground_file!=null' not in new
           assert 'quality_parts' not in new and 'static_tree_cells' not in new
           assert 'ui.pbr_changed.connect(set_pbr_enabled)' in new
-          print('TREE_ROLLBACK_SOURCE_PASS exact V5.6 LOD, scatter and collision code')
+          print('TREE_ROLLBACK_SOURCE_PASS V5.6 batching and collision helpers, load-time collar geometry')
           PY
       - name: Test PBR A/B toggle and touch ownership
         run: |
