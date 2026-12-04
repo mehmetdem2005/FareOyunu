@@ -123,6 +123,8 @@ func _process(dt:float):
 				if evicted==2:
 					evacuation_pending=true
 					break
+	var build_start:=Time.get_ticks_usec()
 	for i in range(mini(MAX_BUILD_PER_FRAME,queue.size())):
 		var key:Vector2i=queue.pop_front()
 		if distance_cell(key)<=LOAD_RADIUS:build_cell(key)
+		if Time.get_ticks_usec()-build_start>=750:break

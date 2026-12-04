@@ -2,6 +2,13 @@ extends Node
 ## Low-frequency CPU-side counters. No GPU readback, fence, screenshot or forced sync.
 const LOG_PATH="user://vulkan_watch.jsonl"
 const PERIOD:float=5.0
+# Android frame budget controller. Keep the HUD at native resolution.
+const MIN_SCALE:=0.65
+var native_scale:=1.0
+var previous_tick:int=0
+var window_us:int=0
+var window_frames:int=0
+var fast_windows:int=0
 var texture_mode:String="raw"
 var actor:Node3D
 var elapsed:float=0.0
@@ -20,6 +27,7 @@ func set_pbr_mode(value:bool):
 	if running:sample("pbr_switch")
 func start(player:Node3D):
 	actor=player
+	native_scale=get_viewport().scaling_3d_scale
 	var f:=FileAccess.open(LOG_PATH,FileAccess.WRITE)
 	if f==null:
 		push_warning("GPU_WATCH could not open log")
@@ -32,10 +40,39 @@ func start(player:Node3D):
 	sample("ready")
 func _process(dt:float):
 	if not running:return
+	if OS.get_name()=="Android":update_render_scale()
 	elapsed+=dt;frames+=1;peak_ms=maxf(peak_ms,dt*1000.0)
 	if elapsed>=PERIOD:
 		sample("interval")
 		elapsed=0.0;frames=0;peak_ms=0.0
+func update_render_scale():
+	var now:=Time.get_ticks_usec()
+	var interval:=now-previous_tick
+	previous_tick=now
+	if interval<=0 or interval>250000:
+		window_us=0
+		window_frames=0
+		fast_windows=0
+		return
+	window_us+=interval
+	window_frames+=1
+	if window_us<1000000:return
+	var mean_ms:=float(window_us)/window_frames/1000.0
+	window_us=0
+	window_frames=0
+	var viewport:=get_viewport()
+	var scale_now:=viewport.scaling_3d_scale
+	var gpu_ms:=RenderingServer.viewport_get_measured_render_time_gpu(viewport.get_viewport_rid())
+	if mean_ms>19.5 and (gpu_ms<=0.0 or gpu_ms>=15.0):
+		viewport.scaling_3d_scale=maxf(native_scale*MIN_SCALE,scale_now-native_scale*.05)
+		fast_windows=0
+	elif mean_ms<17.5 and gpu_ms>0.0 and gpu_ms<13.0:
+		fast_windows+=1
+		if fast_windows>=6:
+			viewport.scaling_3d_scale=minf(native_scale,scale_now+native_scale*.05)
+			fast_windows=0
+	else:
+		fast_windows=0
 func _notification(what:int):
 	if running and (what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_APPLICATION_FOCUS_OUT):
 		sample("focus_loss")
@@ -46,6 +83,7 @@ func sample(event:String):
 	var row:Dictionary={"event":event,"pbr_enabled":pbr_enabled,"occlusion_enabled":occlusion_enabled,"ms":Time.get_ticks_msec(),"pos":[p.x,p.y,p.z],"velocity":[v.x,v.y,v.z],"fps":Engine.get_frames_per_second(),"fps_cap":Engine.max_fps,"vsync_mode":DisplayServer.window_get_vsync_mode(),"refresh_hz":safe_refresh_rate(),"physics_ms":Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.0,"process_ms":Performance.get_monitor(Performance.TIME_PROCESS)*1000.0,"texture_mode":texture_mode,"frames":frames,"peak_frame_ms":peak_ms,"video_bytes":int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)),"texture_bytes":int(Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED)),"buffer_bytes":int(Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED)),"primitives":int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),"draw_calls":int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),"objects":int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),"static_bytes":int(Performance.get_monitor(Performance.MEMORY_STATIC))}
 	var viewport_rid:=get_viewport().get_viewport_rid()
 	var gpu_ms:=RenderingServer.viewport_get_measured_render_time_gpu(viewport_rid)
+	row["render_scale"]=get_viewport().scaling_3d_scale
 	row["viewport_gpu_ms"]=gpu_ms if gpu_ms>0.0 else null
 	row["viewport_render_cpu_ms"]=RenderingServer.viewport_get_measured_render_time_cpu(viewport_rid)
 	var f:=FileAccess.open(LOG_PATH,FileAccess.READ_WRITE)
