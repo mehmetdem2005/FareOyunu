@@ -1,5 +1,7 @@
 extends Node3D
-const MOUSE=preload("res://gameplay/mouse.gd")
+const MOUSE=preload("res://gameplay/trex/actor.gd")
+const TREX_ASSET=preload("res://gameplay/trex/model.gd")
+var trex_npcs:Array[CharacterBody3D]=[]
 const TOUCH=preload("res://gameplay/touch.gd")
 const TARGET=preload("res://gameplay/target.gd")
 const ROCK_SHADER=preload("res://gameplay/rock.gdshader")
@@ -56,6 +58,8 @@ var nature_birds:AudioStreamPlayer
 var music:AudioStreamPlayer
 const RECORDED="res://gameplay/audio/recorded/"
 func _ready():
+	if not TREX_ASSET.prepare():
+		var missing:=Label.new();missing.text="T-Rex GLB veya run/idle/roar animasyonu eksik. Orijinal modeli kur.";add_child(missing);return
 	gpu_watch=GPU_WATCH.new();add_child(gpu_watch);gpu_watch.world_ref=self
 	for bus in [&"Nature",&"Foley",&"Music"]:
 		if AudioServer.get_bus_index(bus)<0:
@@ -86,9 +90,9 @@ func _ready():
 	var canvas=CanvasLayer.new();add_child(canvas);var ui=Control.new();ui.set_script(TOUCH);canvas.add_child(ui);ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud=Label.new();canvas.add_child(hud);hud.position=Vector2(15,8);hud.add_theme_font_size_override("font_size",18);hud.add_theme_color_override("font_color",Color.WHITE);hud.add_theme_color_override("font_shadow_color",Color.BLACK)
 	player=CharacterBody3D.new();player.set_script(MOUSE);player.terrain=terrain;player.touch=ui;add_child(player)
-	camera=Camera3D.new();camera.fov=62;camera.near=.055;camera.far=VISIBILITY.TERRAIN_FAR;add_child(camera);camera.make_current();player.cam=camera;terrain.set_camera(camera);terrain.set_clipmap_target(player);terrain.set_collision_target(player);terrain.cull_margin=4.0
+	camera=Camera3D.new();camera.fov=62;camera.near=.3;camera.far=VISIBILITY.TERRAIN_FAR;add_child(camera);camera.make_current();player.cam=camera;terrain.set_camera(camera);terrain.set_clipmap_target(player);terrain.set_collision_target(player);terrain.cull_margin=4.0
 	var spawn=Vector3(650,0,810);spawn.y=terrain.data.get_height(spawn)+.15;player.global_position=spawn;player.spawn=spawn
-	camera.global_position=spawn+Vector3(0,.75,1.35);camera.look_at(spawn+Vector3.UP*.34)
+	camera.global_position=spawn+Vector3(0,8,16);camera.look_at(spawn+Vector3.UP*3.5)
 	if not build_scatter():
 		get_tree().paused=true
 		hud.text="Dünya verisi okunamadı: tree_ground.bin / scatter"
@@ -99,10 +103,22 @@ func _ready():
 	terrain.data.height_maps_changed.connect(player.invalidate_contact_cache)
 	terrain.data.control_maps_changed.connect(player.invalidate_contact_cache)
 	terrain.data.region_map_changed.connect(player.invalidate_contact_cache)
-	for i in range(3):
-		var p=spawn+Vector3(2+i*2,0,-3-i*2);p.y=terrain.data.get_height(p)+.13
-		var bug=Node3D.new();bug.set_script(TARGET);bug.add_to_group("bite_target");add_child(bug);bug.position=p
-		var m=MeshInstance3D.new();var s=SphereMesh.new();s.radius=.19;s.height=.25;m.mesh=s;m.scale=Vector3(.7,.65,1.2);var mat=StandardMaterial3D.new();mat.albedo_color=Color(.12,.07,.04);mat.roughness=.9;m.material_override=mat;m.cast_shadow=0;bug.add_child(m)
+	# Spawn shared-model NPCs on finite nearby terrain; no attack or damage.
+	for i in range(5):
+		var angle:float=TAU*float(i)/5.0
+		for attempt in range(8):
+			var a:float=angle+float(attempt)*.23
+			var p:=spawn+Vector3(cos(a),0,sin(a))*(34.0+float(i%2)*14.0+float(attempt)*3.0)
+			var h:float=terrain.data.get_height(p)
+			if not is_finite(h):continue
+			var hx:float=terrain.data.get_height(p+Vector3(2,0,0))
+			var hz:float=terrain.data.get_height(p+Vector3(0,0,2))
+			if not is_finite(hx) or not is_finite(hz) or absf(h-hx)>1.3 or absf(h-hz)>1.3:continue
+			p.y=h+.15
+			var npc:CharacterBody3D=CharacterBody3D.new()
+			npc.set_script(MOUSE);npc.terrain=terrain;npc.is_npc=true;npc.target=player
+			npc.spawn=p;add_child(npc);npc.global_position=p;trex_npcs.append(npc)
+			break
 	nature_wind=recorded_loop("wind",8,&"Nature")
 	nature_birds=recorded_loop("birds",18,&"Nature")
 	music=recorded_loop("ambient_music",-10,&"Music")
@@ -166,7 +182,7 @@ func _process(dt):
 	if timer>.25:
 		timer=0
 		if not last_lod_pos.is_finite() or Vector2(player.global_position.x-last_lod_pos.x,player.global_position.z-last_lod_pos.z).length_squared()>=lod_skip_distance*lod_skip_distance:refresh_lod()
-		hud.text="FPS %d | Can %d | Isirma %d | %s"%[Engine.get_frames_per_second(),player.health,player.hits,gpu_watch.status_text if is_instance_valid(gpu_watch) else ""]
+		hud.text="FPS %d | T-Rex NPC %d | %s"%[Engine.get_frames_per_second(),trex_npcs.size(),gpu_watch.status_text if is_instance_valid(gpu_watch) else ""]
 func refresh_lod():
 	if not is_instance_valid(player):return
 	var started:=Time.get_ticks_usec()

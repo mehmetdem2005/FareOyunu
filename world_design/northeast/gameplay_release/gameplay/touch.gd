@@ -104,7 +104,7 @@ func _draw():
 	draw_circle(c,r,Color(0,0,0,.24));draw_arc(c,r,0,TAU,48,Color(1,1,1,.4),2)
 	draw_circle(c+stick*r,r*.37,Color(1,1,1,.42))
 	var f=ThemeDB.fallback_font
-	var names=["ISIR","ZIPLA","KOS: ACIK" if sprint else "KOS","KAMERA","PBR ACIK" if pbr_enabled else "PBR KAPALI","OCC ACIK" if occlusion_enabled else "OCC KAPALI"]
+	var names=["KUKRE","DUR","KOS: ACIK" if sprint else "KOS","KAMERA","PBR ACIK" if pbr_enabled else "PBR KAPALI","OCC ACIK" if occlusion_enabled else "OCC KAPALI"]
 	for i in range(6):
 		var p:Vector2=button_center(i)
 		draw_circle(p,r*.50,Color(0,0,0,.35));draw_string(f,p+Vector2(-r*.36,5),names[i],HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color.WHITE)

@@ -1,0 +1,44 @@
+name: T-Rex experimental asset and controller
+on:
+  push:
+    branches: [exp/trex-world]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.8-rc1
+          export-templates: false
+          name: godot
+      - name: Acquire selected licensed model
+        run: |
+          set -euxo pipefail
+          cd world_design/northeast/gameplay_release
+          python3 gameplay/trex/acquire.py
+      - name: Real engine model and controller smoke
+        run: |
+          set -euxo pipefail
+          p="$RUNNER_TEMP/trex"
+          mkdir -p "$p/addons" "$p/.godot" "$p/gameplay"
+          cp -a P18_verified/addons/terrain_3d "$p/addons/"
+          cp -a world_design/northeast/gameplay_release/gameplay/trex "$p/gameplay/"
+          printf 'config_version=5\n[application]\nconfig/name="TrexFixture"\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n' > "$p/project.godot"
+          printf 'res://addons/terrain_3d/terrain.gdextension\n' > "$p/.godot/extension_list.cfg"
+          timeout 90s godot --headless --path "$p" --script res://gameplay/trex/smoke.gd 2>&1 | tee "$RUNNER_TEMP/trex.log"
+          grep -F TREX_ASSET_ROAR_SMOKE_PASS "$RUNNER_TEMP/trex.log"
+          if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:' "$RUNNER_TEMP/trex.log"; then exit 1; fi
+      - name: Prepare experimental overlay
+        run: |
+          mkdir -p overlay/gameplay
+          cp -a world_design/northeast/gameplay_release/gameplay/trex overlay/gameplay/
+          cp world_design/northeast/gameplay_release/gameplay/{world,touch}.gd overlay/gameplay/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Fare-Trex-experiment-overlay
+          path: overlay
