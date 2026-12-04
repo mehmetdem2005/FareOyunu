@@ -1,0 +1,28 @@
+{
+  "source_zip_sha256": "7bdc005ab4b6697398324d848628a33b7b02f393ae4b84a419080d4fd6bc58e5",
+  "game_asset_entries": 2484,
+  "asset_bytes_identical": true,
+  "source_raw_textures": 56,
+  "source_collision_cache": 9,
+  "source_terrain_res": 65,
+  "source_gameplay_bin": 1884,
+  "terrain_extension_sha256": "e76421115f6d926446ecdd7d0b7fc203dcf72892cb63b4be8f1ec02e49b0ef7e",
+  "native_differences": [
+    "lib/arm64-v8a/libc++_shared.so",
+    "lib/arm64-v8a/libgodot_android.so"
+  ],
+  "api29_signatures_pass": true,
+  "zip_alignment_pass": true,
+  "device_tested": false,
+  "fps_measured": false,
+  "variants": {
+    "official": {
+      "bytes": 426863693,
+      "sha256": "24fd4c9936f874a8e27dd20bc65de9bda75053a9c92e7e47daf8a618276311af"
+    },
+    "patched": {
+      "bytes": 431231614,
+      "sha256": "e74d204f279e7b0d294c562eb88d4865df74f4fee9e8eb75a33fdd19eeca7d1d"
+    }
+  }
+}
