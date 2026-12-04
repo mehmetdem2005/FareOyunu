@@ -41,6 +41,7 @@ var tree_count:int=0
 var rock_count:int=0
 var hud:Label
 var timer:float=0
+var lod_skip_distance:=1.0
 var last_lod_pos:=Vector3(INF,INF,INF)
 var terrain_scene:Node3D
 var nature_wind:AudioStreamPlayer
@@ -151,23 +152,33 @@ func _process(dt):
 		nature_birds.volume_db=lerpf(nature_birds.volume_db,lerpf(18.0,6.0,exposed),1.0-exp(-dt*1.0))
 	if timer>.25:
 		timer=0
-		if not last_lod_pos.is_finite() or Vector2(player.global_position.x-last_lod_pos.x,player.global_position.z-last_lod_pos.z).length_squared()>=1.0:refresh_lod()
+		if not last_lod_pos.is_finite() or Vector2(player.global_position.x-last_lod_pos.x,player.global_position.z-last_lod_pos.z).length_squared()>=lod_skip_distance*lod_skip_distance:refresh_lod()
 		hud.text="FPS %d | Can %d | Isirma %d"%[Engine.get_frames_per_second(),player.health,player.hits]
 func refresh_lod():
 	if not is_instance_valid(player):return
 	last_lod_pos=player.global_position
+	lod_skip_distance=INF
 	var dirty:Dictionary={}
 	for g:Dictionary in groups:
 		var dist:float=VISIBILITY.range_to_box(player.global_position,g.bounds)
 		if g.has("batch"):
 			var tier:int=VISIBILITY.tier(dist,g.tier,tree_near,tree_far,VISIBILITY.TERRAIN_FAR)
+			var margin:=absf(dist-TREES.ROOT_RANGE)
+			var hysteresis:float=VISIBILITY.HYSTERESIS
+			# Distance to an AABB changes by at most the player's displacement.
+			for boundary:float in [tree_near,tree_far,VISIBILITY.TERRAIN_FAR]:
+				var gap:=absf(dist-boundary)
+				margin=minf(margin,minf(gap,absf(gap-hysteresis)))
+			lod_skip_distance=minf(lod_skip_distance,margin)
 			g.roots.visible=dist<TREES.ROOT_RANGE
 			if tier==g.tier:continue
 			g.near.visible=tier==0;g.far.visible=tier==1;g.base.visible=tier==0
 			if tier==2 or g.tier==2:dirty[g.batch]=true
 			g.tier=tier
 		else:
+			lod_skip_distance=minf(lod_skip_distance,absf(dist-rock_far))
 			g.near.visible=dist<rock_far
+	lod_skip_distance=maxf(1.0,lod_skip_distance)
 	for k in dirty:TREES.apply_batch(distant_batches[k])
 func multi(mesh:Mesh,trans:Array)->MultiMeshInstance3D:
 	var mm=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.mesh=mesh;mm.instance_count=trans.size()

@@ -43,10 +43,20 @@ static func safe_height(minima:PackedFloat32Array,x:int,z:int)->float:
 		for xx in range(x-PAD,x+PAD+1):low=minf(low,minima[zz*GRID+xx])
 	return low-CLEARANCE
 static func build(minima:PackedFloat32Array)->ArrayOccluder3D:
+	if minima.size()!=GRID*GRID:return null
+	var horizontal:=PackedFloat32Array()
+	horizontal.resize(GRID*GRID)
+	for z in range(GRID):
+		for x in range(PAD,GRID-PAD):
+			var low:=INF
+			for xx in range(x-PAD,x+PAD+1):low=minf(low,minima[z*GRID+xx])
+			horizontal[z*GRID+x]=low
 	var v:=PackedVector3Array();var ix:=PackedInt32Array()
 	for z in range(PAD,GRID-PAD):
 		for x in range(PAD,GRID-PAD):
-			var h:float=safe_height(minima,x,z)
+			var h:=INF
+			for zz in range(z-PAD,z+PAD+1):h=minf(h,horizontal[zz*GRID+x])
+			h-=CLEARANCE
 			if not is_finite(h) or h<MIN_ELEVATION:continue
 			var b:int=v.size();var p:=Vector3(x*BLOCK,h,z*BLOCK)
 			v.append_array(PackedVector3Array([p,p+Vector3(BLOCK,0,0),p+Vector3(0,0,BLOCK),p+Vector3(BLOCK,0,BLOCK)]))

@@ -11,6 +11,13 @@ const SHRUB_NEAR:float=20.0
 const SHRUB_FAR:float=104.0
 const MAX_BUILD_PER_FRAME:int=2
 var actor:Node3D
+const BAKE_DIR="res://gameplay/assets/vegetation/cell_buffers/"
+var bake_signature:String=""
+var use_bake:bool=false
+var task_id:int=-1
+var preparing_key:=Vector2i.ZERO
+var prepared:Dictionary={}
+var variant_bounds:Array[AABB]=[]
 var records:PackedByteArray
 var index:Dictionary={}
 var loaded:Dictionary={}
@@ -47,6 +54,14 @@ func configure(player:Node3D):
 		for j in range(a.get_surface_count()):a.surface_set_material(j,materials[mid])
 		for j in range(b.get_surface_count()):b.surface_set_material(j,materials[fid])
 		near_meshes.append(a);far_meshes.append(b)
+		variant_bounds.append(a.get_aabb().merge(b.get_aabb()))
+	var signature:=HashingContext.new()
+	signature.start(HashingContext.HASH_SHA256)
+	signature.update(records)
+	signature.update(var_to_bytes(variant_bounds))
+	signature.update(JSON.stringify(meta).to_utf8_buffer())
+	bake_signature=signature.finish().hex_encode()
+	use_bake=FileAccess.file_exists(BAKE_DIR+"v1_"+bake_signature+".ok")
 	plan()
 	# Immediate spawn neighborhood is ready before gameplay; remaining cells budgeted.
 	for i in range(mini(9,queue.size())):build_cell(queue.pop_front())
@@ -66,22 +81,50 @@ func plan():
 	queue.sort_custom(func(a:Vector2i,b:Vector2i)->bool:return distance_cell(a)<distance_cell(b))
 func build_cell(key:Vector2i):
 	if loaded.has(key) or not index.has(key):return
-	var span:Array=index[key];var trans:Array=[[],[],[],[],[]];var center:=Vector3(key.x*CELL,0,key.y*CELL)
-	for j in range(int(span[0]),int(span[0])+int(span[1])):
-		var o:int=j*24;var variant:int=int(records.decode_float(o+12));var scale_factor:float=records.decode_float(o+16)
-		var pos:=Vector3(records.decode_float(o),records.decode_float(o+8),records.decode_float(o+4))-center
-		var tx:=Transform3D(Basis(Vector3.UP,records.decode_float(o+20)).scaled(Vector3.ONE*scale_factor),pos)
-		trans[variant].append(tx)
-	var n:=Node3D.new();add_child(n);n.position=center;var groups:Array=[]
+	var result:Dictionary={}
+	prepare_cell(key,result)
+	install_cell(key,result)
+
+func prepare_cell(key:Vector2i,result:Dictionary):
+	if use_bake:
+		var saved:=FileAccess.open(BAKE_DIR+("%d_%d.bin"%[key.x,key.y]),FileAccess.READ)
+		if saved!=null:
+			var packed=saved.get_var(false)
+			if packed is Dictionary and packed.get("signature")==bake_signature and packed.has("boxes") and packed.has("buffers"):
+				result.merge(packed)
+				return
+	var span:Array=index[key]
+	var center:=Vector3(key.x*CELL,0,key.y*CELL)
+	var buffers:Array[PackedFloat32Array]=[]
+	var boxes:Array[AABB]=[]
 	for i in range(5):
-		if trans[i].is_empty():continue
-		var mm:=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.mesh=far_meshes[i];mm.instance_count=trans[i].size()
-		var bounds:AABB;var first:bool=true
-		var base:AABB=near_meshes[i].get_aabb().merge(far_meshes[i].get_aabb())
-		for j in range(trans[i].size()):
-			var tx:Transform3D=trans[i][j];mm.set_instance_transform(j,tx)
-			var aabb:AABB=tx*base
-			bounds=aabb if first else bounds.merge(aabb);first=false
+		buffers.append(PackedFloat32Array())
+		boxes.append(AABB())
+	for j in range(int(span[0]),int(span[0])+int(span[1])):
+		var offset:=j*24
+		var variant:=int(records.decode_float(offset+12))
+		var scale_factor:=records.decode_float(offset+16)
+		var pos:=Vector3(records.decode_float(offset),records.decode_float(offset+8),records.decode_float(offset+4))-center
+		var basis:=Basis(Vector3.UP,records.decode_float(offset+20)).scaled(Vector3.ONE*scale_factor)
+		var box:=Transform3D(basis,pos)*variant_bounds[variant]
+		boxes[variant]=box if buffers[variant].is_empty() else boxes[variant].merge(box)
+		buffers[variant].append_array(PackedFloat32Array([basis.x.x,basis.y.x,basis.z.x,pos.x,basis.x.y,basis.y.y,basis.z.y,pos.y,basis.x.z,basis.y.z,basis.z.z,pos.z]))
+	result["buffers"]=buffers
+	result["boxes"]=boxes
+
+func install_cell(key:Vector2i,result:Dictionary):
+	var center:=Vector3(key.x*CELL,0,key.y*CELL)
+	var n:=Node3D.new();add_child(n);n.position=center
+	var groups:Array=[]
+	for i in range(5):
+		var buffer:PackedFloat32Array=result.buffers[i]
+		if buffer.is_empty():continue
+		var mm:=MultiMesh.new()
+		mm.transform_format=MultiMesh.TRANSFORM_3D
+		mm.mesh=far_meshes[i]
+		mm.instance_count=buffer.size()/12
+		mm.buffer=buffer
+		var bounds:AABB=result.boxes[i]
 		mm.custom_aabb=bounds.grow(.05)
 		var inst:=MultiMeshInstance3D.new();inst.multimesh=mm;inst.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;n.add_child(inst)
 		groups.append({"node":inst,"variant":i,"tier":-1,"bounds":AABB(bounds.position+center,bounds.size)})
@@ -123,8 +166,21 @@ func _process(dt:float):
 				if evicted==2:
 					evacuation_pending=true
 					break
-	var build_start:=Time.get_ticks_usec()
-	for i in range(mini(MAX_BUILD_PER_FRAME,queue.size())):
+	if task_id!=-1:
+		if not WorkerThreadPool.is_task_completed(task_id):return
+		WorkerThreadPool.wait_for_task_completion(task_id)
+		task_id=-1
+		if not loaded.has(preparing_key) and distance_cell(preparing_key)<=LOAD_RADIUS:
+			install_cell(preparing_key,prepared)
+		prepared={}
+	while not queue.is_empty():
 		var key:Vector2i=queue.pop_front()
-		if distance_cell(key)<=LOAD_RADIUS:build_cell(key)
-		if Time.get_ticks_usec()-build_start>=750:break
+		if loaded.has(key) or distance_cell(key)>LOAD_RADIUS:continue
+		preparing_key=key
+		task_id=WorkerThreadPool.add_task(prepare_cell.bind(key,prepared))
+		break
+
+func _exit_tree():
+	if task_id!=-1:
+		WorkerThreadPool.wait_for_task_completion(task_id)
+		task_id=-1

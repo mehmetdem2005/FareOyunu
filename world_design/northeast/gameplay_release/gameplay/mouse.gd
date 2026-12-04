@@ -199,6 +199,7 @@ func _physics_process(dt):
 	if (touch.attack or Input.is_physical_key_pressed(KEY_F)) and attack_cooldown<=0:
 		attack_cooldown=.48;attack_left=.18;audio_bite.play();bite()
 	touch.attack=false
+	var contact_paws:=PackedVector3Array()
 	var lunge:Vector3=Vector3.ZERO # Attack does not translate the mesh through a solid obstacle.
 	model.position=lunge
 	if is_on_floor():
@@ -206,7 +207,10 @@ func _physics_process(dt):
 		if stable and pose_cache_valid and pose_origin==global_position and pose_basis==model.basis and pose_phase==gait.phase:
 			lift=pose_lift;contact_cache_hits+=1
 		else:
-			lift=paw_correction()
+			contact_paws=paw_points()
+			var probes:=contact_paws.duplicate()
+			probes.append_array(body_points())
+			lift=contact.correction(get_world_3d().direct_space_state,probes,global_position.y)
 			pose_origin=global_position;pose_basis=model.basis;pose_phase=gait.phase;pose_lift=lift;pose_cache_valid=stable
 		# Both signs are permitted. Upward correction is immediate; downward is
 		# bounded to one small step of lag, rather than leaving the mouse hovering.
@@ -214,7 +218,11 @@ func _physics_process(dt):
 	else:
 		visual_lift=lerpf(visual_lift,0.0,1.0-exp(-dt*6.0))
 	model.position=lunge+Vector3.UP*visual_lift
-	for paw in events:play_footfall(paw,run)
+	if not events.is_empty():
+		if contact_paws.size()==8:
+			for i in range(8):contact_paws[i]+=global_basis.y*visual_lift
+		else:contact_paws=paw_points()
+		for paw in events:play_footfall(paw,run,contact_paws)
 	update_camera(dt,n,stable)
 func apply_external_impulse(impulse_ns:Vector3):
 	motor.impulse(impulse_ns)
@@ -247,9 +255,9 @@ func surface_at(p:Vector3)->String:
 	var ids:Vector3=terrain.data.get_texture_id(p)
 	var id:int=int(ids.y if ids.z>0.5 else ids.x) if not is_nan(ids.x) and not is_nan(ids.y) else 8
 	return STEP_SURFACES[id] if id>=0 and id<STEP_SURFACES.size() else "dirt"
-func play_footfall(paw:int,run:bool):
+func play_footfall(paw:int,run:bool,points:PackedVector3Array=PackedVector3Array()):
 	if not is_on_floor():return
-	var points:=paw_points()
+	if points.is_empty():points=paw_points()
 	if points.size()!=8:return
 	var surface:String=surface_at(points[paw*2+1])
 	var bank:Array=surface_audio.get(surface,[])

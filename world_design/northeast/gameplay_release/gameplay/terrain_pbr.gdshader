@@ -365,11 +365,13 @@ Surface sample_distant(int id, vec3 p, vec3 dx, vec3 dy) {
     vec4 alb=textureGrad(_texture_array_albedo,vec3(uv,float(id)),dx.xz*_texture_uv_scale_array[id],dy.xz*_texture_uv_scale_array[id]);
     return Surface(alb.rgb*_texture_color_array[id].rgb,vec3(0.0),pbr_enabled?.9:1.0,pbr_enabled?mix(1.0,alb.a,_texture_ao_strength_array[id]):1.0);
 }
-Surface sample_detailed(int id, vec3 p, vec3 dx, vec3 dy) {
+Surface sample_detailed(int id, vec3 p, vec3 dx, vec3 dy, float d) {
     bool rock=is_rock_face(id);
-    float sharp=exp2(near_mip_bias*(1.0-smoothstep(4.0,32.0,length(p-v_camera_pos))));
+    float sharp=exp2(near_mip_bias*(1.0-smoothstep(4.0,32.0,d)));
     if(!rock || !rock_triplanar){return sample_plane(id,p.xz,dx.xz,dy.xz,dx,dy,rock,sharp);}
-    vec3 weights=pow(abs(normalize(v_normal)),vec3(4.0));
+    vec3 weights=normalize(v_normal);
+    weights*=weights;
+    weights*=weights;
     weights=max(weights-vec3(.025),vec3(0.0));
     weights/=max(weights.x+weights.y+weights.z,1e-6);
     Surface result=Surface(vec3(0),vec3(0),0.0,0.0);
@@ -379,9 +381,9 @@ Surface sample_detailed(int id, vec3 p, vec3 dx, vec3 dy) {
     return result;
 }
 Surface sample_surface(int id, vec3 p, vec3 dx, vec3 dy, float d) {
-    if(d<=140.0){return sample_detailed(id,p,dx,dy);}
+    if(d<=140.0){return sample_detailed(id,p,dx,dy,d);}
     if(d>=180.0){return sample_distant(id,p,dx,dy);}
-    return blend_surface(sample_detailed(id,p,dx,dy),sample_distant(id,p,dx,dy),smoothstep(140.0,180.0,d));
+    return blend_surface(sample_detailed(id,p,dx,dy,d),sample_distant(id,p,dx,dy),smoothstep(140.0,180.0,d));
 }
 void fragment() {
     vec3 dx=dFdxCoarse(v_vertex); vec3 dy=dFdyCoarse(v_vertex);
