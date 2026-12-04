@@ -20,6 +20,31 @@ var scope_space:PhysicsDirectSpaceState3D
 var scope_hits:Dictionary={}
 var exact_reuses:int=0
 var saturated_skips:int=0
+# Observational only: never return predicted hits to gameplay.
+var shadow_predictor:Callable
+var shadow_compared:int=0
+var shadow_fallback:int=0
+var shadow_mismatches:int=0
+var shadow_max_height_error:float=0.0
+var shadow_max_normal_error:float=0.0
+var shadow_us:int=0
+func _shadow(point:Vector3,anchor_y:float,actual:Dictionary):
+	if not shadow_predictor.is_valid():return
+	var start:=Time.get_ticks_usec()
+	var predicted:Dictionary=shadow_predictor.call(point,anchor_y)
+	shadow_us+=Time.get_ticks_usec()-start
+	if predicted.is_empty():
+		shadow_fallback+=1
+		return
+	shadow_compared+=1
+	if actual.is_empty() or predicted.rid!=actual.rid:
+		shadow_mismatches+=1
+		return
+	var dh:=absf(predicted.position.y-actual.position.y)
+	var dn:float=predicted.normal.distance_to(actual.normal)
+	shadow_max_height_error=maxf(shadow_max_height_error,dh)
+	shadow_max_normal_error=maxf(shadow_max_normal_error,dn)
+	if dh>.0002 or dn>.002:shadow_mismatches+=1
 func begin_scope(space:PhysicsDirectSpaceState3D):
 	end_scope()
 	if exact_reuse_enabled:scope_space=space
@@ -27,7 +52,7 @@ func end_scope():
 	scope_hits.clear()
 	scope_space=null
 func diagnostics()->Dictionary:
-	return {"kinds":["other","support","correction","footfall"],"probes_total":Array(probes_by_kind),"rays_total":Array(rays_by_kind),"ray_us_total":Array(us_by_kind),"retries_total":retry_count,"misses_total":miss_count,"invalid_inputs_total":invalid_input_count,"invalid_hits_total":invalid_hit_count,"exact_reuses_total":exact_reuses,"saturated_skips_total":saturated_skips,"exact_reuse_enabled":exact_reuse_enabled}
+	return {"kinds":["other","support","correction","footfall"],"probes_total":Array(probes_by_kind),"rays_total":Array(rays_by_kind),"ray_us_total":Array(us_by_kind),"retries_total":retry_count,"misses_total":miss_count,"invalid_inputs_total":invalid_input_count,"invalid_hits_total":invalid_hit_count,"exact_reuses_total":exact_reuses,"saturated_skips_total":saturated_skips,"exact_reuse_enabled":exact_reuse_enabled,"shadow_compared":shadow_compared,"shadow_fallback":shadow_fallback,"shadow_mismatches":shadow_mismatches,"shadow_max_height_error":shadow_max_height_error,"shadow_max_normal_error":shadow_max_normal_error,"shadow_us":shadow_us}
 func _cast(space:PhysicsDirectSpaceState3D,kind:int)->Dictionary:
 	query_count+=1
 	rays_by_kind[kind]+=1
@@ -61,6 +86,7 @@ func sample(space:PhysicsDirectSpaceState3D,point:Vector3,anchor_y:float,kind:in
 		exact_reuses+=1
 		return scope_hits[key].duplicate()
 	var result:=_sample_uncached(space,point,kind)
+	if shadow_predictor.is_valid():_shadow(point,anchor_y,result)
 	if use_cache:scope_hits[key]=result.duplicate()
 	return result
 func _sample_uncached(space:PhysicsDirectSpaceState3D,point:Vector3,kind:int)->Dictionary:
