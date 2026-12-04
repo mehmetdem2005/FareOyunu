@@ -1,0 +1,66 @@
+{
+  "date": "2026-12-04",
+  "source": "User-supplied copied JSON from both V3 APKs on physical phone",
+  "android_version_user_reported": 10,
+  "api_level_user_reported": 29,
+  "apk_ci": 47406761961,
+  "artifact": 15879203604,
+  "official": {
+    "clean_hits": 256,
+    "clean_warnings": 0,
+    "device": "Redmi Note 8 Pro",
+    "engine": {
+      "build": "official",
+      "hash": "7c97c297793ce4711679491d34693a5719a79ebe",
+      "hex": 264192,
+      "major": 4,
+      "minor": 8,
+      "patch": 0,
+      "status": "rc1",
+      "string": "4.8-rc1 (official)",
+      "timestamp": 0
+    },
+    "geometry_pass": true,
+    "hole_hits": 244,
+    "hole_warnings": 44,
+    "logger_tested": true,
+    "moved_hits": 244,
+    "renderer": "mobile",
+    "reopened_hits": 244,
+    "restored_hits": 256,
+    "variant": "Fare Hole official"
+  },
+  "patched": {
+    "clean_hits": 256,
+    "clean_warnings": 0,
+    "device": "Redmi Note 8 Pro",
+    "engine": {
+      "build": "custom_build",
+      "hash": "7c97c297793ce4711679491d34693a5719a79ebe",
+      "hex": 264192,
+      "major": 4,
+      "minor": 8,
+      "patch": 0,
+      "status": "rc",
+      "string": "4.8-rc (custom_build)",
+      "timestamp": 1795737125
+    },
+    "geometry_pass": true,
+    "hole_hits": 244,
+    "hole_warnings": 0,
+    "logger_tested": true,
+    "moved_hits": 244,
+    "renderer": "mobile",
+    "reopened_hits": 244,
+    "restored_hits": 256,
+    "variant": "Fare Hole patched"
+  },
+  "assessment": {
+    "warning_reduction_percent": 100,
+    "all_five_hit_counts_match": true,
+    "fixture_pass": true,
+    "gameplay_fps_measured": false,
+    "full_game_regression_measured": false,
+    "repeat_runs_per_variant": 1
+  }
+}
