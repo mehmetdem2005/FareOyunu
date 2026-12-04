@@ -8,3 +8,6 @@ Run 47367232701 applied all four source edits in both jobs, then failed on missi
 
 ## Linux packaging retry
 47370638456 Linux SCons completed successfully in 24m24s; post-build wildcard selected .debugsymbols instead of executable and malformed find -exec failed. Explicit executable path, version execution check, explicit symbol companion path; Linux-only retry. Android native library already built in 47371951981 artifact 15861901144; no redundant Android rebuild. Geometry tests still unverified.
+
+## Packed runtime verification
+47377745362 compiled and packaged Linux engine successfully (artifact 15865326836), official headless baseline clean 0 and holes 44 warnings. Patched invocation rejected --path because release-style template compiled with path overrides disabled; --script also disabled by source. Reuse exact existing binary, export normal test scene to sibling executable-name PCK with official editor; convert only SceneTree harness to Node3D. Same tests, no source change or rebuild. Heavy build manual during this retry. Pending physical validation.

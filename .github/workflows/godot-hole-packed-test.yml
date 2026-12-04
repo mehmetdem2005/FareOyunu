@@ -1,0 +1,114 @@
+name: Godot heightmap fix packed runtime verification
+on:
+  push:
+    branches: [exp/godot-heightmap-hole-fix]
+    paths: ['.github/workflows/godot-hole-packed-test.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: godot-hole-fix-linuxbsd-x86_64
+          run-id: 47377745362
+          github-token: ${{ github.token }}
+          path: previous
+      - uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.8-rc1
+          export-templates: false
+          name: godot
+      - name: Prepare exported fixture packs
+        run: |
+          set -euxo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb mesa-vulkan-drivers
+          godot --version | grep -F '4.8.rc1.official.7c97c2977'
+          mkdir -p "$RUNNER_TEMP/evidence" "$RUNNER_TEMP/runtime"
+          cp previous/godot-patched "$RUNNER_TEMP/runtime/patched"
+          chmod +x "$RUNNER_TEMP/runtime/patched"
+          "$RUNNER_TEMP/runtime/patched" --version
+          sha256sum "$RUNNER_TEMP/runtime/patched"
+          cp "$(command -v godot)" "$RUNNER_TEMP/runtime/official"
+          chmod +x "$RUNNER_TEMP/runtime/official"
+          for scenario in repro geometry; do
+            p="$RUNNER_TEMP/project-$scenario"
+            mkdir -p "$p"
+            if [ "$scenario" = repro ]; then src=stock_mobile/p5_contact/test_engine_holes.gd; else src=stock_mobile/godot_holes/test_geometry.gd; fi
+            # Convert SceneTree test harness into a normal scene root so an
+            # export template can run it without --path or --script overrides.
+            python - "$src" "$p/test.gd" <<'PY'
+          import sys,re,pathlib
+          s=pathlib.Path(sys.argv[1]).read_text()
+          s=s.replace("extends SceneTree","extends Node3D",1).replace("func _initialize():","func _ready():")
+          s=re.sub(r'\broot\.add_child\(', 'add_child(', s)
+          s=re.sub(r'await (physics_frame|process_frame)\b',r'await get_tree().\1',s)
+          s=re.sub(r'\bquit\(\)', 'get_tree().quit()',s)
+          pathlib.Path(sys.argv[2]).write_text(s)
+          PY
+            printf 'config_version=5\n[application]\nconfig/name="FareHolePacked"\nrun/main_scene="res://test.tscn"\n[physics]\n3d/physics_engine="GodotPhysics3D"\n[rendering]\nrenderer/rendering_method="mobile"\n' > "$p/project.godot"
+            printf '[gd_scene load_steps=2 format=3]\n[ext_resource type="Script" path="res://test.gd" id="1"]\n[node name="Test" type="Node3D"]\nscript = ExtResource("1")\n' > "$p/test.tscn"
+            cat > "$p/export_presets.cfg" <<'EOF'
+          [preset.0]
+          name="Linux"
+          platform="Linux"
+          runnable=true
+          export_filter="all_resources"
+          include_filter=""
+          exclude_filter=""
+          export_path=""
+          script_export_mode=0
+          [preset.0.options]
+          binary_format/architecture="x86_64"
+          EOF
+            godot --headless --path "$p" --editor --import --quit
+            godot --headless --path "$p" --export-pack Linux "$RUNNER_TEMP/runtime/$scenario.pck"
+            test -s "$RUNNER_TEMP/runtime/$scenario.pck"
+          done
+      - name: Official versus patched packaged physics
+        run: |
+          set -euxo pipefail
+          cd "$RUNNER_TEMP/runtime"
+          export VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
+          export LIBGL_ALWAYS_SOFTWARE=1
+          out="$RUNNER_TEMP/evidence"
+          for render in headless mobile; do
+            for mode in official patched; do
+              cp repro.pck "$mode.pck"
+              cmd=("./$mode" --headless)
+              if [ "$render" = mobile ]; then cmd=(xvfb-run -a "./$mode" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy); fi
+              for scenario in clean holes; do
+                args=()
+                if [ "$scenario" = holes ]; then args+=(holes); fi
+                log="$out/$render-$mode-$scenario.log"
+                timeout 60s "${cmd[@]}" -- "${args[@]}" 2>&1 | tee "$log"
+                grep -F P5_ENGINE_REPRO_PASS "$log"
+                if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:' "$log"; then exit 1; fi
+                warnings="$(grep -c 'Vector3 cannot be normalized' "$log" || true)"
+                printf 'FARE_HOLE_COMPARE %s %s %s warnings=%s\n' "$render" "$mode" "$scenario" "$warnings"
+                if [ "$mode" = official ] && [ "$scenario" = holes ]; then test "$warnings" -gt 0; else test "$warnings" = 0; fi
+              done
+              if [ "$mode" = patched ]; then
+                cp geometry.pck "$mode.pck"
+                log="$out/$render-geometry.log"
+                timeout 60s "${cmd[@]}" 2>&1 | tee "$log"
+                grep -F FARE_HOLE_GEOMETRY_PASS "$log"
+                if grep -E 'Vector3 cannot be normalized|SCRIPT ERROR:|Parse Error:|ERROR:' "$log"; then exit 1; fi
+              fi
+            done
+            for scenario in clean holes; do
+              diff <(grep -F 'P5_ENGINE_STAGE ' "$out/$render-official-$scenario.log") <(grep -F 'P5_ENGINE_STAGE ' "$out/$render-patched-$scenario.log")
+            done
+          done
+          echo FARE_HOLE_FIX_VERIFIED
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: godot-hole-packed-evidence
+          path: ${{ runner.temp }}/evidence

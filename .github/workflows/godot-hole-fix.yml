@@ -1,7 +1,5 @@
 name: Godot 4.8 RC1 heightmap hole fix
 on:
-  push:
-    branches: [exp/godot-heightmap-hole-fix]
   workflow_dispatch:
 permissions:
   contents: read
