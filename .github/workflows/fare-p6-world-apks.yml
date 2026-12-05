@@ -4,31 +4,61 @@ on:
     branches: [exp/godot-heightmap-hole-fix]
     paths: ['.github/workflows/fare-p6-world-apks.yml', 'stock_mobile/godot_holes/export_world_ab.py']
   workflow_dispatch:
-  release:
-    types: [published]
 permissions:
-  contents: read
+  contents: write
   actions: read
 concurrency:
   group: fare-p6-full-world-apks
   cancel-in-progress: false
 jobs:
   export:
-    if: github.event_name != 'release' || github.event.release.tag_name == 'fare-v512-p6-source'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: exp/godot-heightmap-hole-fix
-      - name: Download exact original full-world source from repository release
+          ref: ${{ github.sha }}
+      - name: Prepare unpublished source staging release and validate both original archive parts
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          tag=fare-v512-p6-source
+          releases="$(gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[] | select(.tag_name == "fare-v512-p6-source")')"
+          if [ -z "$releases" ]; then
+            releases="$(gh api --method POST "repos/$repo/releases" -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" -F draft=true -F prerelease=true -f name="Fare V5.12 P6 — source staging (DO NOT PUBLISH)" -f body="Attach the two original P6 full-project ZIP parts here, keep this release as a draft, then rerun the failed full-world APK Actions job. Do not publish source assets.")"
+          fi
+          id="$(jq -er '.id' <<<"$releases")"
+          draft="$(jq -er '.draft | tostring' <<<"$releases")"
+          if [ "$draft" != "true" ]; then
+            echo "::error::Source staging release must remain a draft. No source data will be published by this workflow."
+            exit 1
+          fi
+          url="$(jq -er '.html_url' <<<"$releases")"
+          echo "SOURCE_STAGING_RELEASE_ID=$id"
+          echo "SOURCE_STAGING_URL=$url"
+          echo "SOURCE_RELEASE_EDIT=https://github.com/$repo/releases/edit/$tag"
           mkdir -p "$RUNNER_TEMP/source"
-          if ! gh release download fare-v512-p6-source --repo "$GITHUB_REPOSITORY" --pattern Fare_V512_P6_Tam_Proje.zip --pattern Fare_V512_P6_Tam_Proje.z01 --dir "$RUNNER_TEMP/source"; then
-            echo "::error::Full original P6 source archive is not in GitHub Releases. Upload both original parts to release fare-v512-p6-source and rerun."
+          assets="$(gh api --paginate "repos/$repo/releases/$id/assets?per_page=100" --slurp)"
+          missing=0
+          for name in Fare_V512_P6_Tam_Proje.zip Fare_V512_P6_Tam_Proje.z01; do
+            asset="$(jq -r --arg n "$name" '[.[][] | select(.name == $n and .state == "uploaded")] | if length == 1 then .[0].id else empty end' <<<"$assets")"
+            if [ -z "$asset" ]; then
+              echo "::error::Missing source asset $name. Attach to draft release $url (DO NOT PUBLISH), save draft, then rerun this job."
+              missing=1
+              continue
+            fi
+            gh api "repos/$repo/releases/assets/$asset" -H 'Accept: application/octet-stream' > "$RUNNER_TEMP/source/$name"
+          done
+          if [ "$missing" -ne 0 ]; then
+            {
+              echo "### Source staging: upload required"
+              echo "Draft release: $url"
+              echo "Attach both original files, save as draft (do not publish), then rerun the failed job."
+              echo "- Fare_V512_P6_Tam_Proje.zip"
+              echo "- Fare_V512_P6_Tam_Proje.z01"
+            } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
           cd "$RUNNER_TEMP/source"
@@ -36,6 +66,7 @@ jobs:
           zip -s 0 Fare_V512_P6_Tam_Proje.zip --out source.zip > "$RUNNER_TEMP/recombine.log"
           printf '%s\n' '7bdc005ab4b6697398324d848628a33b7b02f393ae4b84a419080d4fd6bc58e5  source.zip' | sha256sum -c -
           unzip -tq source.zip
+          echo FARE_EXACT_SOURCE_PASS
       - uses: actions/download-artifact@v4
         with:
           name: fare-world-export-tools
