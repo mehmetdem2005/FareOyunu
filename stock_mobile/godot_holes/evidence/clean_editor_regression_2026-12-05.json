@@ -1,0 +1,69 @@
+{
+  "date": "2026-12-05",
+  "scope": "Investigate clean editor regression; no patch applied",
+  "sources": [
+    "2026-12-04T13-47-45_26884135.zip",
+    "2026-12-04T15-54-52_24617739.zip",
+    "2026-12-05T12-57-58_30005573.zip"
+  ],
+  "clean_identity": "User confirmed Clean; report custom_build same upstream hash; no heightmap patch",
+  "sample_selection": "interval rows joined by frame_id; PBR on, viewport 1812x894, >3s after first interval, interval max frame below 1000ms; moving subset instantaneous horizontal speed 0.5–3.5 m/s; routes not matched",
+  "rows": [
+    {
+      "variant": "V5.12 official",
+      "frames": 499,
+      "fps": 30.66,
+      "moving_frames": 281,
+      "moving_fps": 30.69,
+      "moving_physics_ms": 6.24,
+      "moving_draws": 289.7,
+      "moving_primitives": 459368,
+      "frequency0_median_khz": 1275000,
+      "frequency0_500mhz_samples": 2,
+      "snapshots": 47,
+      "big_cores_both_774mhz_samples": 25,
+      "probe_mean_ms": 607.2,
+      "vegetation_refresh_window_peak_ms": 62.436
+    },
+    {
+      "variant": "P6 official",
+      "frames": 3895,
+      "fps": 21.54,
+      "moving_frames": 3368,
+      "moving_fps": 21.26,
+      "moving_physics_ms": 8.67,
+      "moving_draws": 309.9,
+      "moving_primitives": 467043,
+      "frequency0_median_khz": 1275000,
+      "frequency0_500mhz_samples": 3,
+      "snapshots": 51,
+      "big_cores_both_774mhz_samples": 24,
+      "probe_mean_ms": 579.5,
+      "vegetation_refresh_window_peak_ms": 185.286
+    },
+    {
+      "variant": "P6 Clean",
+      "frames": 1502,
+      "fps": 18.02,
+      "moving_frames": 874,
+      "moving_fps": 15.37,
+      "moving_physics_ms": 9.83,
+      "moving_draws": 291.6,
+      "moving_primitives": 476963,
+      "frequency0_median_khz": 500000,
+      "frequency0_500mhz_samples": 16,
+      "snapshots": 18,
+      "big_cores_both_774mhz_samples": 16,
+      "probe_mean_ms": 946.6,
+      "vegetation_refresh_window_peak_ms": 298.171
+    }
+  ],
+  "limitations": [
+    "All three show beddedGodotGame process; embedded mode alone cannot explain difference.",
+    "No GPU timing or thermal sensor values; sparse sampled frequency is correlation not proof of power/thermal throttling.",
+    "Different routes and application IDs, debug vs official packaging, run order, temperature and editor state uncontrolled.",
+    "Vegetation refresh_us accumulates within sampling window, not individual-call max.",
+    "Clean Android debug package differs from reference official distribution; release scripts support store_release yes when signing keys available; exact official release build flags not established."
+  ],
+  "next_gate": "Paired stationary and matched route official/Clean/Patched, cool phone, same P6 copy and settings, alternate run order; compare first steady 20s, repeat, measure GPU/CPU frequency and logger overhead. No quality changes. Investigate release-like matched packaging if regression persists; profile vegetation refresh_cell and refresh_lod separately."
+}
