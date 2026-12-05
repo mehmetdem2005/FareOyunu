@@ -80,7 +80,7 @@ jobs:
           s=s.replace(before,'applicationId "org.godotengine.editor.v4.fareab2.'+mode+'"')
           before='editorAppName: "Godot Engine 4"'
           assert s.count(before)==1
-          s=s.replace(before,'editorAppName: "Fare Godot '+mode.title()+'"')
+          s=s.replace(before,'editorAppName: "Fare Godot Release '+mode.title()+'"')
           pathlib.Path('platform/android/java/editor/build.gradle').write_text(s)
           PY
             # Gradle packages the editor (not the game export template).
@@ -98,48 +98,7 @@ jobs:
             grep -F "sdkVersion:'24'" "$evidence/$mode-badging.txt"
             grep -F "native-code: 'arm64-v8a'" "$evidence/$mode-badging.txt"
             "$sdk/aapt" dump xmltree "$dest" AndroidManifest.xml > "$evidence/$mode-manifest.txt"
-            if grep -E 'android:debuggable.*(0xffffffff|0x1)
-            python - "$dest" "$mode" "$ndk" "$evidence" <<'PY'
-          import pathlib,zipfile,sys,subprocess,re
-          apk,mode,ndk,evidence=sys.argv[1:]
-          evidence=pathlib.Path(evidence)
-          with zipfile.ZipFile(apk) as z:
-              assert z.testzip() is None
-              names=z.namelist()
-              assert 'lib/arm64-v8a/libgodot_android.so' in names
-              assert all(n.startswith('lib/arm64-v8a/') for n in names if n.startswith('lib/') and n.endswith('.so'))
-              p=evidence/(mode+'-packaged-native.so')
-              p.write_bytes(z.read('lib/arm64-v8a/libgodot_android.so'))
-              notes=subprocess.check_output([ndk+'/llvm-readelf','-n',str(p)],text=True)
-              id1=re.search(r'Build ID: ([0-9a-f]+)',(evidence/(mode+'-native-notes.txt')).read_text())
-              id2=re.search(r'Build ID: ([0-9a-f]+)',notes)
-              assert id1 and id2 and id1.group(1)==id2.group(1)
-              p.unlink()
-          PY
-            cp "$evidence/original-editor.gradle" platform/android/java/editor/build.gradle
-          done
-          ! cmp -s "$evidence/clean-native-sha256.txt" "$evidence/patched-native-sha256.txt"
-          (cd "$out"; sha256sum *.apk > "$evidence/APK_SHA256SUMS")
-          echo FARE_EDITOR_AB_PACKAGE_PASS
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Fare-Godot-Release-Clean-Android10
-          path: ${{ runner.temp }}/editor-apks/Fare_Godot_Release_clean.apk
-          compression-level: 0
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Fare-Godot-Release-Patched-Android10
-          path: ${{ runner.temp }}/editor-apks/Fare_Godot_Release_patched.apk
-          compression-level: 0
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: Fare-Godot-Release-AB-Build-Evidence
-          path: ${{ runner.temp }}/editor-evidence
-          if-no-files-found: warn
- "$evidence/$mode-manifest.txt"; then echo "Release unexpectedly debuggable"; exit 1; fi
+            if grep -E 'android:debuggable.*(0xffffffff|0x1)$' "$evidence/$mode-manifest.txt"; then echo "Release unexpectedly debuggable"; exit 1; fi
             python - "$dest" "$mode" "$ndk" "$evidence" <<'PY'
           import pathlib,zipfile,sys,subprocess,re
           apk,mode,ndk,evidence=sys.argv[1:]
