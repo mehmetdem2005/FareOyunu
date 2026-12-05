@@ -1,0 +1,51 @@
+name: Fare P6 runtime regression R1
+on:
+  push:
+    branches: [exp/p6-runtime-regression]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.8-rc1
+          export-templates: false
+          name: godot
+      - name: Real Godot exact-tier and report-schema regression
+        run: |
+          set -euxo pipefail
+          godot --version | grep -F '4.8.rc1.official.7c97c2977'
+          mkdir -p fixture/gameplay evidence
+          src=world_design/northeast/gameplay_release/gameplay
+          cp "$src"/{vegetation_stream.gd,vegetation_lod_certificate.gd,visibility_policy.gd,gpu_watch.gd,test_gpu_watch.gd,test_r1_vegetation.gd} fixture/gameplay/
+          printf 'config_version=5\n[application]\nconfig/name="FareR1Fixture"\n[rendering]\nrenderer/rendering_method="mobile"\n' > fixture/project.godot
+          export XDG_DATA_HOME="$RUNNER_TEMP/r1-data"
+          for script in vegetation_stream vegetation_lod_certificate gpu_watch test_r1_vegetation test_gpu_watch; do
+            godot --headless --path fixture --check-only --script "res://gameplay/$script.gd" 2>&1 | tee "evidence/parse-$script.log"
+            ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:' "evidence/parse-$script.log"
+          done
+          timeout 90s godot --headless --path fixture --script res://gameplay/test_r1_vegetation.gd 2>&1 | tee evidence/vegetation.log
+          grep -F FARE_R1_VEGETATION_PASS evidence/vegetation.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:' evidence/vegetation.log
+          timeout 30s godot --headless --path fixture --script res://gameplay/test_gpu_watch.gd 2>&1 | tee evidence/watch.log
+          grep -F GPU_WATCH_PASS evidence/watch.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR:' evidence/watch.log
+      - name: Package isolated source overlay
+        run: |
+          set -euxo pipefail
+          mkdir -p overlay/gameplay
+          cp fixture/gameplay/{vegetation_stream.gd,vegetation_lod_certificate.gd,gpu_watch.gd} overlay/gameplay/
+          cp -a evidence overlay/
+          cp stock_mobile/r1_runtime/README_TR.md overlay/
+          printf '%s\n' "$GITHUB_SHA" > overlay/GITHUB_COMMIT.txt
+          (cd overlay; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Fare-P6-R1-runtime-overlay
+          path: overlay
+          if-no-files-found: error

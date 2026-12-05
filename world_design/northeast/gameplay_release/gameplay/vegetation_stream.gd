@@ -2,6 +2,7 @@ extends Node3D
 ## Static baked layout, never synthesize plants or positions at runtime.
 const ROOT="res://gameplay/assets/vegetation/"
 const POLICY=preload("res://gameplay/visibility_policy.gd")
+const LOD_CERT=preload("res://gameplay/vegetation_lod_certificate.gd")
 const CELL:int=24
 const LOAD_RADIUS:float=108.0
 const EVICT_RADIUS:float=132.0
@@ -49,8 +50,15 @@ var diag_pending_polls:int=0
 var diag_plan_us:int=0
 var diag_refresh_us:int=0
 var diag_tier_switches:int=0
+var certificate_enabled:bool=true
+var diag_cell_checks:int=0
+var diag_cell_skips:int=0
+var diag_group_checks:int=0
+var diag_refresh_calls:int=0
+var diag_refresh_peak_us:int=0
 func configure(player:Node3D):
 	actor=player
+	certificate_enabled=not FileAccess.file_exists("user://fare_r1_vegetation_baseline")
 	var meta:Dictionary=JSON.parse_string(FileAccess.get_file_as_string(ROOT+"layout.json"))
 	records=FileAccess.get_file_as_bytes(ROOT+"layout.bin");total_count=int(meta.records);grass_count=int(meta.grass);shrub_count=int(meta.shrubs)
 	assert(records.size()==total_count*24 and int(meta.cell_size)==CELL)
@@ -91,11 +99,15 @@ func plan():
 	var started:=Time.get_ticks_usec()
 	last_cell=cell_at(actor.global_position);queue.clear()
 	var radius:int=ceili(LOAD_RADIUS/CELL)+1
+	var distances:Dictionary={}
 	for z in range(last_cell.y-radius,last_cell.y+radius+1):
 		for x in range(last_cell.x-radius,last_cell.x+radius+1):
 			var key:=Vector2i(x,z)
-			if index.has(key) and not loaded.has(key) and distance_cell(key)<=LOAD_RADIUS:queue.append(key)
-	queue.sort_custom(func(a:Vector2i,b:Vector2i)->bool:return distance_cell(a)<distance_cell(b))
+			if index.has(key) and not loaded.has(key):
+				var distance:=distance_cell(key)
+				if distance<=LOAD_RADIUS:
+					queue.append(key);distances[key]=distance
+	queue.sort_custom(func(a:Vector2i,b:Vector2i)->bool:return distances[a]<distances[b])
 	diag_plan_us+=Time.get_ticks_usec()-started
 func build_cell(key:Vector2i):
 	if loaded.has(key) or not index.has(key):return
@@ -161,29 +173,49 @@ func install_cell(key:Vector2i,result:Dictionary):
 	diag_prepare_us+=int(result.get("prepare_us",0));diag_install_us+=duration;diag_install_peak_us=maxi(diag_install_peak_us,duration);diag_installs+=1
 func diagnostic_streaming()->Dictionary:
 	var report:Dictionary={"loaded_cells":loaded.size(),"queued_cells":queue.size(),"worker_active":task_id!=-1,"baked_buffers":use_bake,"built_total":built_count,"evicted_total":diag_evictions,"installed_in_window":diag_installs,"prepare_mean_us":float(diag_prepare_us)/maxi(diag_installs,1),"install_mean_us":float(diag_install_us)/maxi(diag_installs,1),"install_peak_us":diag_install_peak_us}
+	report.merge({"r1_certificate_enabled":certificate_enabled,"r1_cell_checks":diag_cell_checks,"r1_cell_skips":diag_cell_skips,"r1_group_checks":diag_group_checks,"r1_refresh_calls":diag_refresh_calls,"r1_refresh_peak_us":diag_refresh_peak_us})
+	diag_cell_checks=0;diag_cell_skips=0;diag_group_checks=0;diag_refresh_calls=0;diag_refresh_peak_us=0
 	report.merge({"baked_read_us":diag_read_us,"baked_read_bytes":diag_read_bytes,"worker_tasks":diag_worker_tasks,"worker_wait_us":diag_worker_wait_us,"worker_roundtrip_us":diag_worker_roundtrip_us,"worker_queue_us":diag_worker_queue_upper_us,"pending_polls":diag_pending_polls,"plan_us":diag_plan_us,"refresh_us":diag_refresh_us,"tier_switches":diag_tier_switches})
 	diag_read_us=0;diag_read_bytes=0;diag_worker_tasks=0;diag_worker_wait_us=0;diag_worker_roundtrip_us=0;diag_worker_queue_upper_us=0;diag_pending_polls=0;diag_plan_us=0;diag_refresh_us=0;diag_tier_switches=0
 	diag_prepare_us=0;diag_install_us=0;diag_install_peak_us=0;diag_installs=0
 	return report
 func refresh_cell(key:Vector2i):
-	for g:Dictionary in loaded[key].groups:
+	var cell:Dictionary=loaded[key]
+	var observer:Vector3=actor.global_position
+	var origin:=Vector2(observer.x,observer.z)
+	diag_cell_checks+=1
+	if certificate_enabled and cell.has("lod_anchor") and LOD_CERT.may_reuse(cell.lod_anchor,origin,cell.lod_radius):
+		diag_cell_skips+=1
+		return
+	var radius:float=INF
+	for g:Dictionary in cell.groups:
+		diag_group_checks+=1
 		var id:int=g.variant;var shrub:bool=id>=3
 		var near:float=SHRUB_NEAR if shrub else GRASS_NEAR;var far:float=SHRUB_FAR if shrub else GRASS_FAR
-		var d:float=POLICY.range_to_box(actor.global_position,g.bounds)
-		var previous:int=g.tier;var tier:int=0 if d<near else (1 if d<far else 2)
-		if previous==0 and d<near+3:tier=0
-		elif previous==1 and d>=near-3 and d<far+3:tier=1
-		elif previous==2 and d>=far-3:tier=2
+		var d:float=POLICY.range_to_box(observer,g.bounds)
+		var previous:int=g.tier
+		var tier:int=LOD_CERT.tier(d,previous,near,far)
+		if certificate_enabled:radius=minf(radius,LOD_CERT.safe_radius(d,tier,near,far))
 		if tier==previous:continue
 		diag_tier_switches+=1
 		g.node.visible=tier!=2
 		if tier!=2:g.node.multimesh.mesh=near_meshes[id] if tier==0 else far_meshes[id]
 		g.tier=tier
+	# Static baked bounds and fixed LOD thresholds. New installs have no certificate;
+	# evictions discard it with the cell. No accumulation of per-step motion error.
+	if certificate_enabled:
+		cell["lod_anchor"]=origin
+		cell["lod_radius"]=radius
+	else:
+		cell.erase("lod_anchor");cell.erase("lod_radius")
 func refresh():
 	var started:=Time.get_ticks_usec()
 	last_refresh_pos=actor.global_position
 	for key:Vector2i in loaded:refresh_cell(key)
-	diag_refresh_us+=Time.get_ticks_usec()-started
+	var duration:=Time.get_ticks_usec()-started
+	diag_refresh_us+=duration
+	diag_refresh_calls+=1
+	diag_refresh_peak_us=maxi(diag_refresh_peak_us,duration)
 func _process(dt:float):
 	if not is_instance_valid(actor):return
 	clock+=dt

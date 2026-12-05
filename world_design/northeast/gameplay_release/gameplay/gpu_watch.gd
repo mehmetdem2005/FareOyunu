@@ -57,8 +57,10 @@ var sequence:int=0
 var writer_id:int=-1
 var writer_result:Dictionary={}
 var dropped_samples:int=0
+var full_device_probe:bool=false
 func _ready():
 	OS.add_logger(sink)
+	full_device_probe=FileAccess.file_exists("user://fare_r1_full_probe")
 func initialize_report_path():
 	session_id=Time.get_datetime_string_from_system().replace(":","-")+"_"+str(Time.get_ticks_usec())
 	fallback_dir=ProjectSettings.globalize_path("user://FareOyunu/"+session_id)
@@ -82,7 +84,7 @@ func poll_writer():
 func flush_batch():
 	if writer_id!=-1 or batch.is_empty():return
 	sequence+=1
-	var packet:Dictionary={"schema":3,"session":session_id,"segment":sequence,"metadata":metadata,"dropped_samples":dropped_samples,"samples":batch,"errors":sink.drain(),"queued_us":Time.get_ticks_usec(),"android":OS.get_name()=="Android"}
+	var packet:Dictionary={"schema":3,"session":session_id,"segment":sequence,"metadata":metadata,"dropped_samples":dropped_samples,"samples":batch,"errors":sink.drain(),"queued_us":Time.get_ticks_usec(),"android":OS.get_name()=="Android","full_device_probe":full_device_probe}
 	batch=[];dropped_samples=0;batch_elapsed=0.0
 	writer_result={}
 	writer_id=WorkerThreadPool.add_task(write_batch.bind(packet,report_dir,fallback_dir,writer_result))
@@ -103,17 +105,20 @@ static func read_probe(path:String)->Variant:
 	var raw:=f.get_buffer(16384).get_string_from_utf8().strip_edges()
 	f.close()
 	return raw if not raw.is_empty() else null
-static func device_snapshot(android:bool)->Dictionary:
+static func device_snapshot(android:bool,full:bool=true,cpu_count:int=16)->Dictionary:
 	var started:=Time.get_ticks_usec()
 	var d:Dictionary={"sample_us":started,"status":"not_android","process_stat":null,"system_stat":null,"process_io":null,"process_status":null,"threads":[],"cpu_frequency_khz":{},"thermal_zones":[],"gpu_frequency_raw":null,"gpu_hw_counters":{"status":"unavailable","reason":"Mali hardware profiler or supported driver counters required"}}
+	d["probe_mode"]="full" if full else "light"
+	d["threads_sampled"]=false;d["thermal_zones_sampled"]=false
 	if not android:return d
 	d.status="permission_dependent"
 	d.process_stat=read_probe("/proc/self/stat")
 	d.system_stat=read_probe("/proc/stat")
 	d.process_io=read_probe("/proc/self/io")
 	d.process_status=read_probe("/proc/self/status")
-	var task_dir:=DirAccess.open("/proc/self/task")
+	var task_dir:=DirAccess.open("/proc/self/task") if full else null
 	if task_dir!=null:
+		d["threads_sampled"]=true
 		var tids:=task_dir.get_directories()
 		d["thread_count_seen"]=tids.size()
 		for i in range(mini(tids.size(),64)):
@@ -121,10 +126,11 @@ static func device_snapshot(android:bool)->Dictionary:
 			var base:="/proc/self/task/"+tid
 			var stat:Variant=read_probe(base+"/stat")
 			if stat!=null:d.threads.append({"tid":tid,"stat":stat,"comm":read_probe(base+"/comm"),"schedstat":read_probe(base+"/schedstat")})
-	for i in range(16):
+	for i in range(16 if full else clampi(cpu_count,1,16)):
 		var value:Variant=read_probe("/sys/devices/system/cpu/cpu%d/cpufreq/scaling_cur_freq"%i)
 		if value!=null and str(value).is_valid_int():d.cpu_frequency_khz[str(i)]=int(value)
-	for i in range(24):
+	d["thermal_zones_sampled"]=full
+	for i in range(24 if full else 0):
 		var base:="/sys/class/thermal/thermal_zone%d/"%i
 		var value:Variant=read_probe(base+"temp")
 		if value!=null and str(value).is_valid_int():d.thermal_zones.append({"zone":i,"type":read_probe(base+"type"),"raw_temp":int(value),"unit":"driver_defined"})
@@ -136,7 +142,8 @@ static func device_snapshot(android:bool)->Dictionary:
 	return d
 static func write_batch(packet:Dictionary,target:String,fallback:String,result:Dictionary):
 	var started:=Time.get_ticks_usec()
-	var device:=device_snapshot(packet.android)
+	var full:bool=packet.get("full_device_probe",true) or int(packet.segment)%6==1
+	var device:=device_snapshot(packet.android,full,int(packet.metadata.get("cpu_count",16)))
 	var categories:Dictionary={}
 	for category:String in CATEGORIES:categories[category]=[]
 	categories.errors=packet.errors
@@ -207,6 +214,8 @@ func start(player:Node3D):
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),true)
 	initialize_report_path()
 	metadata={"version":Engine.get_version_info(),"os":OS.get_name(),"cpu":OS.get_processor_name(),"cpu_count":OS.get_processor_count(),"adapter":RenderingServer.get_video_adapter_name(),"renderer":RenderingServer.get_current_rendering_method(),"texture_mode":texture_mode,"measurement_note":"GPU readings may be delayed/repeated; zero means unavailable; no hardware CPU utilization, GPU utilization or temperatures inferred; diagnostic overhead included"}
+	metadata["r1_full_device_probe"]=full_device_probe
+	metadata["r1_probe_policy"]="full every batch" if full_device_probe else "full first and every sixth batch; light process/cpu/battery/GPU frequency otherwise; omitted thread and thermal-zone data explicitly marked"
 	metadata["adaptive_scale_enabled"]=adaptive_scale
 	metadata["native_scale"]=native_scale
 	metadata["monitor_names_by_index"]={}
