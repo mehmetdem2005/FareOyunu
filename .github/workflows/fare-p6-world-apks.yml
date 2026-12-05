@@ -1,0 +1,95 @@
+name: Fare P6 full-world APK A-B delivery
+on:
+  push:
+    branches: [exp/godot-heightmap-hole-fix]
+    paths: ['.github/workflows/fare-p6-world-apks.yml', 'stock_mobile/godot_holes/export_world_ab.py']
+  workflow_dispatch:
+  release:
+    types: [published]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: fare-p6-full-world-apks
+  cancel-in-progress: false
+jobs:
+  export:
+    if: github.event_name != 'release' || github.event.release.tag_name == 'fare-v512-p6-source'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: exp/godot-heightmap-hole-fix
+      - name: Download exact original full-world source from repository release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/source"
+          if ! gh release download fare-v512-p6-source --repo "$GITHUB_REPOSITORY" --pattern Fare_V512_P6_Tam_Proje.zip --pattern Fare_V512_P6_Tam_Proje.z01 --dir "$RUNNER_TEMP/source"; then
+            echo "::error::Full original P6 source archive is not in GitHub Releases. Upload both original parts to release fare-v512-p6-source and rerun."
+            exit 1
+          fi
+          cd "$RUNNER_TEMP/source"
+          printf '%s\n' 'c20203bce286ba0404fafe85575ff5d26394f97ad8956bb042c282d63a2c0740  Fare_V512_P6_Tam_Proje.z01' '31f4e68957112b8318e2c687cc03ee01c860790f8653ccd94e6195c9d2675609  Fare_V512_P6_Tam_Proje.zip' | sha256sum -c -
+          zip -s 0 Fare_V512_P6_Tam_Proje.zip --out source.zip > "$RUNNER_TEMP/recombine.log"
+          printf '%s\n' '7bdc005ab4b6697398324d848628a33b7b02f393ae4b84a419080d4fd6bc58e5  source.zip' | sha256sum -c -
+          unzip -tq source.zip
+      - uses: actions/download-artifact@v4
+        with:
+          name: fare-world-export-tools
+          run-id: 47410773145
+          github-token: ${{ github.token }}
+          path: tools
+      - uses: actions/download-artifact@v4
+        with:
+          name: fare-world-sdk-supplement
+          run-id: 47415861385
+          github-token: ${{ github.token }}
+          path: supplement
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.8-rc1
+          export-templates: false
+          name: godot
+      - name: Verify pinned tools and export both unchanged-world APKs
+        run: |
+          set -euxo pipefail
+          (cd tools; sha256sum -c SHA256SUMS)
+          (cd supplement; sha256sum -c SHA256SUMS)
+          cp -a supplement/sdk/. tools/sdk/
+          chmod +x tools/sdk/build-tools/36.1.0/{aapt,aapt2,zipalign,apksigner}
+          chmod +x tools/sdk/platform-tools/adb
+          python3 stock_mobile/godot_holes/export_world_ab.py --source "$RUNNER_TEMP/source/source.zip" --godot "$(command -v godot)" --tools tools --work "$RUNNER_TEMP/world-ab" --out "$RUNNER_TEMP/output"
+          python3 - <<'PY'
+          import json,os,pathlib
+          p=pathlib.Path(os.environ["RUNNER_TEMP"])/"output"
+          r=json.loads((p/"WORLD_AB_EVIDENCE.json").read_text())
+          assert r["game_assets_identical"] and not r["device_tested"]
+          assert r["source_zip_sha256"]=="7bdc005ab4b6697398324d848628a33b7b02f393ae4b84a419080d4fd6bc58e5"
+          for mode in ("official","patched"):
+              assert len(r["variants"][mode]["assets"])==2484
+              assert (p/("Fare_P6_"+mode+".apk")).stat().st_size>400_000_000
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Fare-P6-Official-Full-Game
+          path: ${{ runner.temp }}/output/Fare_P6_official.apk
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Fare-P6-Patched-Full-Game
+          path: ${{ runner.temp }}/output/Fare_P6_patched.apk
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Fare-P6-Full-Game-Evidence
+          path: ${{ runner.temp }}/output/WORLD_AB_EVIDENCE.json
+          if-no-files-found: error
