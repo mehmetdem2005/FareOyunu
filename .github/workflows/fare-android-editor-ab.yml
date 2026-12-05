@@ -1,0 +1,140 @@
+name: Fare Android editor A-B without world upload
+on:
+  push:
+    branches: [exp/godot-heightmap-hole-fix]
+    paths: ['.github/workflows/fare-android-editor-ab.yml', 'stock_mobile/godot_holes/patch.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: fare-android-editor-ab
+  cancel-in-progress: false
+jobs:
+  editor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: godotengine/godot
+          ref: 7c97c297793ce4711679491d34693a5719a79ebe
+          path: engine
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install scons==4.10.1 zstandard
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools build-tools;36.1.0 platforms;android-36 ndk;29.0.14206865'
+          log-accepted-android-sdk-licenses: false
+      - name: Install exact frame pacing and editor build dependencies
+        run: |
+          set -euxo pipefail
+          cd engine
+          python misc/scripts/install_swappy_android.py
+          python misc/scripts/install_accesskit.py
+          test -f thirdparty/swappy-frame-pacing/arm64-v8a/libswappy_static.a
+          test -f "$ANDROID_HOME/ndk/29.0.14206865/source.properties"
+          git rev-parse HEAD | grep -Fx 7c97c297793ce4711679491d34693a5719a79ebe
+          mkdir -p "$RUNNER_TEMP/editor-apks" "$RUNNER_TEMP/editor-evidence"
+      - name: Build matched unpatched and patched Android editors
+        env:
+          GODOT_VERSION_STATUS: rc1
+        run: |
+          set -euxo pipefail
+          export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/29.0.14206865"
+          export ANDROID_NDK_HOME="$ANDROID_NDK_ROOT"
+          export GRADLE_OPTS="-Dorg.gradle.jvmargs=-Xmx3072m"
+          ndk="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          sdk="$ANDROID_HOME/build-tools/36.1.0"
+          root="$GITHUB_WORKSPACE/engine"
+          evidence="$RUNNER_TEMP/editor-evidence"
+          out="$RUNNER_TEMP/editor-apks"
+          cd "$root"
+          cp platform/android/java/editor/build.gradle "$evidence/original-editor.gradle"
+          # Same actual editor target, build options and dependencies in both variants.
+          # Reuse SCons objects for the one-file C++ change.
+          for mode in clean patched; do
+            if [ "$mode" = patched ]; then
+              python "$GITHUB_WORKSPACE/stock_mobile/godot_holes/patch.py" "$root"
+              git diff --check
+              git diff -- modules/godot_physics_3d/godot_shape_3d.cpp > "$evidence/heightmap-fix.patch"
+              test -s "$evidence/heightmap-fix.patch"
+            fi
+            scons platform=android arch=arm64 target=editor production=yes optimize=speed debug_symbols=no swappy=yes accesskit=yes module_text_server_fb_enabled=yes -j3 2>&1 | tee "$evidence/$mode-scons.log"
+            native=platform/android/java/lib/libs/tools/debug/arm64-v8a/libgodot_android.so
+            test -s "$native"
+            "$ndk/llvm-readelf" -n "$native" > "$evidence/$mode-native-notes.txt"
+            sha256sum "$native" | cut -d' ' -f1 > "$evidence/$mode-native-sha256.txt"
+            # Use separate application IDs (never replace the user's original editor).
+            python - "$mode" "$evidence/original-editor.gradle" <<'PY'
+          import pathlib,sys
+          mode=sys.argv[1];s=pathlib.Path(sys.argv[2]).read_text()
+          before='applicationId "org.godotengine.editor.v4"'
+          assert s.count(before)==1
+          s=s.replace(before,'applicationId "org.godotengine.editor.v4.fareab.'+mode+'"')
+          before='editorAppName: "Godot Engine 4"'
+          assert s.count(before)==1
+          s=s.replace(before,'editorAppName: "Fare Godot '+mode.title()+'"')
+          pathlib.Path('platform/android/java/editor/build.gradle').write_text(s)
+          PY
+            # Gradle packages the editor (not the game export template).
+            (
+              cd platform/android/java
+              ./gradlew --no-daemon generateGodotEditor -Pperform_signing=true 2>&1 | tee "$evidence/$mode-gradle.log"
+            )
+            apk=platform/android/java/editor/build/outputs/apk/android/debug/android_editor-android-debug.apk
+            test -s "$apk"
+            dest="$out/Fare_Godot_Editor_$mode.apk"
+            cp "$apk" "$dest"
+            "$sdk/apksigner" verify --verbose --min-sdk-version 29 --max-sdk-version 29 "$dest" | tee "$evidence/$mode-signature.txt"
+            "$sdk/aapt" dump badging "$dest" > "$evidence/$mode-badging.txt"
+            grep -F "package: name='org.godotengine.editor.v4.fareab.$mode.debug'" "$evidence/$mode-badging.txt"
+            grep -F "sdkVersion:'24'" "$evidence/$mode-badging.txt"
+            grep -F "native-code: 'arm64-v8a'" "$evidence/$mode-badging.txt"
+            "$sdk/aapt" dump xmltree "$dest" AndroidManifest.xml > "$evidence/$mode-manifest.txt"
+            python - "$dest" "$mode" "$ndk" "$evidence" <<'PY'
+          import pathlib,zipfile,sys,subprocess,re
+          apk,mode,ndk,evidence=sys.argv[1:]
+          evidence=pathlib.Path(evidence)
+          with zipfile.ZipFile(apk) as z:
+              assert z.testzip() is None
+              names=z.namelist()
+              assert 'lib/arm64-v8a/libgodot_android.so' in names
+              assert all(n.startswith('lib/arm64-v8a/') for n in names if n.startswith('lib/') and n.endswith('.so'))
+              p=evidence/(mode+'-packaged-native.so')
+              p.write_bytes(z.read('lib/arm64-v8a/libgodot_android.so'))
+              notes=subprocess.check_output([ndk+'/llvm-readelf','-n',str(p)],text=True)
+              id1=re.search(r'Build ID: ([0-9a-f]+)',(evidence/(mode+'-native-notes.txt')).read_text())
+              id2=re.search(r'Build ID: ([0-9a-f]+)',notes)
+              assert id1 and id2 and id1.group(1)==id2.group(1)
+              p.unlink()
+          PY
+            cp "$evidence/original-editor.gradle" platform/android/java/editor/build.gradle
+          done
+          ! cmp -s "$evidence/clean-native-sha256.txt" "$evidence/patched-native-sha256.txt"
+          (cd "$out"; sha256sum *.apk > "$evidence/APK_SHA256SUMS")
+          echo FARE_EDITOR_AB_PACKAGE_PASS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Fare-Godot-Editor-Clean-Android10
+          path: ${{ runner.temp }}/editor-apks/Fare_Godot_Editor_clean.apk
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Fare-Godot-Editor-Patched-Android10
+          path: ${{ runner.temp }}/editor-apks/Fare_Godot_Editor_patched.apk
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Fare-Godot-Editor-AB-Build-Evidence
+          path: ${{ runner.temp }}/editor-evidence
+          if-no-files-found: warn
