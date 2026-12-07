@@ -1,0 +1,180 @@
+name: Northeast actual Godot viewport
+on:
+  push:
+    branches: [exp/northeast-editor-preview]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      LIBGL_ALWAYS_SOFTWARE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: solarlabyrinth/action-setup-godot@v3
+        with:
+          version: 4.8-rc1
+          export-templates: false
+          name: godot
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install display and software graphics
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth xdotool imagemagick mesa-vulkan-drivers
+          python -m pip install numpy==2.3.5 scipy==1.17.0 Pillow==12.3.0 matplotlib==3.10.8
+          godot --version
+      - name: Rebuild original northeast design, without textures
+        run: |
+          set -euxo pipefail
+          p="$RUNNER_TEMP/preview"
+          mkdir -p "$p/addons" "$p/.godot" "$p/tiles" "$RUNNER_TEMP/output"
+          cp -a P18_verified/addons/terrain_3d "$p/addons/"
+          printf 'res://addons/terrain_3d/terrain.gdextension\n' > "$p/.godot/extension_list.cfg"
+          python world_design/northeast/build_ne.py "$RUNNER_TEMP/ne"
+          python - <<'PY'
+          import numpy as np, os, pathlib
+          from scipy.ndimage import map_coordinates
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])
+          h=np.load(p/'ne/NE_height_1m_RF32.npy')
+          for rz in range(6):
+              for rx in range(6):
+                  z,x=np.meshgrid((np.arange(1024)+rz*1024)*.25-.5,(np.arange(1024)+rx*1024)*.25-.5,indexing='ij')
+                  tile=map_coordinates(h,[z,x],order=1,mode='nearest').astype('<f4')
+                  assert np.isfinite(tile).all()
+                  tile.tofile(p/'preview/tiles'/f'{rx}_{rz}.raw')
+          PY
+          cat > "$p/project.godot" <<'EOF'
+          config_version=5
+          [application]
+          config/name="Northeast terrain preview"
+          run/main_scene="res://preview.tscn"
+          [display]
+          window/size/viewport_width=1440
+          window/size/viewport_height=1080
+          [rendering]
+          renderer/rendering_method="mobile"
+          renderer/rendering_method.mobile="mobile"
+          EOF
+          cat > "$p/bake.gd" <<'EOF'
+          extends SceneTree
+          func _initialize():
+              call_deferred("bake")
+          func bake():
+              var t:=Terrain3D.new()
+              t.material=Terrain3DMaterial.new()
+              t.material.world_background=Terrain3DMaterial.NONE
+              t.material.max_regions=64
+              t.vertex_spacing=.25
+              t.collision_mode=0
+              root.add_child(t)
+              t.change_region_size(1024)
+              assert(t.region_size==1024)
+              for z in range(6):
+                  for x in range(6):
+                      var r:Terrain3DRegion=t.data.add_region_blank(Vector2i(x,z),false)
+                      assert(r!=null)
+                      var raw:=FileAccess.get_file_as_bytes("res://tiles/%d_%d.raw"%[x,z])
+                      assert(raw.size()==1024*1024*4)
+                      r.height_map=Image.create_from_data(1024,1024,false,Image.FORMAT_RF,raw)
+                      r.calc_height_range()
+                      r.modified=true
+              t.data.update_maps(Terrain3DRegion.TYPE_MAX,true,false)
+              t.data.calc_height_range(true)
+              DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://data"))
+              t.save_16_bit=false
+              t.data.save_directory("res://data")
+              assert(t.data.get_region_count()==36)
+              print("NE_BAKE_PASS 36 regions, 25cm, RF32")
+              quit()
+          EOF
+          cat > "$p/preview.tscn" <<'EOF'
+          [gd_scene load_steps=3 format=3]
+          [sub_resource type="Terrain3DMaterial" id="Material"]
+          world_background = 0
+          max_regions = 64
+          [sub_resource type="Environment" id="Environment"]
+          background_mode = 1
+          background_color = Color(0.12, 0.15, 0.18, 1)
+          ambient_light_source = 2
+          ambient_light_color = Color(0.8, 0.8, 0.8, 1)
+          ambient_light_energy = 0.65
+          [node name="KuzeydoguAdasi" type="Node3D"]
+          [node name="Terrain3D" type="Terrain3D" parent="."]
+          region_size = 1024
+          vertex_spacing = 0.25
+          data_directory = "res://data"
+          material = SubResource("Material")
+          collision_mode = 0
+          mesh_lods = 10
+          [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+          environment = SubResource("Environment")
+          [node name="Sun" type="DirectionalLight3D" parent="."]
+          rotation_degrees = Vector3(-48,-35,0)
+          shadow_enabled = false
+          [node name="Kusbakisi" type="Camera3D" parent="."]
+          position = Vector3(768,1800,768)
+          rotation_degrees = Vector3(-90,0,0)
+          projection = 1
+          size = 1700
+          far = 4000
+          current = true
+          EOF
+          cat > "$p/capture.gd" <<'EOF'
+          extends SceneTree
+          func _initialize():
+              call_deferred("capture")
+          func capture():
+              var scene:=load("res://preview.tscn").instantiate()
+              root.add_child(scene)
+              var t:Terrain3D=scene.get_node("Terrain3D")
+              var c:Camera3D=scene.get_node("Kusbakisi")
+              t.set_camera(c)
+              assert(t.data.get_region_count()==36)
+              for i in range(90):
+                  await process_frame
+              await RenderingServer.frame_post_draw
+              var img:=root.get_texture().get_image()
+              await process_frame
+              assert(img!=null and not img.is_empty())
+              assert(img.save_png(OS.get_environment("RUNNER_TEMP")+"/output/godot_top.png")==OK)
+              print("NE_GODOT_CAPTURE_PASS ",img.get_size())
+              quit()
+          EOF
+      - name: Bake and capture real Godot scene
+        run: |
+          set -euxo pipefail
+          p="$RUNNER_TEMP/preview"
+          timeout 300s godot --headless --path "$p" --script res://bake.gd 2>&1 | tee "$RUNNER_TEMP/output/bake.log"
+          grep -F NE_BAKE_PASS "$RUNNER_TEMP/output/bake.log"
+          xvfb-run -a -s "-screen 0 1440x1080x24" timeout 180s godot --path "$p" --resolution 1440x1080 --script res://capture.gd 2>&1 | tee "$RUNNER_TEMP/output/capture.log"
+          grep -F NE_GODOT_CAPTURE_PASS "$RUNNER_TEMP/output/capture.log"
+          python - <<'PY'
+          from PIL import Image
+          import numpy as np, os
+          a=np.asarray(Image.open(os.environ['RUNNER_TEMP']+'/output/godot_top.png').convert('RGB'))
+          assert a.std(axis=(0,1)).max()>4, 'blank viewport'
+          PY
+      - name: Capture actual editor window (diagnostic)
+        if: always()
+        continue-on-error: true
+        run: |
+          xvfb-run -a -s "-screen 0 1600x1200x24" bash -c '
+            godot --editor --path "$RUNNER_TEMP/preview" --resolution 1600x1200 res://preview.tscn > "$RUNNER_TEMP/output/editor.log" 2>&1 &
+            pid=$!
+            sleep 50
+            xdotool mousemove 800 500 click 1 key KP_7
+            sleep 10
+            import -window root "$RUNNER_TEMP/output/editor_window.png"
+            kill "$pid" || true
+          '
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Northeast-Godot-Viewport
+          path: ${{ runner.temp }}/output/
+          if-no-files-found: error
