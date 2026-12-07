@@ -71,6 +71,7 @@ jobs:
               t.material.max_regions=64
               t.vertex_spacing=.25
               t.collision_mode=0
+              t.free_editor_textures=false
               root.add_child(t)
               t.change_region_size(1024)
               assert(t.region_size==1024)
@@ -110,6 +111,7 @@ jobs:
           data_directory = "res://data"
           material = SubResource("Material")
           collision_mode = 0
+          free_editor_textures = false
           mesh_lods = 10
           [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
           environment = SubResource("Environment")
@@ -129,16 +131,17 @@ jobs:
           func _initialize():
               call_deferred("capture")
           func capture():
-              var scene:=load("res://preview.tscn").instantiate()
+              var scene:Node = (load("res://preview.tscn") as PackedScene).instantiate()
               root.add_child(scene)
               var t:Terrain3D=scene.get_node("Terrain3D")
               var c:Camera3D=scene.get_node("Kusbakisi")
               t.set_camera(c)
               assert(t.data.get_region_count()==36)
-              for i in range(90):
+              for i in range(12):
                   await process_frame
               await RenderingServer.frame_post_draw
-              var img:=root.get_texture().get_image()
+              await process_frame
+              var img:Image = root.get_texture().get_image()
               await process_frame
               assert(img!=null and not img.is_empty())
               assert(img.save_png(OS.get_environment("RUNNER_TEMP")+"/output/godot_top.png")==OK)
@@ -151,7 +154,7 @@ jobs:
           p="$RUNNER_TEMP/preview"
           timeout 300s godot --headless --path "$p" --script res://bake.gd 2>&1 | tee "$RUNNER_TEMP/output/bake.log"
           grep -F NE_BAKE_PASS "$RUNNER_TEMP/output/bake.log"
-          xvfb-run -a -s "-screen 0 1440x1080x24" timeout 180s godot --path "$p" --resolution 1440x1080 --script res://capture.gd 2>&1 | tee "$RUNNER_TEMP/output/capture.log"
+          xvfb-run -a -s "-screen 0 1440x1080x24" timeout 180s godot --path "$p" --audio-driver Dummy --resolution 1440x1080 --script res://capture.gd 2>&1 | tee "$RUNNER_TEMP/output/capture.log"
           grep -F NE_GODOT_CAPTURE_PASS "$RUNNER_TEMP/output/capture.log"
           python - <<'PY'
           from PIL import Image
@@ -160,15 +163,17 @@ jobs:
           assert a.std(axis=(0,1)).max()>4, 'blank viewport'
           PY
       - name: Capture actual editor window (diagnostic)
-        if: always()
+        if: success()
         continue-on-error: true
         run: |
           xvfb-run -a -s "-screen 0 1600x1200x24" bash -c '
-            godot --editor --path "$RUNNER_TEMP/preview" --resolution 1600x1200 res://preview.tscn > "$RUNNER_TEMP/output/editor.log" 2>&1 &
+            godot --editor --audio-driver Dummy --path "$RUNNER_TEMP/preview" --resolution 1600x1200 res://preview.tscn > "$RUNNER_TEMP/output/editor.log" 2>&1 &
             pid=$!
-            sleep 50
+            sleep 30
+            kill -0 "$pid" || exit 1
             xdotool mousemove 800 500 click 1 key KP_7
             sleep 10
+            kill -0 "$pid" || exit 1
             import -window root "$RUNNER_TEMP/output/editor_window.png"
             kill "$pid" || true
           '
