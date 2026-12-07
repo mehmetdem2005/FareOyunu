@@ -137,9 +137,9 @@ jobs:
               var c:Camera3D=scene.get_node("Kusbakisi")
               t.set_camera(c)
               assert(t.data.get_region_count()==36)
-              for i in range(12):
+              for i in range(20):
                   await process_frame
-              await RenderingServer.frame_post_draw
+              # Stay on the main-thread process signal; never resume from render-thread callbacks.
               await process_frame
               var img:Image = root.get_texture().get_image()
               await process_frame
@@ -163,10 +163,11 @@ jobs:
           assert a.std(axis=(0,1)).max()>4, 'blank viewport'
           PY
       - name: Capture actual editor window (diagnostic)
-        if: success()
+        if: always()
         continue-on-error: true
         run: |
           xvfb-run -a -s "-screen 0 1600x1200x24" bash -c '
+            test -f "$RUNNER_TEMP/preview/data/terrain3d_00_00.res" || exit 1
             godot --editor --audio-driver Dummy --path "$RUNNER_TEMP/preview" --resolution 1600x1200 res://preview.tscn > "$RUNNER_TEMP/output/editor.log" 2>&1 &
             pid=$!
             sleep 30
