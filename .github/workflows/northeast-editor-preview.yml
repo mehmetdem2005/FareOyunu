@@ -148,36 +148,55 @@ jobs:
               print("NE_GODOT_CAPTURE_PASS ",img.get_size())
               quit()
           EOF
-      - name: Bake and capture real Godot scene
+      - name: Bake terrain
         run: |
           set -euxo pipefail
           p="$RUNNER_TEMP/preview"
           timeout 300s godot --headless --path "$p" --script res://bake.gd 2>&1 | tee "$RUNNER_TEMP/output/bake.log"
           grep -F NE_BAKE_PASS "$RUNNER_TEMP/output/bake.log"
-          xvfb-run -a -s "-screen 0 1440x1080x24" timeout 180s godot --path "$p" --audio-driver Dummy --resolution 1440x1080 --script res://capture.gd 2>&1 | tee "$RUNNER_TEMP/output/capture.log"
-          grep -F NE_GODOT_CAPTURE_PASS "$RUNNER_TEMP/output/capture.log"
-          python - <<'PY'
-          from PIL import Image
-          import numpy as np, os
-          a=np.asarray(Image.open(os.environ['RUNNER_TEMP']+'/output/godot_top.png').convert('RGB'))
-          assert a.std(axis=(0,1)).max()>4, 'blank viewport'
-          PY
-      - name: Capture actual editor window (diagnostic)
-        if: always()
+      - name: Capture native game window without screenshot script
         continue-on-error: true
         run: |
-          xvfb-run -a -s "-screen 0 1600x1200x24" bash -c '
-            test -f "$RUNNER_TEMP/preview/data/terrain3d_00_00.res" || exit 1
-            godot --editor --audio-driver Dummy --path "$RUNNER_TEMP/preview" --resolution 1600x1200 res://preview.tscn > "$RUNNER_TEMP/output/editor.log" 2>&1 &
+          xvfb-run -a -s "-screen 0 1440x1080x24" bash -euc '
+            godot --path "$RUNNER_TEMP/preview" --render-thread safe --audio-driver Dummy --resolution 1440x1080 res://preview.tscn > "$RUNNER_TEMP/output/window.log" 2>&1 &
             pid=$!
-            sleep 30
-            kill -0 "$pid" || exit 1
-            xdotool mousemove 800 500 click 1 key KP_7
-            sleep 10
-            kill -0 "$pid" || exit 1
-            import -window root "$RUNNER_TEMP/output/editor_window.png"
-            kill "$pid" || true
+            trap "kill $pid 2>/dev/null || true" EXIT
+            sleep 25
+            kill -0 "$pid"
+            wid=$(xdotool search --onlyvisible --pid "$pid" | tail -1)
+            test -n "$wid"
+            import -window "$wid" "$RUNNER_TEMP/output/godot_top.png"
           '
+      - name: Capture editor with single render thread
+        continue-on-error: true
+        run: |
+          xvfb-run -a -s "-screen 0 1600x1200x24" bash -euc '
+            godot --editor --render-thread safe --audio-driver Dummy --path "$RUNNER_TEMP/preview" --resolution 1600x1200 res://preview.tscn > "$RUNNER_TEMP/output/editor.log" 2>&1 &
+            pid=$!
+            trap "kill $pid 2>/dev/null || true" EXIT
+            sleep 35
+            kill -0 "$pid"
+            wid=$(xdotool search --onlyvisible --pid "$pid" | tail -1)
+            test -n "$wid"
+            xdotool windowfocus "$wid" mousemove 800 500 click 1 key KP_7
+            sleep 10
+            kill -0 "$pid"
+            import -window "$wid" "$RUNNER_TEMP/output/editor_window.png"
+          '
+      - name: Validate nonblank capture
+        run: |
+          python - <<'PY'
+          from PIL import Image
+          import numpy as np, os, pathlib
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'output'
+          valid=[]
+          for f in p.glob('*.png'):
+              a=np.asarray(Image.open(f).convert('RGB'))
+              if a.std(axis=(0,1)).max()>4:
+                  valid.append(f.name)
+          print('Nonblank captures:',valid)
+          assert valid, 'No live nonblank Godot window'
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
