@@ -8,7 +8,7 @@ permissions:
 jobs:
   capture:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       OPENBLAS_NUM_THREADS: '1'
       LIBGL_ALWAYS_SOFTWARE: '1'
@@ -25,9 +25,10 @@ jobs:
       - name: Install display and software graphics
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth xdotool imagemagick mesa-vulkan-drivers
+          sudo apt-get install -y xvfb xauth xdotool imagemagick mesa-vulkan-drivers gdb
           python -m pip install numpy==2.3.5 scipy==1.17.0 Pillow==12.3.0 matplotlib==3.10.8
           godot --version
+          echo "VK_ICD_FILENAMES=$(find /usr/share/vulkan/icd.d -name 'lvp*json' | head -1)" >> "$GITHUB_ENV"
       - name: Rebuild original northeast design, without textures
         run: |
           set -euxo pipefail
@@ -154,24 +155,83 @@ jobs:
           p="$RUNNER_TEMP/preview"
           timeout 300s godot --headless --path "$p" --script res://bake.gd 2>&1 | tee "$RUNNER_TEMP/output/bake.log"
           grep -F NE_BAKE_PASS "$RUNNER_TEMP/output/bake.log"
-      - name: Capture native game window without screenshot script
+      - name: Isolate native crash with independent processes
+        run: |
+          set -euxo pipefail
+          p="$RUNNER_TEMP/preview"
+          out="$RUNNER_TEMP/output"
+          mkdir -p "$p/one" "$p/empty"
+          cp "$p/data/terrain3d_03_03.res" "$p/one/"
+          python - <<'PY'
+          from pathlib import Path
+          import os,re
+          p=Path(os.environ['RUNNER_TEMP'])/'preview'
+          s=(p/'preview.tscn').read_text()
+          def write(n,t): (p/(n+'.tscn')).write_text(t)
+          base=s.replace('mesh_lods = 10','mesh_lods = 6')
+          no_terrain=re.sub(r'\[node name="Terrain3D".*?(?=\[node name="WorldEnvironment")','',base,flags=re.S)
+          write('control_cube',no_terrain.replace('[gd_scene load_steps=3 format=3]','[gd_scene load_steps=4 format=3]\n[sub_resource type="BoxMesh" id="Box"]\nsize = Vector3(500,100,500)')+'\n[node name="ControlCube" type="MeshInstance3D" parent="."]\nposition = Vector3(768,0,768)\nmesh = SubResource("Box")\n')
+          write('empty6',base.replace('res://data','res://empty'))
+          write('one6',base.replace('res://data','res://one'))
+          write('full6',base)
+          write('full10',s)
+          # Ground-distance camera control; all terrain data stays unchanged.
+          write('full6_ground',base.replace('position = Vector3(768,1800,768)','position = Vector3(768,520,768)').replace('size = 1700','size = 450'))
+          PY
+          # Independent children prevent one native abort from hiding other results.
+          printf 'case\tbackend\texit_code\n' > "$out/matrix.tsv"
+          ulimit -c 0
+          for case in control_cube empty6 one6 full6 full10 full6_ground; do
+            set +e
+            timeout 90 xvfb-run -a godot --path "$p" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --render-thread safe --resolution 640x480 --quit-after 12 --verbose "res://$case.tscn" > "$out/$case.log" 2>&1
+            rc=$?
+            set -e
+            printf '%s\t%s\t%s\n' "$case" mobile "$rc" | tee -a "$out/matrix.tsv"
+            tail -40 "$out/$case.log"
+          done
+          # Compatibility is diagnostic only; the requested runtime remains Mobile.
+          for case in control_cube one6 full6; do
+            set +e
+            timeout 90 xvfb-run -a godot --path "$p" --rendering-method gl_compatibility --audio-driver Dummy --resolution 640x480 --quit-after 12 --verbose "res://$case.tscn" > "$out/${case}_gl.log" 2>&1
+            rc=$?
+            set -e
+            printf '%s\t%s\t%s\n' "$case" gl_diagnostic "$rc" | tee -a "$out/matrix.tsv"
+            tail -30 "$out/${case}_gl.log"
+          done
+          if ! awk -F '\t' '$1=="full6" && $2=="mobile" && $3==0 {ok=1} END {exit !ok}' "$out/matrix.tsv"; then
+            timeout 120 xvfb-run -a gdb --batch -ex 'set pagination off' -ex run -ex 'thread apply all bt 12' --args "$(command -v godot)" --path "$p" --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --resolution 640x480 --quit-after 12 res://full6.tscn > "$out/native_backtrace.log" 2>&1 || true
+            tail -100 "$out/native_backtrace.log"
+          fi
+          cat "$out/matrix.tsv"
+      - name: Capture only a verified full Mobile scene
         continue-on-error: true
         run: |
+          p="$RUNNER_TEMP/preview"
+          out="$RUNNER_TEMP/output"
+          case=$(awk -F '\t' '$1=="full10" && $2=="mobile" && $3==0 {print $1}' "$out/matrix.tsv")
+          if [ -z "$case" ]; then case=$(awk -F '\t' '$1=="full6" && $2=="mobile" && $3==0 {print $1}' "$out/matrix.tsv"); fi
+          test -n "$case"
+          export NE_CASE="$case"
           xvfb-run -a -s "-screen 0 1440x1080x24" bash -euc '
-            godot --path "$RUNNER_TEMP/preview" --render-thread safe --audio-driver Dummy --resolution 1440x1080 res://preview.tscn > "$RUNNER_TEMP/output/window.log" 2>&1 &
+            godot --path "$RUNNER_TEMP/preview" --rendering-method mobile --rendering-driver vulkan --render-thread safe --audio-driver Dummy --resolution 1440x1080 "res://$NE_CASE.tscn" > "$RUNNER_TEMP/output/window.log" 2>&1 &
             pid=$!
             trap "kill $pid 2>/dev/null || true" EXIT
-            sleep 25
+            sleep 20
             kill -0 "$pid"
             wid=$(xdotool search --onlyvisible --pid "$pid" | tail -1)
             test -n "$wid"
             import -window "$wid" "$RUNNER_TEMP/output/godot_top.png"
           '
-      - name: Capture editor with single render thread
+      - name: Capture editor only after full scene survives
         continue-on-error: true
         run: |
+          out="$RUNNER_TEMP/output"
+          case=$(awk -F '\t' '$1=="full10" && $2=="mobile" && $3==0 {print $1}' "$out/matrix.tsv")
+          if [ -z "$case" ]; then case=$(awk -F '\t' '$1=="full6" && $2=="mobile" && $3==0 {print $1}' "$out/matrix.tsv"); fi
+          test -n "$case"
+          export NE_CASE="$case"
           xvfb-run -a -s "-screen 0 1600x1200x24" bash -euc '
-            godot --editor --render-thread safe --audio-driver Dummy --path "$RUNNER_TEMP/preview" --resolution 1600x1200 res://preview.tscn > "$RUNNER_TEMP/output/editor.log" 2>&1 &
+            godot --editor --render-thread safe --audio-driver Dummy --path "$RUNNER_TEMP/preview" --resolution 1600x1200 "res://$NE_CASE.tscn" > "$RUNNER_TEMP/output/editor.log" 2>&1 &
             pid=$!
             trap "kill $pid 2>/dev/null || true" EXIT
             sleep 35
