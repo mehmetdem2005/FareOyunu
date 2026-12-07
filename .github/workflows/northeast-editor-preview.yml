@@ -113,7 +113,7 @@ jobs:
           material = SubResource("Material")
           collision_mode = 0
           free_editor_textures = false
-          mesh_lods = 10
+          mesh_lods = 6
           [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
           environment = SubResource("Environment")
           [node name="Sun" type="DirectionalLight3D" parent="."]
@@ -168,13 +168,13 @@ jobs:
           p=Path(os.environ['RUNNER_TEMP'])/'preview'
           s=(p/'preview.tscn').read_text()
           def write(n,t): (p/(n+'.tscn')).write_text(t)
-          base=s.replace('mesh_lods = 10','mesh_lods = 6')
+          base=s
           no_terrain=re.sub(r'\[node name="Terrain3D".*?(?=\[node name="WorldEnvironment")','',base,flags=re.S)
           write('control_cube',no_terrain.replace('[gd_scene load_steps=3 format=3]','[gd_scene load_steps=4 format=3]\n[sub_resource type="BoxMesh" id="Box"]\nsize = Vector3(500,100,500)')+'\n[node name="ControlCube" type="MeshInstance3D" parent="."]\nposition = Vector3(768,0,768)\nmesh = SubResource("Box")\n')
           write('empty6',base.replace('res://data','res://empty'))
           write('one6',base.replace('res://data','res://one'))
           write('full6',base)
-          write('full10',s)
+          write('full10',s.replace('mesh_lods = 6','mesh_lods = 10'))
           # Ground-distance camera control; all terrain data stays unchanged.
           write('full6_ground',base.replace('position = Vector3(768,1800,768)','position = Vector3(768,520,768)').replace('size = 1700','size = 450'))
           PY
@@ -238,7 +238,12 @@ jobs:
             kill -0 "$pid"
             wid=$(xdotool search --onlyvisible --pid "$pid" | tail -1)
             test -n "$wid"
-            xdotool windowfocus "$wid" mousemove 800 500 click 1 key KP_7
+            xdotool windowfocus "$wid"
+            # Select the existing orthographic camera in the scene tree, then enable its viewport preview.
+            xdotool mousemove --window "$wid" 115 200 click 1
+            sleep 3
+            import -window "$wid" "$RUNNER_TEMP/output/editor_camera_selected.png"
+            xdotool mousemove --window "$wid" 330 151 click 1
             sleep 10
             kill -0 "$pid"
             import -window "$wid" "$RUNNER_TEMP/output/editor_window.png"
@@ -255,7 +260,8 @@ jobs:
               if a.std(axis=(0,1)).max()>4:
                   valid.append(f.name)
           print('Nonblank captures:',valid)
-          assert valid, 'No live nonblank Godot window'
+          assert 'godot_top.png' in valid, 'No live nonblank Mobile scene window'
+          # Editor UI is not proof that terrain is visible. Inspect editor capture separately.
           PY
       - uses: actions/upload-artifact@v4
         if: always()
